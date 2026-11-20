@@ -178,8 +178,11 @@ caught, applies the ordering rule, and REVIEWs an address that names something o
 turns out to serve a goal declared afterwards, that connection is made by the later artifact —
 the goal itself, a Message, or a superseding version — and never by revising this one.
 
-**Status: experimental.** It is here to be tried. If it earns its place it becomes a convention;
-if it does not, it leaves no trace in the specification.
+**Status: convention.** It earned its place: a goal's graph — the artifacts that serve it and
+those they cite — is read from it, by the goal commands the skill's `reference/GOAL_GRAPH.md`
+documents. It stays a list, so an artifact may serve several goals; a run of a skill built on
+Symposium serves one goal alone, as the skill's `reference/RUNS.md`, "One goal per run", sets
+out.
 
 ### `genre` (string) — on an Argument: `finding` or `assessment`
 
@@ -199,7 +202,8 @@ nothing on them said so, leaving a record whose findings a domain reader could n
 The property is bookkeeping, not evidence. It does not change what may be grounded on what, and
 the validator does nothing with it beyond noting a value it does not recognise.
 
-**Status: experimental**, on the same terms as `serves_goals`.
+**Status: experimental.** It is here to be tried. If it earns its place it becomes a convention;
+if it does not, it leaves no trace in the specification.
 
 ## 3. Standard Content methods
 

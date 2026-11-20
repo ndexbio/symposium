@@ -35,6 +35,22 @@ syncing and taking what has been accepted from the record itself.
 **You are the one writer of that file.** A sub-agent returns what it did as a file of its own
 in the run's folder, named for the artifact, and you record it.
 
+## One goal per run
+
+A run opens a `ResearchGoal` of its own, and:
+
+- **Everything it publishes serves that goal alone**: its `serves_goals` names it and nothing
+  else.
+- **It supersedes only what it published.** Another run's artifact is never superseded or
+  corrected in its place; where this run disagrees with it, its own artifact says so and cites
+  it.
+- **It reuses another goal's work only by citing it**, never by publishing for that goal.
+
+So runs share a community without touching one another's work, and a run's artifacts are found
+from its goal ([`GOAL_GRAPH.md`](GOAL_GRAPH.md)). Before closing, `check-goal` the run's goal.
+A run resumed after an interruption carries on its own goal; a new piece of work is a new run
+with a new goal.
+
 ## Which run this agent session is working
 
 Runs belong to the machine, and an agent session works one of them. The agent session is
@@ -117,6 +133,7 @@ the same name collide, and the second is refused.
 | The skill says | For example |
 |---|---|
 | what a run is about, and so what its short name is drawn from | a hypothesis; a dataset and a question |
+| which properties mark its goals, so `goals --where` finds them | the skill's name and a mode |
 | what `run.json` holds beyond the fields above | the inputs, the decisions, the sources and their status |
 | which parts the run plays, each needing a user context | a publisher and a gate; a reader of another community; a team of members |
 | what a finished run is, and what choosing one shows | a run whose report the gate has accepted shows that report again |

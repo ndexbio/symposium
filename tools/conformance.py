@@ -26,7 +26,8 @@ part of the publishing loop that can be wrong without any Artifact being wrong.
 
 **The browser** is checked for an address landing on the thing it names (`test_browser.py`),
 and **the sync** for the Messages a pass lists to the member they are addressed to
-(`test_sync.py`), each against a stand-in rather than a server.
+(`test_sync.py`), each against a stand-in rather than a server. **The goal commands** are checked
+for each clause of a goal's graph (`test_goals.py`), against records built in the test.
 
 Nothing here needs a network, a server, or credentials.
 """
@@ -1121,7 +1122,20 @@ def main(argv=None):
 
     rc_sync = test_sync.run()
 
-    failed = (ok != total) or rc_fix or rc_rec or rc_gate or rc_browser or rc_sync
+    print("\nTHE GOALS — a goal's graph, as GOAL_GRAPH.md defines it, offline\n")
+    import test_goals
+
+    rc_goals = test_goals.run()
+
+    failed = (
+        (ok != total)
+        or rc_fix
+        or rc_rec
+        or rc_gate
+        or rc_browser
+        or rc_sync
+        or rc_goals
+    )
     print("\n" + "=" * 70)
     print("CONFORMANCE: " + ("FAILED" if failed else "everything behaved as specified"))
     return 1 if failed else 0

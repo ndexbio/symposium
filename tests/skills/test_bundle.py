@@ -152,11 +152,14 @@ def test_the_bundle_holds_the_skill_with_its_toolchain_and_the_stamped_cli(insta
         "description",
         "license",
         "metadata",
+        "  author",
         "  version",
     ]
     assert "\nlicense: MIT\n" in front
     # make deploy-local builds with no version of its own, so the install says so
-    assert front.endswith('\nmetadata:\n  version: "0.0.0-dev"')
+    assert front.endswith(
+        '\nmetadata:\n  author: "UC San Diego Trey Ideker Lab"\n  version: "0.0.0-dev"'
+    )
     version = re.search(
         r'^version = "([^"]+)"',
         (REPO / "data-server" / "service" / "pyproject.toml").read_text(),
@@ -220,7 +223,10 @@ def test_the_build_stamps_its_version_into_the_skills_frontmatter(tmp_path):
     with zipfile.ZipFile(out) as zf:
         skill_md = zf.read("symposium/SKILL.md").decode()
     assert re.match(r"^---\nname: symposium\n", skill_md)
-    assert '\nmetadata:\n  version: "1.2.3"\n---\n' in skill_md
+    assert (
+        '\nmetadata:\n  author: "UC San Diego Trey Ideker Lab"\n  version: "1.2.3"\n---\n'
+        in skill_md
+    )
     source = (REPO / "skills" / "symposium" / "SKILL.md").read_text(encoding="utf-8")
     assert skill_md.split("\n---\n", 1)[1] == source.split("\n---\n", 1)[1]
 

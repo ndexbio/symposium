@@ -211,3 +211,7 @@ The detailed guide is [`reference/PORT_NDEX.md`](reference/PORT_NDEX.md).
   already hold. What the
   exported root owned becomes the new server's root's.
 - Volume or PVC snapshots of the data server are the other backup.
+
+## Authors
+
+Original author: Dexter Pratt. Contributing author: Shawn Reuland.

@@ -116,9 +116,12 @@ WORKFLOW = {
     "gate": "gate.py",
     "serve": "serve.py",
 }
+# the goal commands: one tool, the command its first argument (reference/GOAL_GRAPH.md)
+GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
     "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|access|publish|"
-    "validate|sync|gate|serve|invite|assign|unassign|users|rebind-key|suspect-after|purge|"
+    "validate|sync|gate|serve|goals|graph|provenance|check-goal|invite|assign|unassign|users|"
+    "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
     "[--user-context <user_context>]    "
     "e.g. /symposium setup --invite-file <file>"
@@ -187,6 +190,8 @@ def command_line(command: str, rest: list, cli: list) -> list | None:
         return [sys.executable, str(TOOLCHAIN / "server" / "bootstrap.py"), *rest]
     if command in WORKFLOW:
         return [sys.executable, str(TOOLCHAIN / "tools" / WORKFLOW[command]), *rest]
+    if command in GOAL_COMMANDS:
+        return [sys.executable, str(TOOLCHAIN / "tools" / "goals.py"), command, *rest]
     if command == "validate":
         return [
             sys.executable,

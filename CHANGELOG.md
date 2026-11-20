@@ -27,6 +27,24 @@ Works with Data Server 0.2.1.
   description says how to read the figure and states no result. A diagram that plots no
   values is held the same way, cited from the Argument or report it illustrates, and is never
   what a Ground cites.
+- **Goals and their graphs.** `reference/GOAL_GRAPH.md` defines a goal's graph — the artifacts
+  whose `serves_goals` names it, and those they cite through `inputs`, `produced_by`,
+  `used_models`, `extracted_from` or a Ground, and nothing further — and documents four commands
+  that read it from the session's copy of the record: `goals` (filtered by property), `graph`
+  (one or more goals, optionally one artifact type; links into another community reported, not
+  followed), `provenance` (how one artifact was made) and `check-goal`. They share the record
+  browser's link resolver, now in `tools/record_links.py`. SKILL.md routes to the document and
+  lists the commands.
+- **One goal per run.** `reference/RUNS.md` gains "One goal per run": a run opens a goal of its
+  own, everything it publishes serves that goal alone, it supersedes only what it published, and
+  it reuses other goals' work only by citing it.
+
+### Changed
+
+- **`serves_goals` is a convention**, no longer experimental (`tools/CANONICAL.md`). It stays a
+  list; runs of a skill built on Symposium serve one goal alone.
+- **Authorship.** The skill's frontmatter names its author, UC San Diego Trey Ideker Lab; its
+  README credits Dexter Pratt as original author and Shawn Reuland as contributing author.
 
 ## [Symposium Skill 0.4.1] - 2026-11-16
 

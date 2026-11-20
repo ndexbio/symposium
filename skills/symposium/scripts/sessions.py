@@ -86,6 +86,10 @@ COMMUNITY_COMMANDS = {
     "sync",
     "gate",
     "serve",
+    "goals",
+    "graph",
+    "provenance",
+    "check-goal",
     "port",
     "purge",
     "export",
@@ -95,6 +99,7 @@ COMMUNITY_COMMANDS = {
 }
 # options whose value is a path the caller gave, relative to the caller's directory
 PATH_OPTIONS = {
+    "--record",
     "--invite-file",
     "--community-file",
     "--from",

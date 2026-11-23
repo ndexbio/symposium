@@ -29,10 +29,17 @@ goals and publishing that a run needs is defined here.
 
 ## `publishing.json`
 
-A file of its own in the run's folder, beside `run.json`, defined here alone. It holds the
-publishing community; the run's goal (its community and name); `name_token`; and the user context
-of every part the run plays, each exactly as `/symposium use` printed it. The main agent is its one
-writer. A publishing run resumes by reading `run.json`, as `RUNS.md` sets out, and
+A file of its own in the run's folder, beside `run.json`, defined here alone. It holds:
+
+```json
+{"community": "<the community the run publishes to>",
+ "goal": "<the run's goal's artifact name, once opened>",
+ "name_token": "<the token in the run's artifact names>",
+ "user_contexts": {"<part the run plays>": "<user_context, exactly as /symposium use printed it>"}}
+```
+
+The skill names its parts (for example `publisher` and `gate`) and adds any field of its own. The
+main agent is its one writer. A publishing run resumes by reading `run.json`, as `RUNS.md` sets out, and
 `publishing.json`, then syncing and taking what has been accepted from the record itself.
 
 ## Who a command runs as

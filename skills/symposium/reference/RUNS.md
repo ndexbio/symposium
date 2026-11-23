@@ -1,139 +1,110 @@
 # Keeping a run: for a skill built on this one
 
-A skill built on Symposium does work around a record: it searches, computes or reasons, and
-then publishes. That work is longer than a conversation and is taken up again across sittings.
-This document says how such a skill keeps it, so each skill states only what is its own: what
-its run is named, what its working file holds, and which user contexts it works as.
-
-A skill that keeps a run as set out here names this document's subject, and says those three
-things. Everything else below applies to it as written.
+A skill built on Symposium does work that is longer than a conversation and is taken up again
+across sittings: it searches, computes, reasons, and may publish. This document says how such a
+skill keeps that work on this machine, so each skill states only what is its own. A run that
+publishes into a community also follows [`PUBLISHING_RUNS.md`](PUBLISHING_RUNS.md).
 
 ## The run, and its folder
 
-A **run** is one piece of that skill's work, from its inputs to its last accepted artifact.
+A **run** is one piece of a skill's work on this machine. It is taken up again across sittings
+and across agent processes: a restarted agent, a resumed conversation, and each headless turn are
+each a new agent process working the same run.
 
-Each run keeps one folder, and one file in it:
+- **The short name** names exactly one logical run, derived solely from the user prompt that
+  triggered this new run: a few of its key words, lowercase, joined by underscores. It is fixed
+  when the run is created and keeps its value for the run's life.
+- **The folder** is `<user home>/.symposium-<skill>/runs/<short_name>_<created>/`, where `<skill>`
+  is the skill's name without its leading `symposium-` and `<created>` is the run's start time in
+  UTC as `YYYYMMDDTHHMMSSZ`. `run start` creates it as the run's first action. It is unique on the
+  machine and keeps its name for the run's life.
+- **What the folder is for.** It is the run's own storage: the skill keeps there any files it
+  wants for that run — fetched copies, intermediate tables, drafts, files built for the user. The
+  folder belongs to one run, and one agent process holds a run at a time, so what is kept there is
+  safe from every other run and session.
+- **`run.json`**, the working file, always holds `short_name`, `created`, `status` (the skill's
+  own label for where the run stands, shown in the run list), `finished`, `last_active` (updated by
+  every `run` command), `retain_unfinished_days` and `retain_finished_days`; and whatever the skill
+  says it holds. The main agent is its one writer: a sub-agent returns what it did as a file of its
+  own in the run's folder, and the main agent records it. A run resumes by reading `run.json`.
+- **A run belongs to the machine it was started on.** Its folder is there and it is resumed
+  there.
 
-- **`<user home>/.symposium-<skill>/runs/<run>/run.json`**, under a directory of the skill's own
-  in the user's home directory, written the way the host platform spells that path. `<skill>`
-  is the skill's name without the leading `symposium-`. `<run>` is the community the run
-  publishes to and the run's **short name**, joined by a hyphen.
-- **The short name** is a few key words of what the run is about, lowercase, joined by
-  underscores. It also goes in the topic part of every artifact name the run publishes, so two
-  runs in one community stay apart.
-- **JSON**, because it is updated a field at a time across a long run. It holds what the skill
-  says it holds, and always: the short name, the user context of every part the run plays, each
-  exactly as Symposium printed it, the stage the run has reached, and the address of everything
-  the gate has accepted for it.
-- **Anything else the run keeps** goes in that folder beside the file: fetched copies, drafts,
-  what a sub-agent returns, files the run builds for the user.
+## Starting a run, and every sitting after
 
-Write each decision and each accepted artifact to the working file as it happens. A run that
-stops for any reason — a stop for the user, a lost session — resumes by reading it, then
-syncing and taking what has been accepted from the record itself.
+Whenever a skill is about to start a new logical run, its prose generates the short name from the
+user's prompt and runs:
 
-**You are the one writer of that file.** A sub-agent returns what it did as a file of its own
-in the run's folder, named for the artifact, and you record it.
+```
+/symposium run start --skill <skill> --short-name <short_name> [--retain-unfinished <days>] [--retain-finished <days>]
+```
 
-## One goal per run
+At the start of every later sitting of the same run, the skill runs `run start` again with the
+short name it used for that run earlier in the conversation. `run start` writes this agent
+process's pointer, and the goal chooser's commands find the run through it.
 
-A run opens a `ResearchGoal` of its own, and:
+**Which run an agent process holds.** The pointer
+`<user home>/.symposium-<skill>/current/<pid>.json` holds the run's folder name and the agent
+process's `started`, both from `/symposium agent-session`. A pointer is **live** while
+`/symposium agent-session <pid>` reports that process running with the same `started`. A run is
+**in use** while a live pointer names it. The run's identity is its folder; the pointer says which
+process holds it now.
 
-- **Everything it publishes serves that goal alone**: its `serves_goals` names it and nothing
-  else.
-- **It supersedes only what it published.** Another run's artifact is never superseded or
-  corrected in its place; where this run disagrees with it, its own artifact says so and cites
-  it.
-- **It reuses another goal's work only by citing it**, never by publishing for that goal.
+**What `run start` does, in order:**
 
-So runs share a community without touching one another's work, and a run's artifacts are found
-from its goal ([`GOAL_GRAPH.md`](GOAL_GRAPH.md)). Before closing, `check-goal` the run's goal.
-A run resumed after an interruption carries on its own goal; a new piece of work is a new run
-with a new goal.
+1. **This process.** It reads `pid` and `started` from `/symposium agent-session`.
+2. **Pointers.** It reads every pointer in `current/`, and deletes each stale one: its process has
+   ended, or its PID now belongs to another process.
+3. **Expired runs.** It deletes every run folder that no live pointer names and whose
+   `last_active` is older than its own retention for its state, and reports each run deleted and
+   the space freed.
+4. **This process's own pointer.** Where this process's pointer is live and names a run whose
+   short name is the one given, that is this process's run: it updates `last_active`, prints the
+   run and stops. Where it names a run with another short name, this process is moving to a new
+   logical run: its pointer is replaced in step 5 or 6, and the run it named becomes free.
+5. **A free run of that short name, from an earlier process.** It searches every run's `run.json`
+   for that short name, `finished` false, and no live pointer naming the folder:
+   - **exactly one:** this process takes it over — it writes its pointer naming that folder,
+     updates `last_active`, prints the run and stops;
+   - **several:** it prints each (folder, `created`, `status`, `last_active`) and stops; the skill
+     asks the user which, then runs `run resume --run <folder>`;
+   - **one held by a live process:** it stops, naming that process; a run is held by one process
+     at a time.
+6. **A new run.** It creates `runs/<short_name>_<created>/` with `run.json`, writes this process's
+   pointer naming it, and prints it.
 
-## Which run this agent session is working
+A finished run is taken up again only with `run resume`; `run start` with a finished run's short
+name creates a new run.
 
-Runs belong to the machine, and an agent session works one of them. The agent session is
-reported by `/symposium agent-session` as `pid` and `started`; take both from there and work
-nothing out yourself.
+## How long a run is kept
 
-The choice is kept in **`<user home>/.symposium-<skill>/current/<pid>.json`**, holding the
-run's name and `started`. At the start of every sitting:
+An unfinished run is kept **7 days** after its last activity, and a finished run **7 days**. A
+skill states its own values once and passes them to `run start` with `--retain-unfinished` and
+`--retain-finished`; they are recorded in that run's `run.json`. A run is **expired** when no live
+pointer names it and its `last_active` is older than its retention for its state. `run start`
+deletes the skill's expired runs; a run held by a live process is kept. A finished run's report
+file goes with its folder; a report the run published stays in the community's record.
 
-1. Ask for this agent session.
-2. Read your own pointer. Where it names a run and carries this agent session's `started`, that
-   is your run: carry on with it.
-3. Otherwise read the run folders and the other pointers. A pointer holds its run **in use**
-   while `/symposium agent-session <pid>` reports the agent session it names as `running`, with
-   the same `started`. Remove a pointer whose agent session has ended.
-4. Put the choice to the user as a list: each run that is free, named by what it is about, its
-   community and the stage it reached, to resume; and a new run. Show a run in use with the
-   agent session that holds it; it is another agent's to work. A finished run is listed as
-   finished.
-5. Write your pointer.
+## The commands
 
-Where no agent session is reported, keep no pointer and put the list to the user at each start.
+Each takes `--skill <skill>`, finds this process's run through its pointer, and prints one JSON
+object.
 
-**A run belongs to the machine it was started on.** Its folder is there and it is resumed
-there. Two machines working one run, or a run folder on a drive they share, is unsafe: nothing
-coordinates them.
-
-## Who a command runs as
-
-**Every command a run issues names the user context it runs as**, with `--user-context`. That
-is the one way a run chooses who acts, so the run works whatever the agent session's current
-context is, and several runs and sub-agents work side by side.
-
-- **A value comes from the listing `/symposium use` prints**, where each entry gives it as
-  `user_context`. Record it in the working file against the part it plays, and pass it back as
-  it was printed. A value from anywhere else is a guess, and is refused.
-- **Read `session` in each command's report** to confirm it ran as the context you named.
-- **Where a command is refused for a context this machine does not hold**, the refusal carries
-  the listing. Correct the working file from it and tell the user what changed.
-- **Listing the contexts changes nothing.** `setup`, `bootstrap` and `use-community` each make
-  their session the agent session's current one; the run carries on unaffected, because each of
-  its commands names its own.
-- **Nobody switches the agent session's current context during a run.** A `use` by one
-  sub-agent changes it for all of them.
-
-## The gate, for the whole of publishing
-
-Before a run's first submission, start `gate --watch` as a background command, under a user
-context that holds the `gate` grant, and leave it running as
-[Commands that keep running](../SKILL.md#commands-that-keep-running) sets out. One gate decides
-for a community on a machine: where another is already watching, yours stands by and watches
-from the moment that one ends, so start yours without looking for another.
-
-- **Which context**: from the listing, the contexts in the publishing community whose roles are
-  `community-admin` or `gate-keeper` ([roles and access](../toolchain/data-server/RBAC.md#roles)).
-  One: use it, and record it. Several: ask the user, as a
-  pick list. None: the gate runs from another machine; say so, publish, and wait for its
-  decisions.
-- **A community's gate runs from one machine.** Where the user says it already runs elsewhere,
-  start none here.
-- **Validate before submitting.** What the gate will find, `validate` finds first.
-- **Read each decision by the artifact's name.** Accepted, the artifact is in the publishing
-  context's copy of the record after a `sync`. Rejected, it is among the replies
-  `sync --replies` lists, each with the artifact it is about.
-- **An artifact cites only what the gate has accepted**, so a run publishes in layers and
-  releases each layer once what it cites is in the record.
-- **Stop the gate when publishing is done.** Once the run's last artifact is accepted and
-  nothing it submitted waits for a decision, stop the gate it started, and say so. Leave
-  running a gate the run did not start: it is another's.
-
-## Where sub-agents publish side by side
-
-Give each sub-agent the user context it publishes as, exactly as recorded, the publishing role,
-and the artifact names it owns. It builds, validates and publishes its share in order, and
-returns a file per artifact saying what was accepted. One sub-agent to a name: two publishing
-the same name collide, and the second is refused.
+| Command | Does |
+|---|---|
+| `run start --short-name <n> [--retain-unfinished <d>] [--retain-finished <d>]` | the steps above |
+| `run current` | the run this process holds, or `{"run": null}` |
+| `run list` | every run: short name, folder, `status`, `finished`, the process holding it (or none), `last_active`, size |
+| `run resume --run <folder>` | take a named run that no other live process holds, finished or not: write the pointer, update `last_active` |
+| `run finish` | set `finished` on this process's run |
+| `run remove --run <folder>` | delete a run that no live process holds, when the user asks |
+| `run prune` | delete expired runs now |
 
 ## What the skill itself states
 
 | The skill says | For example |
 |---|---|
-| what a run is about, and so what its short name is drawn from | a hypothesis; a dataset and a question |
-| which properties mark its goals, so `goals --where` finds them | the skill's name and a mode |
+| what a run is about, and so what its short names are drawn from | a hypothesis; a dataset and a question |
 | what `run.json` holds beyond the fields above | the inputs, the decisions, the sources and their status |
-| which parts the run plays, each needing a user context | a publisher and a gate; a reader of another community; a team of members |
-| what a finished run is, and what choosing one shows | a run whose report the gate has accepted shows that report again |
+| its `status` labels, what a finished run is, and what choosing one shows | a run whose report the gate has accepted shows that report again |
+| its retention, where it differs from 7 and 7 days | 14 days unfinished, 21 finished |

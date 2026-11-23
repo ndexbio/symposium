@@ -124,10 +124,11 @@ There is no verdict vocabulary and no per-Assertion judgment Object. One `verdic
 
 All directed outward from an Assertion: `depends_on` → Assertion · `grounded_by` → Ground · `assumes` → Assumption.
 
-## 2.1 Community types and properties — this profile's two
+## 2.1 Community types and properties — this profile's three
 
 The specification does not forbid Artifact types it has not defined (§2), nor properties it has
-not defined, and names extensibility as a design principle (§1.2). This profile adds one of each.
+not defined, and names extensibility as a design principle (§1.2). This profile adds one type
+and two properties.
 Both are **community** vocabulary: an Artifact carrying them is conformant, and a Symposium
 running a different profile will not know them.
 
@@ -181,8 +182,18 @@ the goal itself, a Message, or a superseding version — and never by revising t
 **Status: convention.** It earned its place: a goal's graph — the artifacts that serve it and
 those they cite — is read from it, by the goal commands the skill's `reference/GOAL_GRAPH.md`
 documents. It stays a list, so an artifact may serve several goals; a run of a skill built on
-Symposium serves one goal alone, as the skill's `reference/RUNS.md`, "One goal per run", sets
-out.
+Symposium serves one goal alone, as the skill's `reference/PUBLISHING_RUNS.md`, "One community,
+one goal", sets out.
+
+### `skill` (string) — on a `ResearchGoal` a skill's run opened
+
+The name of the skill built on Symposium whose run opened the goal, for example
+`symposium-metabolomics`. It is set when the goal is opened and carried unchanged by every
+superseding version of it. A skill finds its own goals with it (`goals --where skill=<name>`), and
+the goal chooser lists a skill's goals by it (the skill's `reference/GOAL_CHOOSER.md`). Any further
+property a skill marks its goals with is that skill's own, documented in the skill.
+
+**Status: convention.**
 
 ### `genre` (string) — on an Argument: `finding` or `assessment`
 

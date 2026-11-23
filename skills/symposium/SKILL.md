@@ -40,7 +40,7 @@ A command the session's roles do not allow is refused with the grant it takes an
 
 Read this before running commands side by side: from several agents, from sub-agents, or as several members.
 
-**Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values. [`reference/RUNS.md`](reference/RUNS.md) sets out how such a skill keeps a run.
+**Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values. [`reference/RUNS.md`](reference/RUNS.md) sets out how such a skill keeps a run, with the `run` commands.
 
 **User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one. `/symposium use` alone lists every user context on the machine, each with its roles, its folder, whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else.
 
@@ -101,6 +101,8 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `use-community <community> [--handle <h>]` | server-admin | a session for an existing community |
 | `use [[<community>] <handle>]` | anyone | make that session this agent session's current one; alone, list every session on the machine, each with its `user_context` |
 | `agent-session [<pid>]` | anyone | this agent session's `pid` and `started`; with a PID, that process's, and whether it is `running` |
+| `run <start\|current\|list\|resume\|finish\|remove\|prune> --skill <skill> …` | a skill built on this one | that skill's runs on this machine: start or take up a run, which agent process holds it, how long it is kept ([`reference/RUNS.md`](reference/RUNS.md)) |
+| `goal-chooser <capture\|response> --skill <skill> --call-site <call site>` | a skill built on this one | check a call site's saved request and print what its dialog needs; print the saved response ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
 | `access` | anyone | the six access roles, and the session's own roles and grants |
 | `publish [--role <role>] <artifact.json>` | community-member | sync (listing Messages to you, as `sync` does), validate against the record as it stands, then submit to the gate; `--roles` lists the publishing roles |
 | `validate [--role <role>] <artifact.json>` | community-member | the same checks as `publish`, submitting nothing (`publish --check`) |
@@ -393,5 +395,7 @@ Read exactly one of these; they are long.
 | Check a record directory or artifacts against the specification | [`toolchain/tools/validate_record.py`](toolchain/tools/validate_record.py) (a record directory, in publication order) and [`toolchain/tools/check_refused.py`](toolchain/tools/check_refused.py) (artifacts that must be refused) |
 | Check that this toolchain behaves as specified | [`toolchain/tools/conformance.py`](toolchain/tools/conformance.py), run from `toolchain/tools/` |
 | Run or deploy a data server, port, export or import | [`README.md`](README.md) |
-| Keep a run, for a skill built on this one: its folder and working file, which run an agent session works, who each command runs as, the gate | [`reference/RUNS.md`](reference/RUNS.md) |
+| Keep a run for a skill built on this one: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
+| Publish from a run: its one community, its one goal, its user contexts, the gate | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
+| Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |
 | Find which artifacts belong to a goal — its graph — and read goals, graphs and provenance from the record | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md) |

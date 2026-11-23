@@ -162,11 +162,34 @@ def test_a_server_that_does_not_answer_is_said_so(skill, tmp_path):
 def test_usage_and_an_unknown_command(skill, tmp_path):
     usage = skill.ok(tmp_path, "--help")
     assert usage["usage"].startswith(
-        "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|access|"
+        "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|"
+        "goal-chooser|access|"
     )
     assert "[--user-context <user_context>]" in usage["usage"]
     code, out = skill(tmp_path, "frobnicate")
     assert code == 1 and "unknown command 'frobnicate'" in out["error"]
+
+
+def test_run_and_goal_chooser_work_with_no_session(skill, tmp_path):
+    """A skill's runs and its goal chooser are machine-local: no community session is needed."""
+    started = skill.ok(
+        tmp_path, "run", "start", "--skill", "symposium-example", "--short-name", "x"
+    )
+    assert started["action"] == "created" and started["short_name"] == "x"
+    assert (
+        skill.ok(tmp_path, "run", "current", "--skill", "symposium-example")["run"]
+        == (started["run"])
+    )
+    absent = skill.ok(
+        tmp_path,
+        "goal-chooser",
+        "response",
+        "--skill",
+        "symposium-example",
+        "--call-site",
+        "a.b",
+    )
+    assert absent == {"call_site": "a.b", "status": "absent"}
 
 
 def test_a_workflow_command_without_a_session_names_setup_and_admin_config(

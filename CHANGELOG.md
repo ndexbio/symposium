@@ -13,14 +13,23 @@ Works with Data Server 0.2.1.
 
 ### Added
 
-- **How a skill built on this one keeps a run.** `reference/RUNS.md` states once what every
-  such skill needs: the run's folder and working file under `~/.symposium-<skill>/`, one writer,
-  which run an agent session is working and how a run is held in use, a run belonging to the
-  machine it was started on, every command naming its user context, the watching gate for the
-  whole of publishing and stopped once publishing is done, and sub-agents publishing side by side. A skill built on Symposium says
-  what its run is named, what its working file holds and which user contexts it works as, and
-  leaves the rest to this document. SKILL.md's "What to read for the task in front of you"
-  routes to it.
+- **How a skill built on this one keeps a run.** `reference/RUNS.md` and the `run` commands
+  (`run start|current|list|resume|finish|remove|prune --skill <skill>`): a run is one piece of a
+  skill's work on this machine, in its own folder `~/.symposium-<skill>/runs/<short_name>_<created>/`
+  with its working file `run.json`; `run start` creates a run, continues this agent process's
+  run, or takes over a free run of the same short name left by an earlier process; a pointer per
+  agent process says which process holds a run; runs expire after 7 days unfinished and 7 days
+  finished unless the skill states its own retention. SKILL.md routes to it and lists the
+  commands.
+- **Publishing from a run.** `reference/PUBLISHING_RUNS.md`: one community and one goal per run
+  (everything the run publishes serves its goal alone, it supersedes only what it published, it
+  reuses other goals' work by citing it), `publishing.json` in the run's folder, every command
+  naming its user context, the watching gate for the whole of publishing, sub-agents publishing
+  side by side, and artifact names unique in the community.
+- **The goal chooser.** `reference/GOAL_CHOOSER.md`, its request and response schemas, and the
+  `goal-chooser capture|response` commands: a dialog that captures, for one call site of a skill
+  run, the names of the communities and goals the call site needs, each community existing or to
+  be created; the request and the response are files in the run's folder.
 - **How a figure is held.** The embedding policy (`policy/embedding-and-size.md`) has a section
   on figures: the Data Artifact holding what the figure plots is what a reader grounds on, and
   the image is a file in `files`, cited beside it from a non-groundable `download` Content whose
@@ -35,16 +44,13 @@ Works with Data Server 0.2.1.
   followed), `provenance` (how one artifact was made) and `check-goal`. They share the record
   browser's link resolver, now in `tools/record_links.py`. SKILL.md routes to the document and
   lists the commands.
-- **One goal per run.** `reference/RUNS.md` gains "One goal per run": a run opens a goal of its
-  own, everything it publishes serves that goal alone, it supersedes only what it published, and
-  it reuses other goals' work only by citing it.
+- **`skill` on a goal.** `tools/CANONICAL.md` adds the `skill` property on a `ResearchGoal`: the
+  name of the skill whose run opened it.
 
 ### Changed
 
 - **`serves_goals` is a convention**, no longer experimental (`tools/CANONICAL.md`). It stays a
   list; runs of a skill built on Symposium serve one goal alone.
-- **Authorship.** The skill's frontmatter names its author, UC San Diego Trey Ideker Lab; its
-  README credits Dexter Pratt as original author and Shawn Reuland as contributing author.
 
 ## [Symposium Skill 0.4.1] - 2026-11-16
 

@@ -18,6 +18,11 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            `user_context` that names it
     agent-session [<pid>]                  this agent session: its agent process's PID and start
                                            time; with a PID, that process's, and whether it runs
+    run <start|current|list|resume|finish|remove|prune> --skill <skill> …
+                                           a skill's runs on this machine (reference/RUNS.md)
+    goal-chooser <capture|response> --skill <skill> --call-site <call site>
+                                           the goal chooser's request and response for one call
+                                           site of a skill run (reference/GOAL_CHOOSER.md)
     access                                 your access roles and grants, and the six roles
     publish [--role <role>] <artifact.json>
                                            community-member: submit an artifact to the gate
@@ -81,6 +86,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import goal_chooser
+import runs
 from long_running import LongRunning
 from runtime import Runtime, RuntimeUnavailable
 from sessions import SessionError, Sessions
@@ -119,7 +126,8 @@ WORKFLOW = {
 # the goal commands: one tool, the command its first argument (reference/GOAL_GRAPH.md)
 GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
-    "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|access|publish|"
+    "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|goal-chooser|"
+    "access|publish|"
     "validate|sync|gate|serve|goals|graph|provenance|check-goal|invite|assign|unassign|users|"
     "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
@@ -229,6 +237,14 @@ def main(argv=None) -> int:
         return answer[0]
     command, sessions = argv[0], Sessions()
     sessions.settle()
+    if command in ("run", "goal-chooser"):
+        # machine-local: a skill's runs and its goal chooser need no community session
+        if command == "run":
+            code, answer = runs.command(argv[1:])
+        else:
+            code, answer = goal_chooser.command(argv[1:], sessions=sessions)
+        print(json.dumps(answer))
+        return code
     if command in ("use", "agent-session"):
         answer = sessions.use if command == "use" else sessions.agent_session
         try:

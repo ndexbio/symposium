@@ -1,0 +1,42 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "goal_chooser_request_schema.json",
+ "title": "Goal chooser request",
+ "description": "What one call site of a skill run needs the goal chooser to capture: the communities, existing or to be created, and the existing goals in them. GOAL_CHOOSER.md, \"Request model\", describes each field.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["call_site", "purpose", "skill", "access", "communities", "new_community", "goals_per_community"],
+ "properties": {
+  "call_site": {"type": "string", "minLength": 1},
+  "purpose": {"type": "string", "minLength": 1},
+  "skill": {"type": "string", "minLength": 1},
+  "goal_filter": {"type": "object", "additionalProperties": {"type": "string"}},
+  "access": {"enum": ["read", "publish"]},
+  "communities": {"enum": ["exactly_one", "zero_or_one", "one_or_more", "zero_or_more"]},
+  "new_community": {"type": "boolean"},
+  "goals_per_community": {"enum": ["none", "zero_or_one", "exactly_one", "one_or_more", "zero_or_more"]},
+  "preset_communities": {"type": "array", "items": {"type": "string", "minLength": 1}},
+  "when_no_matching_goals": {"type": "string", "minLength": 1},
+  "user_provided": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "communities": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "goals": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["community", "goal"],
+      "properties": {
+       "community": {"type": "string", "minLength": 1},
+       "goal": {"type": "string", "minLength": 1}
+      }
+     }
+    }
+   }
+  }
+ },
+ "if": {"properties": {"goals_per_community": {"const": "none"}}},
+ "else": {"required": ["goal_filter"]}
+}

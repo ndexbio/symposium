@@ -1,0 +1,335 @@
+"""`/symposium goal-chooser …`: the goal chooser's commands, as reference/GOAL_CHOOSER.md sets out.
+
+The goal chooser is a chooser only: for one call site of a skill run it captures the names of the
+communities and goals that call site needs, each community marked existing or to be created, and
+each goal an existing one. The skill saves the call site's request in its run's folder; the agent
+holds the dialog from what `capture` prints and writes the response there; the skill reads it with
+`response`.
+
+    goal-chooser capture  --skill <s> --call-site <c> [--run-dir <folder>]
+    goal-chooser response --skill <s> --call-site <c> [--run-dir <folder>]
+
+The run's folder is the one this agent process holds (runs.py), unless `--run-dir` names one. The
+request is `goal_chooser.<call site>.request.json` in it, the response
+`goal_chooser.<call site>.response.json`; each is checked against its schema in the skill's
+`reference/` by the small checker below, which knows the keywords those schemas use.
+
+Standard library only, Python 3.9+.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from runs import RunError, Runs, option
+
+SKILL = Path(__file__).resolve().parents[1]
+REFERENCE = SKILL / "reference"
+REQUEST_SCHEMA = "goal_chooser_request_schema.json"
+RESPONSE_SCHEMA = "goal_chooser_response_schema.json"
+USAGE = (
+    "/symposium goal-chooser <capture|response> --skill <skill> --call-site <call site> "
+    "[--run-dir <folder>]"
+)
+COUNT_LIMIT = {
+    "exactly_one": 1,
+    "zero_or_one": 1,
+    "one_or_more": None,
+    "zero_or_more": None,
+}
+TYPES = {
+    "object": dict,
+    "array": list,
+    "string": str,
+    "boolean": bool,
+    "null": type(None),
+}
+
+
+# ── the schema checker: the keywords the two schemas use ─────────────────────────────────
+def faults(instance, schema, root=None, path="$") -> list:
+    """Every way `instance` fails `schema`, each as '<path>: <what>'; empty when it passes."""
+    root = schema if root is None else root
+    if schema is True:
+        return []
+    if schema is False:
+        return [f"{path}: is not allowed here"]
+    if "$ref" in schema:
+        ref = schema["$ref"]
+        target = root
+        for part in ref.lstrip("#/").split("/"):
+            target = target[part]
+        return faults(instance, target, root, path)
+    out = []
+    kind = schema.get("type")
+    if kind is not None:
+        wanted = TYPES[kind]
+        ok = isinstance(instance, wanted) and not (
+            kind != "boolean" and isinstance(instance, bool)
+        )
+        if not ok:
+            return [f"{path}: should be {kind}"]
+    if "enum" in schema and instance not in schema["enum"]:
+        out.append(f"{path}: should be one of {schema['enum']}, not {instance!r}")
+    if "const" in schema and instance != schema["const"]:
+        out.append(f"{path}: should be {schema['const']!r}")
+    if isinstance(instance, str) and len(instance) < schema.get("minLength", 0):
+        out.append(f"{path}: should not be empty")
+    if isinstance(instance, list):
+        if "maxItems" in schema and len(instance) > schema["maxItems"]:
+            out.append(f"{path}: should hold at most {schema['maxItems']} items")
+        if "items" in schema:
+            for i, item in enumerate(instance):
+                out += faults(item, schema["items"], root, f"{path}[{i}]")
+    if isinstance(instance, dict):
+        for key in schema.get("required", []):
+            if key not in instance:
+                out.append(f"{path}: missing '{key}'")
+        properties = schema.get("properties", {})
+        extra = schema.get("additionalProperties", True)
+        for key, value in instance.items():
+            if key in properties:
+                out += faults(value, properties[key], root, f"{path}.{key}")
+            elif extra is False:
+                out.append(f"{path}: unknown field '{key}'")
+            elif isinstance(extra, dict):
+                out += faults(value, extra, root, f"{path}.{key}")
+    for part in schema.get("allOf", []):
+        out += faults(instance, part, root, path)
+    if "if" in schema:
+        branch = "then" if not faults(instance, schema["if"], root, path) else "else"
+        if branch in schema:
+            out += faults(instance, schema[branch], root, path)
+    return out
+
+
+def load_schema(directory: Path, name: str) -> dict:
+    return json.loads((directory / name).read_text())
+
+
+# ── the commands ─────────────────────────────────────────────────────────────────────────
+def run_symposium(argv: list):
+    """Run a /symposium command through the skill's entry point -> (exit code, its output,
+    parsed when it is one JSON object)."""
+    result = subprocess.run(
+        [sys.executable, str(SKILL / "scripts" / "main.py"), *argv],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        return result.returncode, json.loads(result.stdout)
+    except ValueError:
+        return result.returncode, result.stdout
+
+
+class GoalChooser:
+    def __init__(
+        self,
+        skill: str,
+        home: Path | None = None,
+        agent=None,
+        sessions=None,
+        schema_dir: Path | None = None,
+        symposium=run_symposium,
+    ):
+        if not skill:
+            raise RunError({"error": "--skill names the skill whose run this is"})
+        self.skill = skill
+        self.runs = Runs(skill, home, agent)
+        self.sessions = sessions
+        self.schemas = schema_dir or REFERENCE
+        self.symposium = symposium
+
+    def run_dir(self, given: str | None) -> Path:
+        if given:
+            folder = Path(given).expanduser()
+            if not folder.is_dir():
+                raise RunError({"error": f"no run folder {folder}"})
+            return folder
+        folder = self.runs.held()
+        if folder is None:
+            raise RunError(
+                {
+                    "error": "this agent process holds no run of "
+                    f"{self.skill}: `/symposium run start` first"
+                }
+            )
+        return folder
+
+    def file(self, folder: Path, call_site: str, kind: str) -> Path:
+        if not call_site or "/" in call_site or "\\" in call_site:
+            raise RunError(
+                {"error": "--call-site names the call site, e.g. interpret.analyses"}
+            )
+        return folder / f"goal_chooser.{call_site}.{kind}.json"
+
+    def read_checked(self, path: Path, schema_name: str, call_site: str):
+        """-> (the object, its faults)."""
+        try:
+            data = json.loads(path.read_text())
+        except ValueError as e:
+            return None, [f"$: not JSON ({e})"]
+        found = faults(data, load_schema(self.schemas, schema_name))
+        if isinstance(data, dict) and data.get("call_site") not in (None, call_site):
+            found.append(f"$.call_site: should be {call_site!r}")
+        return data, found
+
+    # capture ------------------------------------------------------------------------------
+    def eligible(self, access: str) -> list:
+        """The community sessions this machine holds with the access asked, roles refreshed."""
+        out = []
+        for session in self.sessions.all():
+            if not session.community:
+                continue
+            self.symposium(["access", "--user-context", session.user_context()])
+            fresh = self.sessions.at(session.directory) or session
+            if access == "read" or fresh.holds(("publish",)) is True:
+                out.append(fresh)
+        return out
+
+    def matching_goals(self, request: dict, user_context: str) -> list:
+        """The community's goals carrying `skill` and every `goal_filter` property, after a sync."""
+        self.symposium(["sync", "--user-context", user_context])
+        where = [f"skill={request['skill']}"] + [
+            f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
+        ]
+        argv = ["goals"]
+        for clause in where:
+            argv += ["--where", clause]
+        code, answer = self.symposium([*argv, "--user-context", user_context])
+        if code != 0 or not isinstance(answer, dict):
+            return []
+        return [
+            {
+                "name": g["name"],
+                "title": g.get("properties", {}).get("title")
+                or g.get("properties", {}).get("statement")
+                or "",
+                "created": g.get("created"),
+                "current": g.get("current", True),
+            }
+            for g in answer.get("goals", [])
+        ]
+
+    def capture(self, call_site: str, run_dir: str | None) -> dict:
+        folder = self.run_dir(run_dir)
+        path = self.file(folder, call_site, "request")
+        if not path.is_file():
+            raise RunError(
+                {
+                    "error": f"no request saved for call site {call_site}",
+                    "expected": str(path),
+                }
+            )
+        request, found = self.read_checked(path, REQUEST_SCHEMA, call_site)
+        if found:
+            raise RunError(
+                {"error": f"the request at {path} is invalid", "faults": found}
+            )
+        eligible = self.eligible(request["access"])
+        by_name = {s.community.lower(): s for s in eligible}
+        asks_goals = request["goals_per_community"] != "none"
+        provided = request.get("user_provided", {})
+        problems = []
+        communities = []
+        for name in provided.get("communities", []):
+            session = by_name.get(name.lower())
+            entry = {"community": name, "eligible": session is not None}
+            if session is not None:
+                entry["user_context"] = session.user_context()
+                if asks_goals:
+                    entry["goals"] = self.matching_goals(
+                        request, session.user_context()
+                    )
+            else:
+                problems.append(
+                    f"{name} is not a community where this machine holds a session with "
+                    f"{request['access']} access"
+                )
+            communities.append(entry)
+        limit = COUNT_LIMIT[request["communities"]]
+        if limit is not None and len(provided.get("communities", [])) > limit:
+            problems.append(
+                f"the prompt names {len(provided['communities'])} communities; this call site "
+                f"captures {request['communities'].replace('_', ' ')}: ask the user which"
+            )
+        goals = []
+        listed = {c["community"].lower(): c.get("goals") for c in communities}
+        for pair in provided.get("goals", []):
+            in_community = listed.get(pair["community"].lower())
+            if in_community is None and pair["community"].lower() in by_name:
+                in_community = self.matching_goals(
+                    request, by_name[pair["community"].lower()].user_context()
+                )
+            match = next(
+                (g for g in in_community or [] if g["name"] == pair["goal"]), None
+            )
+            goals.append({**pair, "found": match is not None})
+            if match is None:
+                problems.append(
+                    f"{pair['goal']} is not a goal in {pair['community']} carrying "
+                    f"skill={request['skill']} and the goal filter"
+                )
+        return {
+            "run_dir": str(folder),
+            "request": request,
+            "eligible_sessions": [
+                {
+                    "community": s.community,
+                    "user_context": s.user_context(),
+                    "roles": s.view()["roles"],
+                }
+                for s in eligible
+            ],
+            "user_provided": {"communities": communities, "goals": goals},
+            "problems": problems,
+            "response_path": str(self.file(folder, call_site, "response")),
+        }
+
+    # response -----------------------------------------------------------------------------
+    def response(self, call_site: str, run_dir: str | None) -> dict:
+        folder = self.run_dir(run_dir)
+        path = self.file(folder, call_site, "response")
+        if not path.is_file():
+            return {"call_site": call_site, "status": "absent"}
+        data, found = self.read_checked(path, RESPONSE_SCHEMA, call_site)
+        if found:
+            raise RunError(
+                {"error": f"the response at {path} is invalid", "faults": found}
+            )
+        return data
+
+
+def command(
+    rest: list, home: Path | None = None, agent=None, sessions=None, symposium=None
+):
+    """`/symposium goal-chooser <subcommand> …` -> (exit code, the JSON object to print)."""
+    if not rest or rest[0] in ("-h", "--help"):
+        return 0, {"usage": USAGE}
+    sub, args = rest[0], rest[1:]
+    if sessions is None:
+        from sessions import Sessions
+
+        sessions = Sessions()
+    try:
+        chooser = GoalChooser(
+            option(args, "--skill") or "",
+            home,
+            agent,
+            sessions,
+            symposium=symposium or run_symposium,
+        )
+        call_site = option(args, "--call-site") or ""
+        run_dir = option(args, "--run-dir")
+        if sub == "capture":
+            answer = chooser.capture(call_site, run_dir)
+        elif sub == "response":
+            answer = chooser.response(call_site, run_dir)
+        else:
+            return 1, {"error": f"unknown goal-chooser command '{sub}'", "usage": USAGE}
+    except RunError as e:
+        return 1, e.report
+    return 0, answer

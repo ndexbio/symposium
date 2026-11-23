@@ -36,15 +36,15 @@ works in a community's session, prints one JSON object, and writes nothing. Sync
 | `goals [--where <property>=<value> …]` | every `ResearchGoal`, or those whose properties have every value given; each with its name, `created`, whether it is current (not superseded), and its properties |
 | `graph --goal <name> [--goal <name> …] [--type <type>]` | the graph of one goal, or of several together: each artifact with its type, title, `created`, its `relation` (`goal`, `owned` or `cited`), the goals it belongs to, and whether it is current; `--type` keeps only artifacts of that type. Beside them, `external_links` (artifacts in another community the owned artifacts link to, as community and name) and `unresolved` (addresses in the owned artifacts' citing properties that name nothing in this copy) |
 | `provenance --artifact <name>` | how one artifact was made: its `produced_by`, `inputs` and `used_models`, followed back as far as they go, each step with its depth |
-| `check-goal --goal <name>` | whether the goal's owned artifacts keep the one-goal rule for runs ([`RUNS.md`](RUNS.md), "One goal per run"): each serves this goal alone, and each `supersedes` names only an artifact the goal owns |
+| `check-goal --goal <name>` | whether the goal's owned artifacts keep the one-goal rule for runs ([`PUBLISHING_RUNS.md`](PUBLISHING_RUNS.md), "One community, one goal"): each serves this goal alone, and each `supersedes` names only an artifact the goal owns |
 
 Superseded versions stay in a graph, as they stay in the record; `current` and `superseded_by`
 say which stands.
 
 ## For a skill built on Symposium
 
-- Mark the skill's goals with properties of its own (a skill's name, a mode), and find them with
-  `goals --where`.
+- Mark the skill's goals with `skill` ([the canonical form](../toolchain/tools/CANONICAL.md),
+  "skill") and any properties of the skill's own, and find them with `goals --where`.
 - Read what a goal may draw on with `graph`; narrow it with `--type`, for example the
   `ScientificPublication` artifacts a goal holds or cites.
 - Ask `provenance` only for the one artifact whose making matters; it is not part of the graph.

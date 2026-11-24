@@ -163,15 +163,16 @@ def test_usage_and_an_unknown_command(skill, tmp_path):
     usage = skill.ok(tmp_path, "--help")
     assert usage["usage"].startswith(
         "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|"
-        "goal-chooser|access|"
+        "goal-chooser|publishing|access|"
     )
     assert "[--user-context <user_context>]" in usage["usage"]
     code, out = skill(tmp_path, "frobnicate")
     assert code == 1 and "unknown command 'frobnicate'" in out["error"]
 
 
-def test_run_and_goal_chooser_work_with_no_session(skill, tmp_path):
-    """A skill's runs and its goal chooser are machine-local: no community session is needed."""
+def test_run_goal_chooser_and_publishing_work_with_no_session(skill, tmp_path):
+    """A skill's runs, its goal chooser and its publishing are machine-local: no current
+    community session is needed."""
     started = skill.ok(
         tmp_path, "run", "start", "--skill", "symposium-example", "--short-name", "x"
     )
@@ -190,6 +191,8 @@ def test_run_and_goal_chooser_work_with_no_session(skill, tmp_path):
         "a.b",
     )
     assert absent == {"call_site": "a.b", "status": "absent"}
+    code, out = skill(tmp_path, "publishing", "status", "--skill", "symposium-example")
+    assert code == 1 and "publishing start" in out["error"]
 
 
 def test_a_workflow_command_without_a_session_names_setup_and_admin_config(

@@ -66,12 +66,14 @@ def faults(instance, schema, root=None, path="$") -> list:
     out = []
     kind = schema.get("type")
     if kind is not None:
-        wanted = TYPES[kind]
-        ok = isinstance(instance, wanted) and not (
-            kind != "boolean" and isinstance(instance, bool)
+        kinds = kind if isinstance(kind, list) else [kind]
+        ok = any(
+            isinstance(instance, TYPES[k])
+            and not (k != "boolean" and isinstance(instance, bool))
+            for k in kinds
         )
         if not ok:
-            return [f"{path}: should be {kind}"]
+            return [f"{path}: should be {' or '.join(kinds)}"]
     if "enum" in schema and instance not in schema["enum"]:
         out.append(f"{path}: should be one of {schema['enum']}, not {instance!r}")
     if "const" in schema and instance != schema["const"]:

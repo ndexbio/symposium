@@ -1,0 +1,498 @@
+"""`/symposium publishing …`: a run that publishes, as reference/PUBLISHING_RUNS.md sets out.
+
+    publishing start   --skill <s> --community <c> --goal-name-property <p>
+                       (--gate-handle <h> | --no-gate) [--goal-short-name <n>]
+    publishing publish --skill <s> --publisher-handle <h> [--role <role>] <artifact.json>
+    publishing status  --skill <s>
+    publishing finish  --skill <s> --publisher-handle <h>
+
+The run is the one this agent process holds (runs.py); its publishing state is
+`<run>/publishing.json`, written only here and checked against reference/publishing_schema.json.
+Every Symposium command run here names its user context, `<community>/<handle>`. Each command
+prints one JSON object; the exit code is 0 when it did what it says, 1 on a refusal.
+
+Standard library only, Python 3.9+.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from goal_chooser import faults, load_schema, run_symposium
+from runs import SHORT_NAME, RunError, Runs, option, write_json
+
+SKILL = Path(__file__).resolve().parents[1]
+REFERENCE = SKILL / "reference"
+DOCUMENT = REFERENCE / "PUBLISHING_RUNS.md"
+SCHEMA = "publishing_schema.json"
+TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
+USAGE = "/symposium publishing <start|publish|status|finish> --skill <skill> …"
+#: the flags each command takes beside `--skill`, as PUBLISHING_RUNS.md's Flags table lists them
+FLAGS = {
+    "start": (
+        "--community",
+        "--goal-name-property",
+        "--gate-handle",
+        "--no-gate",
+        "--goal-short-name",
+    ),
+    "publish": ("--publisher-handle", "--role"),
+    "status": (),
+    "finish": ("--publisher-handle",),
+}
+#: how long `publish` waits on the gate's decision on the goal, and how often it looks
+WAIT_SECONDS = 90
+POLL_SECONDS = 5
+#: the marks the gate and `publish` leave in `inbox` (tools/data_io.py)
+SUBMISSION_MARK = "symposium_submission"
+REPLY_MARK = "symposium_reply"
+SUBMISSION_CITATION = "symposium_submission_citation"
+GOAL_TYPE = "ResearchGoal"
+STEP_ROW = re.compile(r"^\| `(open_goal|ready|finished)` \| \d \| (.*) \|$")
+
+
+def step_descriptions(document: Path = DOCUMENT) -> dict:
+    """Each step's description, from the Publishing Step Definitions in PUBLISHING_RUNS.md."""
+    rows = (STEP_ROW.match(line) for line in document.read_text().splitlines())
+    return {m.group(1): m.group(2) for m in rows if m}
+
+
+def one_goal_checker():
+    """tools/goals.py, for the one-goal rule on one artifact against a record copy."""
+    sys.path.insert(0, str(TOOLCHAIN / "tools"))
+    import goals
+
+    return goals
+
+
+class Publishing:
+    def __init__(
+        self,
+        skill: str,
+        home: Path | None = None,
+        agent=None,
+        sessions=None,
+        symposium=run_symposium,
+        clock=time.monotonic,
+        sleep=time.sleep,
+    ):
+        if not skill:
+            raise RunError({"error": "--skill names the skill whose run this is"})
+        self.skill = skill
+        self.runs = Runs(skill, home, agent)
+        self.sessions = sessions
+        self.symposium = symposium
+        self.clock = clock
+        self.sleep = sleep
+        self.schema = load_schema(REFERENCE, SCHEMA)
+        self.steps = step_descriptions()
+        self.folder = self.runs.held()
+        if self.folder is None:
+            raise RunError(
+                {
+                    "error": f"this agent process holds no run of {skill}: "
+                    "`/symposium run start` first"
+                }
+            )
+        self.path = self.folder / "publishing.json"
+
+    # ── the state ───────────────────────────────────────────────────────────────────────
+    def state(self) -> dict | None:
+        return json.loads(self.path.read_text()) if self.path.is_file() else None
+
+    def save(self, state: dict):
+        found = faults(state, self.schema)
+        if found:  # a fault here is this module's, never the caller's
+            raise AssertionError(f"publishing.json would break its schema: {found}")
+        write_json(self.path, state)
+
+    def view(self, state: dict) -> dict:
+        return {
+            "publishing": state,
+            "active_step_description": self.steps[state["active_step"]],
+        }
+
+    def refuse(self, error: str, **more):
+        state = self.state()
+        report = {"error": error}
+        if state is not None:
+            report["active_step"] = state["active_step"]
+            report["active_step_description"] = self.steps[state["active_step"]]
+        raise RunError({**report, **more})
+
+    def require_state(self) -> dict:
+        state = self.state()
+        if state is None:
+            self.refuse(
+                f"no publishing.json in {self.folder}: `/symposium publishing start` first"
+            )
+        return state
+
+    # ── sessions ────────────────────────────────────────────────────────────────────────
+    def sessions_in(self, community: str) -> list:
+        return [s for s in self.sessions.all() if s.community == community]
+
+    def holding(self, community: str, handle: str, grant: str, purpose: str):
+        """This machine's session of `handle` in `community`, its access read afresh, holding
+        `grant`; refused otherwise."""
+        session = next(
+            (s for s in self.sessions_in(community) if s.handle == handle), None
+        )
+        if session is None:
+            self.refuse(
+                f"{purpose}: this machine holds no session of {handle} in {community}; "
+                "`/symposium use` lists the sessions"
+            )
+        self.symposium(["access", "--user-context", session.user_context()])
+        session = self.sessions.at(session.directory) or session
+        if session.holds((grant,)) is not True:
+            self.refuse(
+                f"{purpose}: {session.user_context()} does not hold the `{grant}` grant"
+            )
+        return session
+
+    # ── start ───────────────────────────────────────────────────────────────────────────
+    def start(self, community, prop, gate_handle, no_gate, short) -> dict:
+        if not community or not prop:
+            self.refuse("start takes --community <c> and --goal-name-property <p>")
+        if bool(gate_handle) == bool(no_gate):
+            self.refuse(
+                "start takes exactly one of --gate-handle <h> (the gate runs on this host) "
+                "and --no-gate (it runs on another): settle which with the user"
+            )
+        existing = self.state()
+        if existing is not None:
+            same = (
+                existing["community"] == community
+                and existing["gate_elsewhere"] == bool(no_gate)
+                and existing["gate_handle"] == (gate_handle or None)
+                and short in (None, existing["goal_short_name_default"])
+            )
+            if not same:
+                self.refuse(
+                    "this run publishes as its publishing.json records: a different "
+                    "community, gate setting or short name is a new run"
+                )
+            return self.view(existing)
+        readers = self.sessions_in(community)
+        if not readers:
+            self.refuse(f"no session is established for {community} on this machine")
+        if gate_handle:
+            self.holding(community, gate_handle, "gate", "--gate-handle")
+        name = short or self.runs.read(self.folder)["short_name"]
+        if not SHORT_NAME.fullmatch(name):
+            self.refuse(
+                f"the goal short name {name!r} should be lowercase words joined by "
+                "underscores"
+            )
+        reader = readers[0].user_context()
+        self.symposium(["sync", "--user-context", reader])
+        code, answer = self.symposium(
+            ["goals", "--where", f"{prop}={name}", "--user-context", reader]
+        )
+        if code != 0 or not isinstance(answer, dict):
+            self.refuse(f"the goals of {community} could not be read", goals=answer)
+        if answer.get("goals"):
+            self.refuse(
+                f"the short name {name} is taken: a goal in {community} already carries it "
+                f"in {prop}; ask the user for another and pass it as --goal-short-name",
+                goals=[g["name"] for g in answer["goals"]],
+            )
+        state = {
+            "skill": self.skill,
+            "community": community,
+            "goal_name_property": prop,
+            "goal_short_name_default": name,
+            "gate_handle": gate_handle or None,
+            "gate_elsewhere": bool(no_gate),
+            "finished": False,
+            "active_step": "open_goal",
+        }
+        self.save(state)
+        return self.view(state)
+
+    # ── publish ─────────────────────────────────────────────────────────────────────────
+    def publish(self, handle, role, file) -> dict:
+        state = self.require_state()
+        if not handle or not file:
+            self.refuse("publish takes --publisher-handle <h> and an artifact file")
+        try:
+            doc = json.loads(Path(file).expanduser().read_text())
+            header = doc["artifact"]
+            name, kind = header["name"], header.get("type")
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.refuse(f"{file} is not an artifact file ({e})")
+        step = state["active_step"]
+        is_goal = kind == GOAL_TYPE
+        if step == "open_goal" and not is_goal:
+            self.refuse(
+                "out of step: at open_goal the run's ResearchGoal is published first"
+            )
+        if step != "open_goal" and is_goal:
+            self.refuse("the run has its goal: a second ResearchGoal is refused")
+        publisher = self.holding(
+            state["community"], handle, "publish", "--publisher-handle"
+        )
+        short = state["goal_short_name_default"]
+        if f"_{short}_" not in f"_{name}_":
+            self.refuse(
+                f"the artifact name {name} does not carry the short name {short}"
+            )
+        context = publisher.user_context()
+        if is_goal:
+            prop = state["goal_name_property"]
+            if header.get("skill") != state["skill"] or header.get(prop) != short:
+                self.refuse(
+                    f"the goal carries `skill` {state['skill']} and `{prop}` {short}"
+                )
+            return self.open_goal(state, doc, file, context, role)
+        self.symposium(["sync", "--user-context", context])
+        goals = one_goal_checker()
+        record = goals.Record(publisher.directory / "record")
+        goal = state["published_goal_name"]
+        shared, foreign = goals.one_goal_faults(record, doc, goal, record.owned(goal))
+        if shared or foreign:
+            self.refuse(
+                f"{name} breaks the one-goal rule: it serves {goal} alone and supersedes "
+                "only an artifact that goal owns",
+                serves_other_goals_too=[shared] if shared else [],
+                supersedes_another_goals_artifact=foreign,
+            )
+        output = self.submit(context, role, file)
+        if step == "finished":
+            self.save({**state, "finished": False, "active_step": "ready"})
+        return {"artifact": name, "decision": "submitted", "publish_output": output}
+
+    def submit(self, context, role, file) -> str:
+        argv = ["publish", "--user-context", context]
+        code, output = self.symposium(
+            [*argv, *(["--role", role] if role else []), str(file)]
+        )
+        if code != 0:
+            self.refuse("Symposium's publish refused it", publish_output=output)
+        return output if isinstance(output, str) else json.dumps(output)
+
+    def open_goal(self, state, doc, file, context, role) -> dict:
+        """Submit the goal, unless it is accepted or still waiting, then wait for the gate."""
+        name = doc["artifact"]["name"]
+        waiting = False
+        if not self.accepted(name, context):
+            latest = self.latest_submission(name, context)
+            waiting = latest is not None and self.reply(latest, context) is None
+            if not waiting:
+                self.submit(context, role, file)
+        deadline = self.clock() + WAIT_SECONDS
+        while True:
+            if self.accepted(name, context):
+                state = {**state, "published_goal_name": name, "active_step": "ready"}
+                self.save(state)
+                return {"artifact": name, "decision": "accepted", **self.view(state)}
+            latest = self.latest_submission(name, context)
+            text = self.reply(latest, context) if latest else None
+            if text is not None:
+                return {
+                    "artifact": name,
+                    "decision": "rejected",
+                    "reply": text,
+                    **self.view(state),
+                }
+            if self.clock() >= deadline:
+                gate = (
+                    "the gate runs on another host"
+                    if state["gate_elsewhere"]
+                    else "`/symposium gate --watch --user-context "
+                    f"{state['community']}/{state['gate_handle']}` must be running"
+                )
+                self.refuse(
+                    f"no decision on {name} within {WAIT_SECONDS} seconds: {gate}; run the "
+                    "same publish again to resume waiting"
+                )
+            self.sleep(POLL_SECONDS)
+
+    def accepted(self, name, context) -> bool:
+        self.symposium(["sync", "--user-context", context])
+        code, answer = self.symposium(["goals", "--user-context", context])
+        return (
+            code == 0
+            and isinstance(answer, dict)
+            and any(g.get("name") == name for g in answer.get("goals", []))
+        )
+
+    def inbox(self, contains: dict, context) -> list:
+        """Every inbox item this publisher may read whose metadata contains `contains`."""
+        items, since = [], 0
+        while True:
+            code, page = self.symposium(
+                [
+                    "data",
+                    "find",
+                    "meta",
+                    "--collection",
+                    "inbox",
+                    "--contains",
+                    json.dumps(contains),
+                    "--since",
+                    str(since),
+                    "--limit",
+                    "1000",
+                    "--user-context",
+                    context,
+                ]
+            )
+            if code != 0 or not isinstance(page, dict):
+                self.refuse("the inbox could not be read", data=page)
+            items.extend(page.get("items", []))
+            if not page.get("more"):
+                return items
+            since = page["next_since"]
+
+    def latest_submission(self, name, context) -> str | None:
+        """The citation of this publisher's latest submission of `name`, or None. A
+        submission is named `<name>@<UTC time>`, so the latest sorts last."""
+        mine = [
+            item
+            for item in self.inbox({SUBMISSION_MARK: True}, context)
+            if item.get("name", "").startswith(f"{name}@")
+        ]
+        return max(mine, key=lambda i: i["name"])["citation"] if mine else None
+
+    def reply(self, submission, context) -> str | None:
+        """The text of the gate's reply to that one submission, or None while it has none."""
+        found = self.inbox({REPLY_MARK: True, SUBMISSION_CITATION: submission}, context)
+        if not found:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "reply.json"
+            self.symposium(
+                [
+                    "data",
+                    "get",
+                    found[-1]["citation"],
+                    "--out",
+                    str(out),
+                    "--user-context",
+                    context,
+                ]
+            )
+            try:
+                return json.loads(out.read_text())["artifact"]["text"]
+            except (OSError, ValueError, KeyError):
+                return "REJECTED (the reply's text could not be read)"
+
+    # ── status, finish ──────────────────────────────────────────────────────────────────
+    def status(self) -> dict:
+        return self.view(self.require_state())
+
+    def finish(self, handle) -> dict:
+        state = self.require_state()
+        if state["active_step"] != "ready":
+            self.refuse("finish follows ready: activate the active step first")
+        if not handle:
+            self.refuse("finish takes --publisher-handle <h>")
+        context = next(
+            (
+                s.user_context()
+                for s in self.sessions_in(state["community"])
+                if s.handle == handle
+            ),
+            None,
+        )
+        if context is None:
+            self.refuse(
+                f"this machine holds no session of {handle} in {state['community']}"
+            )
+        self.symposium(["sync", "--user-context", context])
+        code, report = self.symposium(
+            [
+                "check-goal",
+                "--goal",
+                state["published_goal_name"],
+                "--user-context",
+                context,
+            ]
+        )
+        if code != 0 or not isinstance(report, dict) or report.get("ok") is not True:
+            self.refuse(
+                "check-goal did not pass: correct what it names", check_goal=report
+            )
+        state = {**state, "finished": True, "active_step": "finished"}
+        self.save(state)
+        return self.view(state)
+
+
+def positional(args: list) -> str | None:
+    """The one argument that is neither a flag nor a flag's value."""
+    valued = {"--skill", "--publisher-handle", "--role"}
+    out, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg in valued:
+            skip = True
+        elif not arg.startswith("--"):
+            out.append(arg)
+    return out[0] if len(out) == 1 else None
+
+
+def command(
+    rest: list,
+    home: Path | None = None,
+    agent=None,
+    sessions=None,
+    symposium=None,
+    clock=time.monotonic,
+    sleep=time.sleep,
+):
+    """`/symposium publishing <subcommand> …` -> (exit code, the JSON object to print)."""
+    if not rest or rest[0] in ("-h", "--help"):
+        return 0, {"usage": USAGE}
+    sub, args = rest[0], rest[1:]
+    if sub not in FLAGS:
+        return 1, {"error": f"unknown publishing command '{sub}'", "usage": USAGE}
+    unknown = [
+        a.split("=", 1)[0]
+        for a in args
+        if a.startswith("--") and a.split("=", 1)[0] not in ("--skill", *FLAGS[sub])
+    ]
+    if unknown:
+        return 1, {"error": f"{sub} takes no {', '.join(unknown)}", "usage": USAGE}
+    if sessions is None:
+        from sessions import Sessions
+
+        sessions = Sessions()
+    try:
+        publishing = Publishing(
+            option(args, "--skill") or "",
+            home,
+            agent,
+            sessions,
+            symposium or run_symposium,
+            clock,
+            sleep,
+        )
+        if sub == "start":
+            answer = publishing.start(
+                option(args, "--community"),
+                option(args, "--goal-name-property"),
+                option(args, "--gate-handle"),
+                "--no-gate" in args,
+                option(args, "--goal-short-name"),
+            )
+        elif sub == "publish":
+            answer = publishing.publish(
+                option(args, "--publisher-handle"),
+                option(args, "--role"),
+                positional(args),
+            )
+        elif sub == "status":
+            answer = publishing.status()
+        else:
+            answer = publishing.finish(option(args, "--publisher-handle"))
+    except RunError as e:
+        return 1, e.report
+    return 0, answer

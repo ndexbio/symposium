@@ -21,11 +21,15 @@ Works with Data Server 0.2.1.
   agent process says which process holds a run; runs expire after 7 days unfinished and 7 days
   finished unless the skill states its own retention. SKILL.md routes to it and lists the
   commands.
-- **Publishing from a run.** `reference/PUBLISHING_RUNS.md`: one community and one goal per run
-  (everything the run publishes serves its goal alone, it supersedes only what it published, it
-  reuses other goals' work by citing it), `publishing.json` in the run's folder, every command
-  naming its user context, the watching gate for the whole of publishing, sub-agents publishing
-  side by side, and artifact names unique in the community.
+- **Publishing from a run.** `reference/PUBLISHING_RUNS.md`, its state schema and the
+  `publishing start|publish|status|finish --skill <skill>` commands: one community and one goal
+  per run (everything the run publishes serves its goal alone, it supersedes only what it
+  published, it reuses other goals' work by citing it), a goal short name unique in the community
+  and carried in every artifact name, the gate settled at `start`, every submission naming its
+  publisher and checked against the one-goal rule before it is submitted, the goal's acceptance
+  awaited before the rest, `check-goal` at `finish`, and the state in `publishing.json` across
+  sittings. `check-goal`'s rule is now a function over one artifact, which `publishing publish`
+  shares.
 - **The goal chooser.** `reference/GOAL_CHOOSER.md`, its request and response schemas, and the
   `goal-chooser capture|response` commands: a dialog that captures, for one call site of a skill
   run, the names of the communities and goals the call site needs, each community existing or to

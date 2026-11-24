@@ -242,21 +242,37 @@ def cmd_provenance(record: Record, artifact: str) -> int:
     return 0
 
 
+def one_goal_faults(record: Record, doc: dict, goal: str, owned: list) -> tuple:
+    """The one-goal rule on one artifact, in the record or about to be submitted to it, its
+    links resolved against the record: its `serves_goals` names `goal` alone, and each
+    `supersedes` names an artifact in `owned`. -> (the `serves_goals` fault or None, the
+    `supersedes` faults)."""
+    header = doc["artifact"]
+    name = header["name"]
+    links = derived_links(doc, record.index)
+    served = [link["target"] for link in links if link["rel"] == "serves_goals"]
+    shared = (
+        None
+        if len(header.get("serves_goals") or []) == 1 and served == [goal]
+        else {"artifact": name, "serves_goals": header.get("serves_goals")}
+    )
+    foreign = [
+        {"artifact": name, "supersedes": link["target"]}
+        for link in links
+        if link["rel"] == "supersedes" and link["target"] not in owned
+    ]
+    return shared, foreign
+
+
 def cmd_check_goal(record: Record, goal: str) -> int:
     if (problem := require_goal(record, goal)) is not None:
         return fail(problem)
     owned = record.owned(goal)
-    shared = [
-        {"artifact": a, "serves_goals": record.header(a).get("serves_goals")}
-        for a in owned
-        if len(record.header(a).get("serves_goals") or []) != 1
-    ]
-    foreign = [
-        {"artifact": link["source"], "supersedes": link["target"]}
-        for a in owned
-        for link in record.links[a]
-        if link["rel"] == "supersedes" and link["target"] not in owned
-    ]
+    shared, foreign = [], []
+    for a in owned:
+        fault, superseding = one_goal_faults(record, record.index[a]["art"], goal, owned)
+        shared += [fault] if fault else []
+        foreign += superseding
     print(
         json.dumps(
             {

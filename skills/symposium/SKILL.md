@@ -103,6 +103,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `agent-session [<pid>]` | anyone | this agent session's `pid` and `started`; with a PID, that process's, and whether it is `running` |
 | `run <start\|current\|list\|resume\|finish\|remove\|prune> --skill <skill> …` | a skill built on this one | that skill's runs on this machine: start or take up a run, which agent process holds it, how long it is kept ([`reference/RUNS.md`](reference/RUNS.md)) |
 | `goal-chooser <capture\|response> --skill <skill> --call-site <call site>` | a skill built on this one | check a call site's saved request and print what its dialog needs; print the saved response ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
+| `publishing <start\|publish\|status\|finish> --skill <skill> …` | a skill built on this one | a run's publishing: its one community and one goal, the gate, each submission, its state across sittings ([`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md)) |
 | `access` | anyone | the six access roles, and the session's own roles and grants |
 | `publish [--role <role>] <artifact.json>` | community-member | sync (listing Messages to you, as `sync` does), validate against the record as it stands, then submit to the gate; `--roles` lists the publishing roles |
 | `validate [--role <role>] <artifact.json>` | community-member | the same checks as `publish`, submitting nothing (`publish --check`) |
@@ -396,6 +397,6 @@ Read exactly one of these; they are long.
 | Check that this toolchain behaves as specified | [`toolchain/tools/conformance.py`](toolchain/tools/conformance.py), run from `toolchain/tools/` |
 | Run or deploy a data server, port, export or import | [`README.md`](README.md) |
 | Keep a run for a skill built on this one: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
-| Publish from a run: its one community, its one goal, its user contexts, the gate | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
+| Publish from a run: its one community and one goal, the gate, each submission (`publishing …`) | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
 | Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |
 | Find which artifacts belong to a goal — its graph — and read goals, graphs and provenance from the record | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md) |

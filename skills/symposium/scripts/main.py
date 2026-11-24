@@ -23,6 +23,9 @@ the `symposium-data` CLI. What a person may run follows from their access roles
     goal-chooser <capture|response> --skill <skill> --call-site <call site>
                                            the goal chooser's request and response for one call
                                            site of a skill run (reference/GOAL_CHOOSER.md)
+    publishing <start|publish|status|finish> --skill <skill> …
+                                           a skill run's publishing: its community, its goal,
+                                           the gate, each submission (reference/PUBLISHING_RUNS.md)
     access                                 your access roles and grants, and the six roles
     publish [--role <role>] <artifact.json>
                                            community-member: submit an artifact to the gate
@@ -87,6 +90,7 @@ import urllib.request
 from pathlib import Path
 
 import goal_chooser
+import publishing
 import runs
 from long_running import LongRunning
 from runtime import Runtime, RuntimeUnavailable
@@ -127,7 +131,7 @@ WORKFLOW = {
 GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
     "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|goal-chooser|"
-    "access|publish|"
+    "publishing|access|publish|"
     "validate|sync|gate|serve|goals|graph|provenance|check-goal|invite|assign|unassign|users|"
     "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
@@ -237,12 +241,15 @@ def main(argv=None) -> int:
         return answer[0]
     command, sessions = argv[0], Sessions()
     sessions.settle()
-    if command in ("run", "goal-chooser"):
-        # machine-local: a skill's runs and its goal chooser need no community session
+    if command in ("run", "goal-chooser", "publishing"):
+        # machine-local: a skill's runs, its goal chooser and its publishing need no current
+        # community session; publishing names one on each command it runs
         if command == "run":
             code, answer = runs.command(argv[1:])
-        else:
+        elif command == "goal-chooser":
             code, answer = goal_chooser.command(argv[1:], sessions=sessions)
+        else:
+            code, answer = publishing.command(argv[1:], sessions=sessions)
         print(json.dumps(answer))
         return code
     if command in ("use", "agent-session"):

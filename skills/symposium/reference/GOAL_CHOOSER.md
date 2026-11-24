@@ -68,7 +68,7 @@ What the call site needs.
 | `purpose` | string | yes | one line shown to the user, saying what is being captured |
 | `skill` | string | yes | the `skill` value of the goals listed |
 | `goal_filter` | object of string → string | when `goals_per_community` is not `"none"` | further goal properties the goals listed must carry, named by the skill, e.g. `{"mode": "analyze"}` |
-| `access` | `"read"` \| `"publish"` | yes | which sessions are offered for an existing community: any session there, or one holding `community-member` |
+| `access` | `"read"` \| `"publish"` | yes | which sessions are offered for an existing community: any session there, or one holding `community-member` ([roles and access](../toolchain/data-server/RBAC.md#roles)) |
 | `communities` | `"exactly_one"` \| `"zero_or_one"` \| `"one_or_more"` \| `"zero_or_more"` | yes | how many communities the dialog captures |
 | `new_community` | boolean | yes | whether the user may name a community to be created |
 | `goals_per_community` | `"none"` \| `"zero_or_one"` \| `"exactly_one"` \| `"one_or_more"` \| `"zero_or_more"` | yes | how many existing goals per community; `none` asks for none; in `zero_or_more`, zero means every goal that matches |

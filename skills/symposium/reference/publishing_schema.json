@@ -1,0 +1,46 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "publishing_schema.json",
+ "title": "Publishing state",
+ "description": "A run's publishing state, <run>/publishing.json, written only by the publishing commands. PUBLISHING_RUNS.md, \"The state\", describes each field.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "skill",
+  "community",
+  "goal_name_property",
+  "goal_short_name_default",
+  "gate_handle",
+  "gate_elsewhere",
+  "finished",
+  "active_step"
+ ],
+ "properties": {
+  "skill": {"type": "string", "minLength": 1},
+  "community": {"type": "string", "minLength": 1},
+  "goal_name_property": {"type": "string", "minLength": 1},
+  "goal_short_name_default": {"type": "string", "minLength": 1},
+  "gate_handle": {"type": ["string", "null"], "minLength": 1},
+  "gate_elsewhere": {"type": "boolean"},
+  "published_goal_name": {"type": "string", "minLength": 1},
+  "finished": {"type": "boolean"},
+  "active_step": {"enum": ["open_goal", "ready", "finished"]}
+ },
+ "allOf": [
+  {
+   "if": {"properties": {"active_step": {"enum": ["ready", "finished"]}}},
+   "then": {"required": ["published_goal_name"]},
+   "else": {"properties": {"published_goal_name": false}}
+  },
+  {
+   "if": {"properties": {"gate_elsewhere": {"const": true}}},
+   "then": {"properties": {"gate_handle": {"type": "null"}}},
+   "else": {"properties": {"gate_handle": {"type": "string"}}}
+  },
+  {
+   "if": {"properties": {"active_step": {"const": "finished"}}},
+   "then": {"properties": {"finished": {"const": true}}},
+   "else": {"properties": {"finished": {"const": false}}}
+  }
+ ]
+}

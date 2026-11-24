@@ -217,6 +217,31 @@ def case_check_goal(tmp):
     return ok, f"A shared {shared}, foreign {foreign}; B shared {b_shared}"
 
 
+def case_one_artifact(tmp):
+    """The one-goal rule on one artifact not yet in the record, as `publishing publish` makes
+    it before submitting."""
+    record = goals.Record(write(tmp, [
+        art(GOAL_A, "ResearchGoal"), art(GOAL_B, "ResearchGoal"),
+        art("m_a_table_v1", "Data", serves_goals=[f"@{GOAL_A}"]),
+        art("m_b_table_v1", "Data", serves_goals=[f"@{GOAL_B}"])]))
+    owned = record.owned(GOAL_A)
+
+    def check(**header):
+        return goals.one_goal_faults(record, art("m_a_new_v2", "Data", **header), GOAL_A, owned)
+
+    keeps = check(serves_goals=[f"@{GOAL_A}"], supersedes=["@m_a_table_v1"],
+                  supersedes_rationale="r")
+    other = check(serves_goals=[f"@{GOAL_B}"])
+    both = check(serves_goals=[f"@{GOAL_A}", f"@{GOAL_B}"])
+    none = check()
+    takeover = check(serves_goals=[f"@{GOAL_A}"], supersedes=["@m_b_table_v1"],
+                     supersedes_rationale="r")
+    ok = keeps == (None, []) and other[0] and both[0] and none[0] \
+        and takeover[0] is None and takeover[1] == [
+            {"artifact": "m_a_new_v2", "supersedes": "m_b_table_v1"}]
+    return ok, f"keeps {keeps}, other {other}, both {both}, none {none}, takeover {takeover}"
+
+
 def case_errors(tmp):
     record = write(tmp, record_two_goals())
     rc1, missing = run_cmd(record, "graph", "--goal", "m_nobody_v1")
@@ -242,6 +267,7 @@ CASES = [
     ("goals: the property filter", case_goals_filter),
     ("provenance: producer and inputs, followed back", case_provenance),
     ("check-goal: shared serves_goals and another goal's supersession refused", case_check_goal),
+    ("the one-goal rule on one artifact before it is submitted", case_one_artifact),
     ("errors: unknown goal, not a goal, no goal, no record copy", case_errors),
 ]
 

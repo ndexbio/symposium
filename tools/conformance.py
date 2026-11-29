@@ -224,6 +224,33 @@ EXTERNAL = {
     "relationships": [],
 }
 
+HELD_HASH = "3b1eb1b88621929a670fcc2914aa731fe92c6196ac726d9bc2b13e5c32c69582"
+
+HELD_PAPER = {
+    "artifact": {
+        "name": "agent_vega_okafor2024_v1",
+        "type": "ScientificPublication",
+        "specification_version": V,
+        "published_by": "@agent_vega",
+        "created": "2026-08-01T07:00:00Z",
+        "authors": ["Okafor, N."],
+        "doi": "10.1000/okafor.2024.17",
+        "import_method": "Located at its DOI; the article's XML fetched and hashed.",
+    },
+    "objects": [
+        {
+            "name": "download",
+            "type": "Content",
+            "groundable": False,
+            "description": "The article's XML as fetched.",
+            "addressing_method": "The whole file.",
+            "location": "https://doi.org/10.1000/okafor.2024.17",
+            "sha256": HELD_HASH,
+        }
+    ],
+    "relationships": [],
+}
+
 QUOTE = "ARID1A knockdown raised CHK1 levels"
 
 ARG = {
@@ -327,6 +354,7 @@ RECORD = [
     EXTERNAL,
     SURVEY_V1,
     SURVEY_V2,
+    HELD_PAPER,
 ]
 
 
@@ -950,6 +978,34 @@ REVIEW_CASES = [
         ),
         None,
     ),
+    # Passages imported from a publication the record holds link it in `import_method`
+    # (tools/sop/extraction.md). Named there by a hash it records, and not linked, it is reviewed.
+    (
+        "imported material naming a held publication by its hash, unlinked, is reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method=f"Results passages from the article XML, sha256 {HELD_HASH}, checked."
+            ),
+            base=DATA,
+        ),
+        "SOURCE",
+    ),
+    (
+        "imported material linking the publication it names is not reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method="Results passages from [its publication](@agent_vega_okafor2024_v1), "
+                f"XML sha256 {HELD_HASH}, checked."
+            ),
+            base=DATA,
+        ),
+        None,
+    ),
+    (
+        "imported material naming no held publication is not reviewed",
+        EXTERNAL,
+        None,
+    ),
 ]
 
 
@@ -1019,8 +1075,9 @@ def run_scenarios(quiet=False):
         )
         if want_check is None:
             # "no review of the kind this case is about". CITATION for the code-span case,
-            # SUPERSEDED for the cites-both-versions case; neither may appear.
-            good = passed(got) and "CITATION" not in revs and "SUPERSEDED" not in revs
+            # SUPERSEDED for the cites-both-versions case, SOURCE for imported material that
+            # links or names no held publication; none may appear.
+            good = passed(got) and not revs & {"CITATION", "SUPERSEDED", "SOURCE"}
         bad += not good
         if not good or not quiet:
             print(

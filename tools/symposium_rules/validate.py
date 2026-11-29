@@ -1158,6 +1158,48 @@ def check_corpus(a, index, members, record_names):
                         f"validated — write [text]({b}) (profile 3.1)",
                     )
                 )
+    f += unlinked_publication(h, index)
+    return f
+
+
+def unlinked_publication(h, index):
+    """An imported Data artifact links the publication it was taken from: the first thing its
+    `import_method` says (tools/sop/extraction.md, "What `import_method` must say"). Where its
+    `import_method` names a publication the record holds — by a hash one of that publication's
+    Contents records, or by its identifier — and links no address of it, the edge a reader
+    follows from the material to its source is missing. REVIEW: surfaced before submission,
+    never gates."""
+    if h.get("type") != "Data" or not h.get("import_method") or h.get("inputs"):
+        return []
+    text = str(h["import_method"])
+    linked = set()
+    for m in re.finditer(r"(?<![\w(<])(@[A-Za-z0-9_]+)|" + CITATION_RE.pattern, text):
+        p = parse_address(m.group(1) or m.group(2) or m.group(3))
+        if p:
+            linked.add(p["root"])
+    low = text.lower()
+    f = []
+    for pname, rec in index.items():
+        if rec.get("type") != "ScientificPublication" or pname in linked:
+            continue
+        marks = [("hash", str(o["sha256"]).lower()) for o in rec["methods"].values()
+                 if len(str(o.get("sha256") or "")) == 64]
+        for k in ("identifier", "doi", "pmid"):
+            ident = str(rec["header"].get(k) or "").lower()
+            bare_ident = ident.split(":", 1)[1] if k == "identifier" and ":" in ident else ident
+            if len(bare_ident) >= 6:
+                marks.append(("identifier", bare_ident))
+        what = next((kind for kind, mark in marks if mark in low), None)
+        if what:
+            f.append(
+                finding(
+                    "SOURCE",
+                    "REVIEW",
+                    f"import_method names the publication '{pname}' by its {what} but does not "
+                    f"link it; cite it as [its publication](@{pname}) "
+                    f"(tools/sop/extraction.md, \"What `import_method` must say\")",
+                )
+            )
     return f
 
 

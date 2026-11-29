@@ -50,11 +50,16 @@ Works with Data Server 0.2.1.
   lists the commands.
 - **`skill` on a goal.** `tools/CANONICAL.md` adds the `skill` property on a `ResearchGoal`: the
   name of the skill whose run opened it.
+- **Imported material links its publication.** A REVIEW finding (`SOURCE`) for a Data artifact
+  whose `import_method` names a publication the record holds, by a hash one of its Contents
+  records or by its identifier, without linking it.
 
 ### Changed
 
 - **`serves_goals` is a convention**, no longer experimental (`tools/CANONICAL.md`). It stays a
   list; runs of a skill built on Symposium serve one goal alone.
+- **The extraction procedure's `import_method` says six things** (`tools/sop/extraction.md`):
+  first, the source publication, linked by address.
 
 ## [Symposium Skill 0.4.1] - 2026-11-16
 

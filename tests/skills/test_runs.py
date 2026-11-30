@@ -171,6 +171,7 @@ def test_several_free_runs_with_the_short_name_stop_and_are_listed(home, table, 
         ["start", "--skill", SKILL, "--short-name", "ibd_surgery"],
         home,
         AgentProcess(table, windows=False, start=500),
+        clock,
     )
     assert code == 1 and "several free runs" in answer["error"]
     assert {c["run"] for c in answer["candidates"]} == {first["run"], second.name}

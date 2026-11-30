@@ -560,3 +560,110 @@ def test_an_unknown_flag_or_command_is_refused(publishing):
     assert code == 1 and "takes no --community" in answer["error"]
     code, answer = command(["frobnicate"])
     assert code == 1 and "unknown publishing command" in answer["error"]
+
+
+# ── a skill's own types, registered per run ──────────────────────────────────────────────
+def role_types_file(tmp_path, mapping, name="role_types.json"):
+    path = tmp_path / name
+    path.write_text(json.dumps(mapping))
+    return str(path)
+
+
+def test_start_records_role_types_where_given_and_none_without(publishing, tmp_path):
+    code, answer = publishing(
+        *START,
+        "--no-gate",
+        "--role-types",
+        role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]}),
+    )
+    assert code == 0
+    assert answer["publishing"]["role_types"] == {"hypothesize": ["ClaimSet"]}
+
+
+def test_a_state_without_role_types_is_valid(publishing):
+    code, answer = publishing(*START, "--no-gate")
+    assert code == 0 and "role_types" not in answer["publishing"]
+    assert faults(answer["publishing"], STATE) == []
+
+
+@pytest.mark.parametrize(
+    "mapping, error",
+    [
+        ({"hypothesize": ["Argument"]}, "the specification or this profile defines"),
+        ({"principal": ["ResearchGoal"]}, "the specification or this profile defines"),
+        ({"astrologer": ["ClaimSet"]}, "no charter in tools/roles/"),
+        ({"hypothesize": []}, "mapping a publishing role to the types"),
+        ([], "mapping a publishing role to the types"),
+    ],
+)
+def test_start_refuses_bad_role_types_and_writes_nothing(
+    publishing, run_dir, tmp_path, mapping, error
+):
+    code, answer = publishing(
+        *START, "--no-gate", "--role-types", role_types_file(tmp_path, mapping)
+    )
+    assert code == 1 and error in answer["error"]
+    assert not (run_dir / "publishing.json").exists()
+
+
+def test_start_again_refuses_a_changed_role_types_map(publishing, tmp_path):
+    first = role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]})
+    assert publishing(*START, "--no-gate", "--role-types", first)[0] == 0
+    assert publishing(*START, "--no-gate", "--role-types", first)[0] == 0
+    changed = role_types_file(tmp_path, {"hypothesize": ["Protocol"]}, "changed.json")
+    for flags in (("--role-types", changed), ()):
+        code, answer = publishing(*START, "--no-gate", *flags)
+        assert code == 1 and "role types is a new run" in answer["error"]
+
+
+def test_publish_passes_allow_types_for_that_role_alone(
+    publishing, symposium, tmp_path
+):
+    mapping = role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]})
+    assert (
+        publishing(*START, "--gate-handle", "qa_gate", "--role-types", mapping)[0] == 0
+    )
+    goal = goal_file(tmp_path)
+    code, answer = publishing(
+        "publish", "--publisher-handle", "qa_member", "--role", "principal", goal
+    )
+    assert code == 0 and answer["decision"] == "accepted"
+    for role, expected in (
+        ("hypothesize", ["--allow-types", "ClaimSet"]),
+        ("analyst", []),
+    ):
+        path = artifact_file(
+            tmp_path,
+            f"qa_member_{role}_ibd_surgery_claim_set_v1",
+            serves_goals=[f"@{GOAL}"],
+        )
+        code, answer = publishing(
+            "publish", "--publisher-handle", "qa_member", "--role", role, path
+        )
+        assert code == 0, answer
+        sent = symposium.calls[-1]
+        assert sent[:5] == ["publish", "--user-context", MEMBER, "--role", role]
+        assert sent[5:-1] == expected
+    goal_publish = next(c for c in symposium.calls if c[0] == "publish")
+    assert "--allow-types" not in goal_publish
+
+
+def test_the_state_schema_refuses_an_empty_role_types_map_or_list():
+    base = {
+        "skill": SKILL,
+        "community": COMMUNITY,
+        "goal_name_property": "short_name",
+        "goal_short_name_default": "ibd_surgery",
+        "gate_handle": None,
+        "gate_elsewhere": True,
+        "finished": False,
+        "active_step": "open_goal",
+    }
+    assert faults({**base, "role_types": {"hypothesize": ["ClaimSet"]}}, STATE) == []
+    assert any(
+        "at least 1 fields" in f for f in faults({**base, "role_types": {}}, STATE)
+    )
+    assert any(
+        "at least 1 items" in f
+        for f in faults({**base, "role_types": {"hypothesize": []}}, STATE)
+    )

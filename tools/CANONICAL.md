@@ -385,6 +385,8 @@ Run the whole thing yourself with `make lint`.
 
 **The consequence to design deliberately.** Query-resolved methods cannot verify offline, so such Grounds would pass locally and be checked only at the gate — and the local validator would stop being a complete preview of the gate's answer. That split is defensible, but it should be chosen rather than discovered.
 
+**A skill may define a type of its own.** The specification allows Artifact types it does not define (spec §2), and a skill built on Symposium may publish one, registering it for its run's publishing roles with `publishing start --role-types` (the skill's `reference/PUBLISHING_RUNS.md`, "A skill's own types"). The gate accepts it with a REVIEW finding that this profile does not define it. Registering a type never makes it groundable: `Analysis`, `NonGroundable` and `Message` are never groundable; a header declaring `groundable: false` makes the whole artifact non-groundable, whatever its type; each Content's `groundable` flag decides which parts may be cited. A type of a skill's own is in none of the fixed lists, so it is groundable unless its header declares `groundable: false`, and the skill states which where it defines the type.
+
 ## 7. Booleans
 
 `groundable` is a real boolean throughout: `"groundable": true`, never `"True"`. A `"True"` string is truthy in every consumer and would silently defeat the non-groundable guarantee.

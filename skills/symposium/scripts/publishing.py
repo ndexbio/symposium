@@ -40,6 +40,7 @@ FLAGS = {
         "--gate-handle",
         "--no-gate",
         "--goal-short-name",
+        "--role-types",
     ),
     "publish": ("--publisher-handle", "--role"),
     "status": (),
@@ -60,6 +61,24 @@ def step_descriptions(document: Path = DOCUMENT) -> dict:
     """Each step's description, from the Publishing Step Definitions in PUBLISHING_RUNS.md."""
     rows = (STEP_ROW.match(line) for line in document.read_text().splitlines())
     return {m.group(1): m.group(2) for m in rows if m}
+
+
+def defined_types() -> set:
+    """The types the specification and this profile define (tools/symposium_rules/validate.py);
+    a skill registers only types of its own."""
+    sys.path.insert(0, str(TOOLCHAIN / "tools"))
+    from symposium_rules import validate
+
+    return set(validate.ARTIFACT_TYPES) | set(validate.PROFILE_TYPES)
+
+
+def chartered_roles() -> set:
+    """The publishing roles with a charter in tools/roles/."""
+    return {
+        p.stem
+        for p in (TOOLCHAIN / "tools" / "roles").glob("*.md")
+        if p.stem != "README"
+    }
 
 
 def one_goal_checker():
@@ -157,7 +176,45 @@ class Publishing:
         return session
 
     # ── start ───────────────────────────────────────────────────────────────────────────
-    def start(self, community, prop, gate_handle, no_gate, short) -> dict:
+    def role_types(self, file) -> dict | None:
+        """The map `--role-types <file>` names, checked: each role chartered, each type the
+        skill's own. None where the flag is not given."""
+        if file is None:
+            return None
+        try:
+            given = json.loads(Path(file).expanduser().read_text())
+        except (OSError, ValueError) as e:
+            self.refuse(f"--role-types {file} is not readable as JSON ({e})")
+        if not (
+            isinstance(given, dict)
+            and given
+            and all(
+                isinstance(types, list)
+                and types
+                and all(isinstance(t, str) and t for t in types)
+                for types in given.values()
+            )
+        ):
+            self.refuse(
+                "--role-types names a JSON object mapping a publishing role to the types a "
+                'skill adds to it, e.g. {"hypothesize": ["ClaimSet"]}'
+            )
+        unknown = sorted(set(given) - chartered_roles())
+        if unknown:
+            self.refuse(
+                f"--role-types names roles with no charter in tools/roles/: {unknown}"
+            )
+        taken = sorted({t for types in given.values() for t in types} & defined_types())
+        if taken:
+            self.refuse(
+                f"--role-types registers only a skill's own types; the specification or "
+                f"this profile defines {taken}"
+            )
+        return {role: sorted(set(types)) for role, types in sorted(given.items())}
+
+    def start(
+        self, community, prop, gate_handle, no_gate, short, types_file=None
+    ) -> dict:
         if not community or not prop:
             self.refuse("start takes --community <c> and --goal-name-property <p>")
         if bool(gate_handle) == bool(no_gate):
@@ -165,6 +222,7 @@ class Publishing:
                 "start takes exactly one of --gate-handle <h> (the gate runs on this host) "
                 "and --no-gate (it runs on another): settle which with the user"
             )
+        role_types = self.role_types(types_file)
         existing = self.state()
         if existing is not None:
             same = (
@@ -172,11 +230,12 @@ class Publishing:
                 and existing["gate_elsewhere"] == bool(no_gate)
                 and existing["gate_handle"] == (gate_handle or None)
                 and short in (None, existing["goal_short_name_default"])
+                and existing.get("role_types") == role_types
             )
             if not same:
                 self.refuse(
                     "this run publishes as its publishing.json records: a different "
-                    "community, gate setting or short name is a new run"
+                    "community, gate setting, short name or role types is a new run"
                 )
             return self.view(existing)
         readers = self.sessions_in(community)
@@ -213,6 +272,8 @@ class Publishing:
             "finished": False,
             "active_step": "open_goal",
         }
+        if role_types is not None:
+            state["role_types"] = role_types
         self.save(state)
         return self.view(state)
 
@@ -263,16 +324,21 @@ class Publishing:
                 serves_other_goals_too=[shared] if shared else [],
                 supersedes_another_goals_artifact=foreign,
             )
-        output = self.submit(context, role, file)
+        output = self.submit(context, role, file, state)
         if step == "finished":
             self.save({**state, "finished": False, "active_step": "ready"})
         return {"artifact": name, "decision": "submitted", "publish_output": output}
 
-    def submit(self, context, role, file) -> str:
+    def submit(self, context, role, file, state=None) -> str:
+        """Symposium's `publish`, as `context`; for a role the run registered types for, with
+        `--allow-types` naming them (`role_types`)."""
         argv = ["publish", "--user-context", context]
-        code, output = self.symposium(
-            [*argv, *(["--role", role] if role else []), str(file)]
-        )
+        if role:
+            argv += ["--role", role]
+            types = ((state or {}).get("role_types") or {}).get(role)
+            if types:
+                argv += ["--allow-types", ",".join(types)]
+        code, output = self.symposium([*argv, str(file)])
         if code != 0:
             self.refuse("Symposium's publish refused it", publish_output=output)
         return output if isinstance(output, str) else json.dumps(output)
@@ -285,7 +351,7 @@ class Publishing:
             latest = self.latest_submission(name, context)
             waiting = latest is not None and self.reply(latest, context) is None
             if not waiting:
-                self.submit(context, role, file)
+                self.submit(context, role, file, state)
         deadline = self.clock() + WAIT_SECONDS
         while True:
             if self.accepted(name, context):
@@ -482,6 +548,7 @@ def command(
                 option(args, "--gate-handle"),
                 "--no-gate" in args,
                 option(args, "--goal-short-name"),
+                option(args, "--role-types"),
             )
         elif sub == "publish":
             answer = publishing.publish(

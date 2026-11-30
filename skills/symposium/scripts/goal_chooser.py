@@ -81,12 +81,16 @@ def faults(instance, schema, root=None, path="$") -> list:
     if isinstance(instance, str) and len(instance) < schema.get("minLength", 0):
         out.append(f"{path}: should not be empty")
     if isinstance(instance, list):
+        if "minItems" in schema and len(instance) < schema["minItems"]:
+            out.append(f"{path}: should hold at least {schema['minItems']} items")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
             out.append(f"{path}: should hold at most {schema['maxItems']} items")
         if "items" in schema:
             for i, item in enumerate(instance):
                 out += faults(item, schema["items"], root, f"{path}[{i}]")
     if isinstance(instance, dict):
+        if "minProperties" in schema and len(instance) < schema["minProperties"]:
+            out.append(f"{path}: should hold at least {schema['minProperties']} fields")
         for key in schema.get("required", []):
             if key not in instance:
                 out.append(f"{path}: missing '{key}'")
@@ -125,6 +129,15 @@ def run_symposium(argv: list):
         return result.returncode, json.loads(result.stdout)
     except ValueError:
         return result.returncode, result.stdout
+
+
+def carrying(request: dict) -> str:
+    """What a listed goal carries, in words: the request's `skill`, where it names one, and its
+    goal filter."""
+    props = ([f"skill={request['skill']}"] if request.get("skill") else []) + [
+        f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
+    ]
+    return " and ".join(props) if props else "any properties (every research goal)"
 
 
 class GoalChooser:
@@ -193,9 +206,10 @@ class GoalChooser:
         return out
 
     def matching_goals(self, request: dict, user_context: str) -> list:
-        """The community's goals carrying `skill` and every `goal_filter` property, after a sync."""
+        """The community's goals carrying `skill`, where the request names one, and every
+        `goal_filter` property, after a sync."""
         self.symposium(["sync", "--user-context", user_context])
-        where = [f"skill={request['skill']}"] + [
+        where = ([f"skill={request['skill']}"] if request.get("skill") else []) + [
             f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
         ]
         argv = ["goals"]
@@ -273,7 +287,7 @@ class GoalChooser:
             if match is None:
                 problems.append(
                     f"{pair['goal']} is not a goal in {pair['community']} carrying "
-                    f"skill={request['skill']} and the goal filter"
+                    f"{carrying(request)}"
                 )
         return {
             "run_dir": str(folder),

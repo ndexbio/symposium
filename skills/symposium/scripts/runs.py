@@ -401,13 +401,19 @@ def days(rest: list, name: str) -> int | None:
     return int(value)
 
 
-def command(rest: list, home: Path | None = None, agent: AgentProcess | None = None):
-    """`/symposium run <subcommand> …` -> (exit code, the JSON object to print)."""
+def command(
+    rest: list,
+    home: Path | None = None,
+    agent: AgentProcess | None = None,
+    clock=utcnow,
+):
+    """`/symposium run <subcommand> …` -> (exit code, the JSON object to print). `clock` is the
+    time the run's activity and expiry are read against."""
     if not rest or rest[0] in ("-h", "--help"):
         return 0, {"usage": USAGE}
     sub, args = rest[0], rest[1:]
     try:
-        runs = Runs(option(args, "--skill") or "", home, agent)
+        runs = Runs(option(args, "--skill") or "", home, agent, clock)
         if sub == "start":
             answer = runs.start(
                 option(args, "--short-name") or "",

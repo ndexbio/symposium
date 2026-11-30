@@ -15,27 +15,32 @@ the namespace, so one Member publishing in two roles at once does not collide on
 ## How to read one
 
 Each role is one file: `roles/<name>.md`. Prose for you, a fenced `json` **Contract** block for
-`/symposium publish`. Nothing else reads these files, and nothing outside this directory has to be
-edited to add one.
+`/symposium publish`. Nothing else reads these files.
 
     /symposium publish --roles              # list them
     /symposium publish --roles importer     # print one in full
 
-## How to write your own
+## A skill's own types
 
-Copy one and edit it:
+The charters in this directory are Symposium's own: they are never copied or edited for a skill
+or a run. A skill that publishes an artifact type of its own adds it to an existing role, for its
+own runs, with `/symposium publishing start --role-types <file>`, a JSON object mapping a role to
+the types it adds (`{"hypothesize": ["ClaimSet"]}`). Each submission in that role then passes the
+types to `/symposium publish` as `--allow-types`, for that submission alone; the charter's other
+limits are unchanged (the skill's `reference/PUBLISHING_RUNS.md`, "A skill's own types").
 
-    cp roles/importer.md roles/my-importer.md
+Registering a type never makes it groundable. `may_publish` is the publishing session's own limit,
+and the gate does not read it: `Analysis`, `NonGroundable` and `Message` are never groundable; a
+header declaring `groundable: false` makes the whole artifact non-groundable, whatever its type;
+each Content's `groundable` flag decides which parts may be cited. A type of a skill's own is in
+none of the fixed lists, so it is groundable unless its header declares `groundable: false`, and
+the skill states which where it defines the type. The gate accepts such a type with a REVIEW
+finding.
 
-Change `"role"` in the Contract block to match the filename, set `may_publish`, and say in the
-Charter what the role is for. `--role my-importer` works immediately; there is no registry to
-update.
-
-**Authoring a role is safe.** `may_publish` is self-imposed and the gate does not enforce it —
-it has no basis to reject a conformant artifact for being out of role and does not try. A role
-you write can only relax a limit your own session placed on itself; it cannot put anything into
-the record that a conformant artifact could not. So a role is not a security boundary and
-should never be treated as one.
+**A role is not a security boundary.** `may_publish` is self-imposed and the gate does not
+enforce it: it has no basis to reject a conformant artifact for being out of role and does not
+try. Widening a role's types for a run can only relax a limit the run's own session placed on
+itself; it cannot put anything into the record that a conformant artifact could not.
 
 ## What does NOT belong in a role
 

@@ -12,6 +12,7 @@ Run it as `/symposium publish …`, in the session's working directory: the cont
   python publish.py --role researcher          argument.json
   python publish.py --role analyst          run.json           # then, once accepted:
   python publish.py --role analyst          data.json          # ...its output
+  python publish.py --role hypothesize --allow-types ClaimSet claims.json  # a skill's own type
   python publish.py --roles                    # list the roles
   python publish.py --roles importer           # print one in full
 
@@ -19,7 +20,10 @@ A publishing ROLE is not a MEMBER, and not an access role. One account operates 
 publishing roles in different sessions, and every artifact is attributed to the Member either
 way (roles/). --role limits which Artifact types this session may publish. The limit is
 SELF-IMPOSED: the gate has no basis to reject a conformant artifact for being out of role and
-does not try. A member with no --role publishes with no type limit.
+does not try. A member with no --role publishes with no type limit. `--allow-types <t,...>` adds
+types of a skill's own to the role's `may_publish` for this submission only; a skill's run passes
+it through `publishing publish`, for the types it registered at `publishing start --role-types`
+(reference/PUBLISHING_RUNS.md). It changes nothing else the role says.
 
 Publishing takes the `publish` grant, which the `community-member` access role holds; an
 account without it is refused before anything is checked.
@@ -60,9 +64,9 @@ FENCE = re.compile(r"```json\s*\n(.*?)\n```", re.S)
 def load_roles():
     """-> {name: contract}. One markdown file per role; the contract is its first ```json fence.
 
-    A directory rather than one roles.json, so that writing a role is copying a file rather than
-    editing a shared one — no registry to update, no merge conflict, and no way to damage five
-    other roles while editing a sixth. A fenced JSON block rather than front matter because this
+    A directory rather than one roles.json, so that each charter stands alone and reads as one
+    document. A skill adds types of its own to a role for its runs with `--allow-types`, never by
+    editing a charter (roles/README.md, "A skill's own types"). A fenced JSON block rather than front matter because this
     is standard-library-only Python: `json.loads` on the fence is exact, where a hand-rolled YAML
     parser would be a new way to be silently wrong about what a role permits.
 
@@ -140,6 +144,14 @@ def main(argv):
     if role not in (None, "none") and role not in roles:
         print(f"! unknown role '{role}'. Known: {', '.join(roles)}")
         return 2
+    allow_types = (
+        [t for t in argv[argv.index("--allow-types") + 1].split(",") if t]
+        if "--allow-types" in argv
+        else []
+    )
+    if allow_types and role in (None, "none"):
+        print("! --allow-types widens a role's types, and takes --role <role>")
+        return 2
     check_only = "--check" in argv
     paths = [a for a in argv[1:] if a.endswith(".json")]
     if not paths:
@@ -215,7 +227,7 @@ def main(argv):
     }
     members |= {account} | sync.members
 
-    allowed = set(roles[role]["may_publish"]) if role else None
+    allowed = set(roles[role]["may_publish"]) | set(allow_types) if role else None
     # The log path is printed every run because it has to be HANDED OVER at the end of the
     # session — there is no shared filesystem, so nothing collects it automatically.
     print(

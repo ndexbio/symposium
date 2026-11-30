@@ -38,7 +38,7 @@ Held by the agent, from what `capture` printed.
 
 1. **What the user's prompt already names (`user_provided`).** `capture` has checked each name
    against the request: the community has a session here with the `access` asked; a goal exists
-   there with `skill` and every `goal_filter` property; the count is within what the request
+   there carrying `skill`, where the request names one, and every `goal_filter` property; the count is within what the request
    allows. State what is used. A name that matches nothing is reported with the list it was
    checked against; where more names are given than allowed, the user is asked which. Only what is
    still missing is asked below.
@@ -48,9 +48,10 @@ Held by the agent, from what `capture` printed.
    already; the user keeps or removes each. Sync each existing community chosen
    (`/symposium sync --user-context <user_context>`) before reading its goals.
 3. **Goals.** Where `goals_per_community` is `"none"`, this step is skipped and no goal is asked.
-   Otherwise, for each existing community chosen, list its goals that carry `skill` and every
-   `goal_filter` property (`/symposium goals --where skill=<skill> --where <k>=<v> …
-   --user-context <user_context>`), each with its title and date, and the user chooses as many as
+   Otherwise, for each existing community chosen, list its goals carrying `skill`, where the
+   request names one, and every `goal_filter` property (`/symposium goals --where skill=<skill>
+   --where <k>=<v> … --user-context <user_context>`, with no `skill` clause where the request names
+   none), each with its title and date, and the user chooses as many as
    `goals_per_community` allows. Where exactly one goal matches and the request wants exactly one,
    say it is the one used. Where the community holds no matching goal, say so and offer what
    `when_no_matching_goals` names.
@@ -66,14 +67,14 @@ What the call site needs.
 |---|---|---|---|
 | `call_site` | string | yes | the skill's name for this point, e.g. `interpret.analyses`; names the two files |
 | `purpose` | string | yes | one line shown to the user, saying what is being captured |
-| `skill` | string | yes | the `skill` value of the goals listed |
-| `goal_filter` | object of string → string | when `goals_per_community` is not `"none"` | further goal properties the goals listed must carry, named by the skill, e.g. `{"mode": "analyze"}` |
+| `skill` | string | no | the `skill` value of the goals listed; where it is absent, every `ResearchGoal` matching `goal_filter` is listed, of any skill |
+| `goal_filter` | object of string → string | when `goals_per_community` is not `"none"` | further goal properties the goals listed must carry, named by the skill, e.g. `{"mode": "analyze"}`; `{}` where nothing beyond `skill`, or nothing at all, narrows the list |
 | `access` | `"read"` \| `"publish"` | yes | which sessions are offered for an existing community: any session there, or one holding `community-member` ([roles and access](../toolchain/data-server/RBAC.md#roles)) |
 | `communities` | `"exactly_one"` \| `"zero_or_one"` \| `"one_or_more"` \| `"zero_or_more"` | yes | how many communities the dialog captures |
 | `new_community` | boolean | yes | whether the user may name a community to be created |
 | `goals_per_community` | `"none"` \| `"zero_or_one"` \| `"exactly_one"` \| `"one_or_more"` \| `"zero_or_more"` | yes | how many existing goals per community; `none` asks for none; in `zero_or_more`, zero means every goal that matches |
 | `preset_communities` | array of strings | no (default `[]`) | communities already entered when the dialog opens; the user may keep or remove them |
-| `when_no_matching_goals` | string | no (default `"another community"`) | what to offer where a community chosen holds no goal matching `skill` and `goal_filter` (used only when goals are asked) |
+| `when_no_matching_goals` | string | no (default `"another community"`) | what to offer where a community chosen holds no goal matching `skill` (where given) and `goal_filter` (used only when goals are asked) |
 | `user_provided` | object: `communities` (array of strings), `goals` (array of {`community`, `goal`}), each optional | no (default `{}`) | what the user's prompt already names; checked first, and only what is missing is asked |
 
 ## Response model
@@ -131,4 +132,25 @@ Response:
 ```json
 {"call_site": "analyze.output", "status": "captured",
  "communities": [{"community": "ibd_library_2", "new": true, "goals_scope": "none", "goals": []}]}
+```
+
+**Capturing research goals of any skill.** The request names no `skill`, so the goals listed are
+every `ResearchGoal` in the community, whichever skill opened it. Request:
+
+```json
+{"call_site": "hyp_eval.corpus", "purpose": "the research goals to evaluate against",
+ "goal_filter": {}, "access": "read", "communities": "one_or_more", "new_community": false,
+ "goals_per_community": "one_or_more",
+ "when_no_matching_goals": "another community, or another corpus skill"}
+```
+
+Response:
+
+```json
+{"call_site": "hyp_eval.corpus", "status": "captured",
+ "communities": [{"community": "fxr_corpus", "user_context": "fxr_corpus/qa_member",
+   "new": false, "goals_scope": "chosen",
+   "goals": [{"name": "qa_member_principal_high_fat_bile_acid_fxr_goal_v1",
+     "title": "High-fat diet, bile acids and colonic proliferation",
+     "created": "2026-11-29T19:52:04Z", "current": true}]}]}
 ```

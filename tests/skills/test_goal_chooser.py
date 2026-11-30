@@ -75,20 +75,41 @@ class Symposium:
     def __init__(self):
         self.calls = []
 
+    GOALS = [
+        {
+            "name": "qa_member_principal_ibd_surgery_metabolome_goal_v1",
+            "created": "2026-11-21T00:04:10Z",
+            "current": True,
+            "properties": {
+                "title": "How surgery impacts the metabolome",
+                "skill": SKILL,
+                "mode": "analyze",
+            },
+        },
+        {
+            "name": "qa_member_principal_high_fat_bile_acid_fxr_goal_v1",
+            "created": "2026-11-29T19:52:04Z",
+            "current": True,
+            "properties": {
+                "title": "High-fat diet, bile acids and colonic proliferation",
+                "skill": "symposium-curate-data",
+                "mode": "curate_data",
+            },
+        },
+    ]
+
     def __call__(self, argv):
         self.calls.append(argv)
         if argv[0] == "goals":
-            return 0, {
-                "goals": [
-                    {
-                        "name": "qa_member_principal_ibd_surgery_metabolome_goal_v1",
-                        "created": "2026-11-21T00:04:10Z",
-                        "current": True,
-                        "properties": {"title": "How surgery impacts the metabolome"},
-                    }
-                ],
-                "count": 1,
-            }
+            where = [
+                argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "--where"
+            ]
+            goals = [
+                g
+                for g in self.GOALS
+                if all(g["properties"].get(k) == v for k, v in where)
+            ]
+            return 0, {"goals": goals, "count": len(goals)}
         return 0, {}
 
 
@@ -128,7 +149,7 @@ ANALYSES = {
 def test_the_worked_pairs_in_goal_chooser_md_satisfy_the_schemas():
     requests = [e for e in EXAMPLES if "purpose" in e]
     responses = [e for e in EXAMPLES if "status" in e]
-    assert len(requests) == 2 and len(responses) == 2
+    assert len(requests) == 3 and len(responses) == 3
     for r in requests:
         assert faults(r, REQUEST) == []
     for r in responses:
@@ -149,6 +170,11 @@ def test_invalid_requests_are_refused(change, fault):
     request = {**ANALYSES, **change}
     request = {k: v for k, v in request.items() if v is not None}
     assert any(fault in f for f in faults(request, REQUEST))
+
+
+def test_a_request_without_skill_is_valid():
+    request = {k: v for k, v in ANALYSES.items() if k != "skill"}
+    assert faults({**request, "goal_filter": {}}, REQUEST) == []
 
 
 def test_a_community_only_request_needs_no_goal_filter():
@@ -383,3 +409,76 @@ def test_run_dir_names_a_run_folder_for_tools(home, table, sessions, tmp_path):
         sessions,
     )
     assert code == 0 and answer["status"] == "absent"
+
+
+def capture_goals(request, home, table, sessions, run_dir):
+    """Capture with the prompt naming ibd_library -> (the names of the goals listed there, the
+    `goals` call made)."""
+    request = {**request, "user_provided": {"communities": ["ibd_library"]}}
+    save(run_dir, "hyp_eval.corpus", "request", request)
+    symposium = Symposium()
+    code, answer = chooser(
+        ["capture", "--skill", SKILL, "--call-site", "hyp_eval.corpus"],
+        home,
+        table,
+        sessions,
+        symposium,
+    )
+    assert code == 0, answer
+    listed = [g["name"] for g in answer["user_provided"]["communities"][0]["goals"]]
+    return listed, next(c for c in symposium.calls if c[0] == "goals")
+
+
+def test_capture_without_skill_lists_goals_of_every_skill(
+    home, table, sessions, run_dir
+):
+    request = {
+        k: v
+        for k, v in {
+            **ANALYSES,
+            "call_site": "hyp_eval.corpus",
+            "goal_filter": {},
+        }.items()
+        if k != "skill"
+    }
+    listed, call = capture_goals(request, home, table, sessions, run_dir)
+    assert listed == [g["name"] for g in Symposium.GOALS]
+    assert "--where" not in call
+
+
+def test_capture_with_skill_lists_only_that_skills_goals(
+    home, table, sessions, run_dir
+):
+    request = {**ANALYSES, "call_site": "hyp_eval.corpus", "goal_filter": {}}
+    listed, call = capture_goals(request, home, table, sessions, run_dir)
+    assert listed == ["qa_member_principal_ibd_surgery_metabolome_goal_v1"]
+    assert call[1:3] == ["--where", f"skill={SKILL}"]
+
+
+def test_a_goal_not_found_is_reported_with_what_it_was_checked_for(
+    home, table, sessions, run_dir
+):
+    request = {
+        k: v
+        for k, v in {
+            **ANALYSES,
+            "call_site": "hyp_eval.corpus",
+            "goal_filter": {"mode": "analyze"},
+            "user_provided": {
+                "goals": [{"community": "ibd_library", "goal": "missing_goal_v1"}]
+            },
+        }.items()
+        if k != "skill"
+    }
+    save(run_dir, "hyp_eval.corpus", "request", request)
+    code, answer = chooser(
+        ["capture", "--skill", SKILL, "--call-site", "hyp_eval.corpus"],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 0
+    assert any(
+        "missing_goal_v1" in p and "mode=analyze" in p and "skill=" not in p
+        for p in answer["problems"]
+    )

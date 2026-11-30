@@ -53,6 +53,15 @@ Works with Data Server 0.2.1.
 - **Imported material links its publication.** A REVIEW finding (`SOURCE`) for a Data artifact
   whose `import_method` names a publication the record holds, by a hash one of its Contents
   records or by its identifier, without linking it.
+- **A skill's own artifact types, per run.** `publishing start --role-types <file>` registers
+  types of a skill's own for chartered publishing roles, recorded as `role_types`; each
+  `publishing publish --role <role>` passes them to `publish` as `--allow-types`, which widens that
+  role's `may_publish` for that submission alone. `tools/roles/README.md`, "A skill's own types",
+  and `tools/CANONICAL.md`, "Beyond this profile", say what registering a type does and does not
+  change, groundability included.
+- **The goal chooser lists goals of any skill.** A request's `skill` is optional: without it,
+  `goal-chooser capture` lists every `ResearchGoal` matching `goal_filter`.
+- **The schema checker** reads `minItems` and `minProperties`.
 
 ### Changed
 

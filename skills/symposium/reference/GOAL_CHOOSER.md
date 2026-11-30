@@ -14,8 +14,8 @@ process's pointer (`run start` writes it), and stops where this process holds no
 
 | Command | Who runs it | Does |
 |---|---|---|
-| `/symposium goal-chooser capture` | the skill, at the call site | validates the saved request; refreshes the roles of this machine's sessions; prints the run's folder, the request, the sessions eligible under `access`, each `user_provided` name checked (with the matching goals of each existing community it names), any problem found, and the path the response goes to. The agent then holds the dialog below, from what `capture` printed, and writes the response |
-| `/symposium goal-chooser response` | the skill, wherever it needs what was captured | validates the saved response against the response schema and prints it; prints `{"call_site": "<call site>", "status": "absent"}` where none is saved, and an error naming each fault where the saved file is invalid |
+| `/symposium goal-chooser capture` | the skill, at the call site | validates the saved request; records that the call site was captured (`goal_chooser.<call site>.capture.json`: when, and the request captured); refreshes the roles of this machine's sessions; prints the run's folder, the request, the sessions eligible under `access`, each `user_provided` name checked (with the matching goals of each existing community it names), any problem found, and the path the response goes to. The agent then holds the dialog below, from what `capture` printed, and writes the response |
+| `/symposium goal-chooser response` | the skill, wherever it needs what was captured | reads a response only where its call site was captured first, on the request as it stands: refuses one written without `capture`, one written before its capture, and one whose request changed since; validates the saved response against the response schema and prints it; prints `{"call_site": "<call site>", "status": "absent"}` where none is saved, and an error naming each fault where the saved file is invalid |
 
 ## The flow at a call site
 
@@ -25,7 +25,10 @@ process's pointer (`run start` writes it), and stops where this process holds no
 2. The skill runs `/symposium goal-chooser capture --skill <skill> --call-site <call site>`. The
    agent holds the dialog and writes the response, one JSON object satisfying
    [`goal_chooser_response_schema.json`](goal_chooser_response_schema.json), to
-   `runs/<run>/goal_chooser.<call site>.response.json`. That file is `capture`'s only result.
+   `runs/<run>/goal_chooser.<call site>.response.json`. That file is `capture`'s only result, and it
+   is written after `capture` has run, never in its place: `response` reads only a response written
+   after its call site's capture, on the request as it was captured. Where nothing is left to
+   choose, the dialog says what is used and writes the response at once, after `capture`.
 3. Wherever the skill needs a captured community, its user context or a goal — at that call site,
    at a later step, or on resuming — it runs `/symposium goal-chooser response --skill <skill>
    --call-site <call site>` and reads the fields the response schema defines. A saved response

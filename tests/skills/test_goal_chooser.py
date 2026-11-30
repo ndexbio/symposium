@@ -5,6 +5,7 @@ home and `~/.symposium/`, an injected process table, and a stand-in for the /sym
 `capture` runs (access, sync, goals)."""
 
 import json
+import os
 import re
 import sys
 
@@ -365,12 +366,35 @@ def test_response_is_absent_until_saved(home, table, sessions, run_dir):
     }
 
 
-def test_response_prints_a_valid_saved_response(home, table, sessions, run_dir):
-    saved = next(
-        e
-        for e in EXAMPLES
-        if e.get("call_site") == "interpret.analyses" and "status" in e
+def captured(run_dir, home, table, sessions):
+    """The `interpret.analyses` request saved and captured, as the dialog starts."""
+    save(run_dir, "interpret.analyses", "request", ANALYSES)
+    code, answer = chooser(
+        ["capture", "--skill", SKILL, "--call-site", "interpret.analyses"],
+        home,
+        table,
+        sessions,
     )
+    assert code == 0, answer
+
+
+def respond(home, table, sessions):
+    return chooser(
+        ["response", "--skill", SKILL, "--call-site", "interpret.analyses"],
+        home,
+        table,
+        sessions,
+    )
+
+
+SAVED = next(
+    e for e in EXAMPLES if e.get("call_site") == "interpret.analyses" and "status" in e
+)
+
+
+def test_response_prints_a_valid_saved_response(home, table, sessions, run_dir):
+    saved = SAVED
+    captured(run_dir, home, table, sessions)
     save(run_dir, "interpret.analyses", "response", saved)
     code, answer = chooser(
         ["response", "--skill", SKILL, "--call-site", "interpret.analyses"],
@@ -382,6 +406,7 @@ def test_response_prints_a_valid_saved_response(home, table, sessions, run_dir):
 
 
 def test_response_reports_each_fault_in_an_invalid_one(home, table, sessions, run_dir):
+    captured(run_dir, home, table, sessions)
     save(
         run_dir,
         "interpret.analyses",
@@ -482,3 +507,58 @@ def test_a_goal_not_found_is_reported_with_what_it_was_checked_for(
         "missing_goal_v1" in p and "mode=analyze" in p and "skill=" not in p
         for p in answer["problems"]
     )
+
+
+# ── a response is read only after its capture ───────────────────────────────────────────
+def test_capture_records_that_it_ran(home, table, sessions, run_dir):
+    captured(run_dir, home, table, sessions)
+    record = json.loads(
+        (run_dir / "goal_chooser.interpret.analyses.capture.json").read_text()
+    )
+    assert record["call_site"] == "interpret.analyses"
+    assert record["captured_ns"] > 0 and len(record["request_sha256"]) == 64
+
+
+def test_a_response_written_without_capture_is_refused(home, table, sessions, run_dir):
+    save(run_dir, "interpret.analyses", "request", ANALYSES)
+    save(run_dir, "interpret.analyses", "response", SAVED)
+    code, answer = respond(home, table, sessions)
+    assert code == 1
+    assert any("without `goal-chooser capture`" in f for f in answer["faults"])
+
+
+def test_a_response_written_before_its_capture_is_refused(
+    home, table, sessions, run_dir
+):
+    save(run_dir, "interpret.analyses", "request", ANALYSES)
+    save(run_dir, "interpret.analyses", "response", SAVED)
+    response = run_dir / "goal_chooser.interpret.analyses.response.json"
+    os.utime(response, ns=(1, 1))  # written long before
+    captured(run_dir, home, table, sessions)
+    code, answer = respond(home, table, sessions)
+    assert code == 1
+    assert any("before its capture" in f for f in answer["faults"])
+
+
+def test_a_request_changed_after_capture_is_refused(home, table, sessions, run_dir):
+    captured(run_dir, home, table, sessions)
+    save(run_dir, "interpret.analyses", "request", {**ANALYSES, "purpose": "another"})
+    save(run_dir, "interpret.analyses", "response", SAVED)
+    code, answer = respond(home, table, sessions)
+    assert code == 1
+    assert any("changed after it was captured" in f for f in answer["faults"])
+
+
+def test_capture_again_then_respond_is_read(home, table, sessions, run_dir):
+    captured(run_dir, home, table, sessions)
+    save(run_dir, "interpret.analyses", "request", {**ANALYSES, "purpose": "another"})
+    code, _ = chooser(
+        ["capture", "--skill", SKILL, "--call-site", "interpret.analyses"],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 0
+    save(run_dir, "interpret.analyses", "response", SAVED)
+    code, answer = respond(home, table, sessions)
+    assert code == 0 and answer == SAVED

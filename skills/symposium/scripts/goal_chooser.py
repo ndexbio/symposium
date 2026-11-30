@@ -12,16 +12,20 @@ holds the dialog from what `capture` prints and writes the response there; the s
 The run's folder is the one this agent process holds (runs.py), unless `--run-dir` names one. The
 request is `goal_chooser.<call site>.request.json` in it, the response
 `goal_chooser.<call site>.response.json`; each is checked against its schema in the skill's
-`reference/` by the small checker below, which knows the keywords those schemas use.
+`reference/` by the small checker below, which knows the keywords those schemas use. `capture`
+records that it ran, in `goal_chooser.<call site>.capture.json`: when, and the request it captured.
+`response` reads a response only where its capture ran first, on the request as it stands.
 
 Standard library only, Python 3.9+.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from runs import RunError, Runs, option
@@ -245,6 +249,7 @@ class GoalChooser:
             raise RunError(
                 {"error": f"the request at {path} is invalid", "faults": found}
             )
+        self.record_capture(folder, call_site, path)
         eligible = self.eligible(request["access"])
         by_name = {s.community.lower(): s for s in eligible}
         asks_goals = request["goals_per_community"] != "none"
@@ -305,12 +310,54 @@ class GoalChooser:
             "response_path": str(self.file(folder, call_site, "response")),
         }
 
+    def record_capture(self, folder: Path, call_site: str, request: Path):
+        """Record that `capture` ran for this call site: when, and the request it captured."""
+        record = {
+            "call_site": call_site,
+            "captured_ns": time.time_ns(),
+            "request_sha256": hashlib.sha256(request.read_bytes()).hexdigest(),
+        }
+        self.file(folder, call_site, "capture").write_text(json.dumps(record))
+
+    def capture_faults(self, folder: Path, call_site: str, response: Path) -> list:
+        """Why a saved response cannot be read: no capture ran for its call site, the request
+        changed since, or the response was written before the capture."""
+        marker = self.file(folder, call_site, "capture")
+        if not marker.is_file():
+            return [
+                f"the response for {call_site} was written without `goal-chooser capture`: "
+                "run capture, hold the dialog from what it prints, then write the response"
+            ]
+        try:
+            record = json.loads(marker.read_text())
+        except ValueError:
+            return [f"the capture record {marker} is not JSON: capture again"]
+        request = self.file(folder, call_site, "request")
+        if not request.is_file() or (
+            hashlib.sha256(request.read_bytes()).hexdigest()
+            != record.get("request_sha256")
+        ):
+            return [
+                f"the request for {call_site} changed after it was captured: capture again"
+            ]
+        if response.stat().st_mtime_ns < int(record.get("captured_ns", 0)):
+            return [
+                f"the response for {call_site} was written before its capture: hold the "
+                "dialog from what capture printed, then write the response"
+            ]
+        return []
+
     # response -----------------------------------------------------------------------------
     def response(self, call_site: str, run_dir: str | None) -> dict:
         folder = self.run_dir(run_dir)
         path = self.file(folder, call_site, "response")
         if not path.is_file():
             return {"call_site": call_site, "status": "absent"}
+        unread = self.capture_faults(folder, call_site, path)
+        if unread:
+            raise RunError(
+                {"error": f"the response at {path} cannot be read", "faults": unread}
+            )
         data, found = self.read_checked(path, RESPONSE_SCHEMA, call_site)
         if found:
             raise RunError(

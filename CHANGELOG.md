@@ -62,6 +62,9 @@ Works with Data Server 0.2.1.
 - **The goal chooser lists goals of any skill.** A request's `skill` is optional: without it,
   `goal-chooser capture` lists every `ResearchGoal` matching `goal_filter`.
 - **The schema checker** reads `minItems` and `minProperties`.
+- **A response follows its capture.** `goal-chooser capture` records that it ran, and the request it
+  captured; `goal-chooser response` refuses a response written without a capture, before it, or
+  after its request changed.
 
 ### Changed
 

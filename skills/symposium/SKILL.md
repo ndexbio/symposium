@@ -269,7 +269,17 @@ above start it again on the same state.
 4. **Work:** `/symposium sync`, `/symposium validate`, `/symposium publish` and `/symposium serve` ([using the skill](README.md#1-using-the-skill)).
 
 ### Get Help
-`/symposium --help` 
+`/symposium --help [--check-min-version <version>]`
+
+`/symposium --help`, with any arguments after it, runs `scripts/main.py --help` with them. With
+`--check-min-version <version>`, the minimum Symposium skill version a skill built on this one
+declares, the output carries `version_check` first: `result` (`version success` or `version
+mismatch`), `installed` (this skill's version, `metadata.version` above), `required`, `compared`,
+and `statement`, one sentence saying what to do; relay the statement word for word. The versions
+are compared only where both are plain `MAJOR.MINOR.PATCH`, numerically; any other version (a
+`-dev` build, a prerelease, a missing value) gives `version success`, not compared. A mismatch is a
+warning: every case exits 0, and the run goes on. This compares the Symposium skill's version,
+apart from the data server's, which `data_server_image` names.
 
 
 ### Symposium Usage Examples

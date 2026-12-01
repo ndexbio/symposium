@@ -34,7 +34,7 @@ DOCKER ?= true
 MAX_PER_TEST_WAIT ?= 120
 NO_DOCKER_SUITES := tests/skills/test_agent_process.py tests/skills/test_sessions.py \
 	tests/skills/test_runs.py tests/skills/test_goal_chooser.py tests/skills/test_publishing.py \
-	tests/skills/test_goal_supersede.py \
+	tests/skills/test_goal_supersede.py tests/skills/test_help.py \
 	tests/skills/test_long_running.py tests/skills/test_watch_primitives.py \
 	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py \
 	tests/skills/test_procedures.py tests/api

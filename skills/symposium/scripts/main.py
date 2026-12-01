@@ -137,8 +137,73 @@ USAGE = (
     "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
     "[--user-context <user_context>]    "
-    "e.g. /symposium setup --invite-file <file>"
+    "e.g. /symposium setup --invite-file <file>    "
+    "--help [--check-min-version <version>]: with the flag, `version_check` says whether this "
+    "skill meets a skill's minimum, and what to do"
 )
+#: a version that can be compared: plain MAJOR.MINOR.PATCH
+PLAIN_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+RELEASES = "https://github.com/ndexbio/symposium/releases"
+
+
+def installed_version(skill_md: Path) -> str | None:
+    """The Symposium skill's own version: `metadata.version` in its SKILL.md frontmatter, as the
+    build stamps it; None where the file or the value is missing."""
+    try:
+        text = skill_md.read_text()
+    except OSError:
+        return None
+    if not text.startswith("---\n"):
+        return None
+    front = text[4 : text.find("\n---", 4)]
+    inside = False
+    for line in front.splitlines():
+        if re.match(r"^metadata:\s*$", line):
+            inside = True
+        elif line and not line[0].isspace():
+            inside = False
+        elif inside and (m := re.match(r'^\s+version:\s*"?([^"\s]+)"?\s*$', line)):
+            return m.group(1)
+    return None
+
+
+def version_check(installed: str | None, required: str | None) -> dict:
+    """The Symposium skill's version against a skill's minimum, as SKILL.md, "Get Help", sets
+    out: compared only where both are plain MAJOR.MINOR.PATCH; a mismatch only where the
+    installed one is lower; every other case a success."""
+    compared = bool(
+        installed
+        and required
+        and PLAIN_VERSION.match(installed)
+        and PLAIN_VERSION.match(required)
+    )
+    if not compared:
+        statement = (
+            f"Version success: the installed Symposium skill reports version {installed} and "
+            f"this skill asks for {required}; one of them is not a plain MAJOR.MINOR.PATCH "
+            "version, so they are not compared. Go on."
+        )
+        result = "version success"
+    elif tuple(map(int, installed.split("."))) < tuple(map(int, required.split("."))):
+        statement = (
+            f"Version mismatch: this skill requires the Symposium skill version {required} or "
+            f"later, but the installed Symposium skill reports version {installed}. Tell the "
+            f"user this as a warning, with where to update it: {RELEASES}. Then go on."
+        )
+        result = "version mismatch"
+    else:
+        statement = (
+            f"Version success: the installed Symposium skill is version {installed}, which "
+            f"meets the minimum version {required} this skill requires. Go on."
+        )
+        result = "version success"
+    return {
+        "result": result,
+        "installed": installed,
+        "required": required,
+        "compared": compared,
+        "statement": statement,
+    }
 
 
 def data_server_image() -> str:
@@ -226,16 +291,19 @@ def command_line(command: str, rest: list, cli: list) -> list | None:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(
-            json.dumps(
-                {
-                    "usage": USAGE,
-                    "instructions": str(SKILL / "README.md"),
-                    "data_server_image": data_server_image(),
-                    "data_server_local": data_server_local(),
-                }
-            )
-        )
+        answer = {
+            "usage": USAGE,
+            "instructions": str(SKILL / "README.md"),
+            "data_server_image": data_server_image(),
+            "data_server_local": data_server_local(),
+        }
+        if "--check-min-version" in argv[1:]:
+            # first, so a reader that keeps only the start of the output still has it
+            at = argv.index("--check-min-version", 1)
+            required = argv[at + 1] if at + 1 < len(argv) else None
+            check = version_check(installed_version(SKILL / "SKILL.md"), required)
+            answer = {"version_check": check, **answer}
+        print(json.dumps(answer))
         return 0
     if argv[0] == "data" and (answer := server_status(argv[1:])) is not None:
         print(json.dumps(answer[1]))

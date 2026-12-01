@@ -69,6 +69,10 @@ Works with Data Server 0.2.1.
   (`reference/GOAL_GRAPH.md`, "Superseding a goal"). A withdrawal's `supersedes_rationale` begins
   `Withdrawn by @<handle>: ` (`tools/CANONICAL.md`); nothing is removed from the record.
 - **The `GOAL` rule:** a goal's next version keeps the `skill` of the version it supersedes.
+- **`--help --check-min-version <version>`** compares this skill's version with the minimum a
+  skill built on it declares and prints `version_check`, whose `statement` says what to do: a
+  success, or a mismatch to pass on as a warning. Only plain `MAJOR.MINOR.PATCH` versions are
+  compared; every other case is a success, and every case exits 0.
 
 ### Changed
 

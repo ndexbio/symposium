@@ -272,7 +272,7 @@ above start it again on the same state.
 `/symposium --help [--check-min-version <version>]`
 
 `/symposium --help`, with any arguments after it, runs `scripts/main.py --help` with them. With
-`--check-min-version <version>`, the minimum Symposium skill version a skill built on this one
+`--check-min-version <version>` (or `--check-min-version=<version>`), the minimum Symposium skill version a skill built on this one
 declares, the output carries `version_check` first: `result` (`version success` or `version
 mismatch`), `installed` (this skill's version, `metadata.version` above), `required`, `compared`,
 and `statement`, one sentence saying what to do; relay the statement word for word. The versions

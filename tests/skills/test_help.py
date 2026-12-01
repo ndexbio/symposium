@@ -116,6 +116,15 @@ def test_help_with_the_flag_puts_version_check_first_and_exits_zero():
     assert out["version_check"]["compared"] is False
 
 
+def test_the_flag_reads_both_forms():
+    """`--check-min-version <v>` and `--check-min-version=<v>` read alike."""
+    spaced = run_help("--check-min-version", "0.4.2")[1]["version_check"]
+    joined = run_help("--check-min-version=0.4.2")[1]["version_check"]
+    assert spaced == joined and joined["required"] == "0.4.2"
+    empty = run_help("--check-min-version=")[1]["version_check"]
+    assert empty["result"] == "version success" and empty["compared"] is False
+
+
 def test_get_help_and_usage_name_the_flag():
     assert "--help [--check-min-version <version>]" in SKILL_MD
     assert "version_check" in SKILL_MD

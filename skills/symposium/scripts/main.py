@@ -297,10 +297,20 @@ def main(argv=None) -> int:
             "data_server_image": data_server_image(),
             "data_server_local": data_server_local(),
         }
-        if "--check-min-version" in argv[1:]:
-            # first, so a reader that keeps only the start of the output still has it
-            at = argv.index("--check-min-version", 1)
-            required = argv[at + 1] if at + 1 < len(argv) else None
+        flag = "--check-min-version"
+        given = [
+            i
+            for i, a in enumerate(argv[1:], 1)
+            if a == flag or a.startswith(flag + "=")
+        ]
+        if given:
+            # `--check-min-version <v>` or `--check-min-version=<v>`, read alike; first in the
+            # output, so a reader that keeps only its start still has it
+            at = given[0]
+            if argv[at] == flag:
+                required = argv[at + 1] if at + 1 < len(argv) else None
+            else:
+                required = argv[at].split("=", 1)[1]
             check = version_check(installed_version(SKILL / "SKILL.md"), required)
             answer = {"version_check": check, **answer}
         print(json.dumps(answer))

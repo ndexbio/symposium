@@ -83,8 +83,15 @@ submission takes, the `publish` grant, as publishing role `principal`.
 - **A run whose goal is withdrawn while it publishes** carries on under the authorization it has,
   and `publishing finish` names the withdrawal.
 - **A changed question** with a new short name is a new goal, not a version of this one.
+- **What `goal-supersede` can supersede.** It reads the short name from the latest version's
+  name, so it supersedes only a goal whose latest version is named
+  `<handle>_principal_<short name>_goal_v<N>`, `<handle>` being that version's publisher — the
+  name every skill built on Symposium gives its goals. A goal named any other way is refused,
+  naming the form it needs; its next version is published by hand with `publish`, as
+  publishing role `principal`, carrying the same `skill`, and the gate decides it as any other.
 - `goal-supersede` refuses: no such goal, or not a `ResearchGoal`; both modes or neither; a goal
-  already withdrawn; a goal with several latest versions, naming them; a goal file unreadable,
+  already withdrawn; a goal with several latest versions, naming them; a goal whose latest version
+  is not named as above; a goal file unreadable,
   empty or holding another key; and passes a refusal from `publish` through.
 
 ## For a skill built on Symposium

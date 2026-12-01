@@ -445,6 +445,29 @@ def test_a_refusal_from_publish_is_passed_through(home, sessions, symposium):
     assert code == 1 and answer["publish_output"] == "REFUSED: name taken"
 
 
+def test_a_goal_not_named_by_the_goal_naming_rule_is_refused(home, sessions, symposium):
+    """goal-supersede reads the short name from the latest version's name: a goal named any other
+    way is refused, and GOAL_GRAPH.md says so and how its next version is published instead."""
+    record_of(home, [goal("qa_member_my_own_goal_v1", "2026-01-01T00:00:01+00:00")])
+    code, answer = run(
+        sessions,
+        symposium,
+        "--goal",
+        "qa_member_my_own_goal_v1",
+        "--reason",
+        "r",
+        "--publisher-handle",
+        "qa_member",
+        "--withdraw",
+    )
+    assert code == 1 and "<handle>_principal_<short name>_goal_v<N>" in answer["error"]
+    doc = " ".join(
+        (REPO / "skills/symposium/reference/GOAL_GRAPH.md").read_text().split()
+    )
+    assert "it supersedes only a goal whose latest version is named" in doc
+    assert "its next version is published by hand with `publish`" in doc
+
+
 def test_skill_md_routes_revising_and_withdrawing_a_goal():
     assert "Revise or supersede a research goal" in SKILL_DOC
     assert "Withdraw, retire, stop, delete or remove a research goal" in SKILL_DOC

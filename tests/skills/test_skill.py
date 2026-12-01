@@ -255,6 +255,116 @@ def test_the_workflow_through_the_skill_from_any_directory(
     assert (vega / "record" / "lyra_note_seed_v1.json").exists()
 
 
+def test_goal_supersede_through_the_gate(server, skill, suite, tmp_path):
+    """`/symposium goal-supersede` end to end on a data server (reference/GOAL_GRAPH.md,
+    "Superseding a goal"): a goal revised, then withdrawn, each next version accepted by the gate;
+    `goals` follows the latest version; a withdrawn goal is refused another version."""
+    spec = community_file(tmp_path, server, "demo", ["lyra"])
+    invites = skill.ok(tmp_path, "bootstrap", "--community-file", spec)["invite_files"]
+    for invite in invites:
+        skill.ok(tmp_path, "setup", "--invite-file", invite)
+    v1 = "lyra_principal_panel_goal_v1"
+    goal = tmp_path / f"{v1}.json"
+    goal.write_text(
+        json.dumps(
+            {
+                "artifact": {
+                    "name": v1,
+                    "type": "ResearchGoal",
+                    "specification_version": "1.0",
+                    "published_by": "@lyra",
+                    "created": None,
+                    "groundable": False,
+                    "authors": ["lyra"],
+                    "title": "The panel",
+                    "text": "Does the panel replicate?",
+                    "skill": "symposium-curate-data",
+                    "short_name": "panel",
+                },
+                "objects": [],
+                "relationships": [],
+            }
+        )
+    )
+
+    def gate():
+        skill.ok(tmp_path, "use", "demo", "steward")
+        code, out = report(suite, tmp_path, "gate")
+        assert code == 0 and "ACCEPTED" in out, out
+        skill.ok(tmp_path, "use", "demo", "lyra")
+        assert report(suite, tmp_path, "sync")[0] == 0
+
+    skill.ok(tmp_path, "use", "demo", "lyra")
+    code, out = report(suite, tmp_path, "publish", goal, "--role", "principal")
+    assert code == 0, out
+    gate()
+
+    revision = tmp_path / "revision.json"
+    revision.write_text(
+        json.dumps({"text": "Does the panel replicate in the second cohort?"})
+    )
+    revised = skill.ok(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Names the cohort.",
+        "--publisher-handle",
+        "lyra",
+        "--goal-file",
+        revision,
+    )
+    assert revised["superseding"] == "lyra_principal_panel_goal_v2"
+    gate()
+    [listed] = skill.ok(tmp_path, "goals")["goals"]
+    assert listed["name"] == "lyra_principal_panel_goal_v2"
+    assert (
+        listed["properties"]["text"] == "Does the panel replicate in the second cohort?"
+    )
+    assert listed["properties"]["skill"] == "symposium-curate-data"
+    assert listed["properties"]["supersedes"] == [f"@{v1}"]
+
+    withdrawn = skill.ok(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Answered elsewhere.",
+        "--publisher-handle",
+        "lyra",
+        "--withdraw",
+    )
+    assert (
+        withdrawn["superseding"] == "lyra_principal_panel_goal_v3"
+        and withdrawn["withdrawn"]
+    )
+    gate()
+    assert skill.ok(tmp_path, "goals")["goals"] == []
+    every = skill.ok(tmp_path, "goals", "--versions")["goals"]
+    assert [g["name"] for g in every] == [
+        v1,
+        "lyra_principal_panel_goal_v2",
+        "lyra_principal_panel_goal_v3",
+    ]
+    assert (
+        every[-1]["supersedes_rationale"] == "Withdrawn by @lyra: Answered elsewhere."
+    )
+    code, out = skill(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Again.",
+        "--publisher-handle",
+        "lyra",
+        "--withdraw",
+    )
+    assert code == 1 and "a withdrawal is final" in out["error"]
+
+
 def test_use_lists_switches_and_refuses_what_a_session_does_not_hold(
     server, skill, suite, tmp_path
 ):

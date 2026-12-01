@@ -1318,6 +1318,47 @@ def _columns(text, by_page):
     return out
 
 
+def case_z_goal_versions_are_one_round(dists):
+    """A goal's versions are one round (GOAL_GRAPH.md): one Rounds column, by the latest version;
+    the v2 page lists the work serving v1 and v2 and links v1, and the v1 page links v2."""
+    dist0 = next(iter(dists.values()))
+    rec = dist0.parent / "_goal_versions"
+    rec.mkdir(exist_ok=True)
+
+    def art(name, typ, t, **props):
+        return {
+            "artifact": {"name": name, "type": typ, "specification_version": "1.0",
+                         "published_by": "@lead", "created": f"2026-03-01T00:{t:02d}:00+00:00",
+                         "title": f"Fixture {name}", **props},
+            "objects": [], "relationships": [],
+        }
+
+    docs = [
+        art("fx_goal_v1", "ResearchGoal", 1, groundable=False, text="First wording."),
+        art("fx_work_one", "Data", 2, serves_goals=["@fx_goal_v1"], import_method="m", text="t"),
+        art("fx_goal_v2", "ResearchGoal", 3, groundable=False, text="Second wording.",
+            supersedes=["@fx_goal_v1"], supersedes_rationale="Clearer."),
+        art("fx_work_two", "Data", 4, serves_goals=["@fx_goal_v2"], import_method="m", text="t"),
+    ]
+    for d in docs:
+        (rec / f"{d['artifact']['name']}.json").write_text(json.dumps(d))
+    dist = dist0.parent / "build__goal_versions"
+    browse.compile_record(str(rec), str(dist), quiet=True)
+    by_page = {browse.page_name(d["artifact"]["name"]): d["artifact"]["name"] for d in docs}
+    cols = _columns((dist / "rounds.html").read_text(), by_page)
+    bad = []
+    want = {"Corpus and unassigned": {"fx_goal_v1", "fx_goal_v2"}, "Goal 1": {"fx_work_one", "fx_work_two"}}
+    if cols != want:
+        bad.append(f"columns {cols}, want {want}")
+    v2 = (dist / browse.page_name("fx_goal_v2")).read_text()
+    v1 = (dist / browse.page_name("fx_goal_v1")).read_text()
+    if "Serving this goal (2)" not in v2 or browse.page_name("fx_goal_v1") not in v2.split("Serving this goal")[1]:
+        bad.append("the v2 page does not list both versions' work and link v1")
+    if "Serving this goal (2)" not in v1 or browse.page_name("fx_goal_v2") not in v1.split("Serving this goal")[1]:
+        bad.append("the v1 page does not list both versions' work and link v2")
+    return not bad, "a goal's versions are one round, each version's page linking the others", bad
+
+
 def case_p_rounds_come_from_addresses(dists):
     """The Rounds columns hold exactly what `serves_goals` names (R3), and only that: renaming
     every artifact changes nothing about where anything is placed or what cites it (N4)."""
@@ -2156,6 +2197,7 @@ CASES = [
         case_x_claim_map_legend_is_read_from_the_graph,
     ),
     ("the edges the review of #37 found hold", case_y_edges_found_in_review),
+    ("a goal's versions are one round on the Rounds page and the goal pages", case_z_goal_versions_are_one_round),
 ]
 
 

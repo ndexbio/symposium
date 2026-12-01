@@ -148,9 +148,17 @@ Declare a `text_span` Content, also non-groundable, so a Member can point at the
 serving rather than at the whole document.
 
 Revision is supersession: a `_v2` naming `_v1` in its `supersedes` list, with a
-`supersedes_rationale`. `supersedes`
-conveys no evidential support and retracts nothing (§1.9), so work published under the earlier
-goal stands, and what it was serving stays legible.
+`supersedes_rationale`, published with `/symposium goal-supersede` (the skill's
+`reference/GOAL_GRAPH.md`, "Superseding a goal"). `supersedes` conveys no evidential support and
+retracts nothing (§1.9), so work published under the earlier goal stands, and what it was serving
+stays legible. A goal's next version carries its `skill` unchanged, and the validator refuses one
+that drops or changes it.
+
+**Withdrawal is supersession too.** A goal is withdrawn when its latest version's
+`supersedes_rationale` begins with exactly `Withdrawn by @<handle>: ` — case-sensitive, a handle
+of a member who has published in the record, a colon and a space; the rest is the reason. Any
+other text is an ordinary rationale. A withdrawn goal is left out of the goals listed by default,
+and its versions and the work serving them stay in the record.
 
 Published by a Member holding [`principal`](roles/principal.md) — a human researcher directing
 the community, on an account that is not the community admin's. The party that sets what must be
@@ -174,6 +182,10 @@ of work at the same time is the normal case rather than the exception.
 is refused whatever `serves_goals` says. The validator resolves these addresses so a dead one is
 caught, applies the ordering rule, and REVIEWs an address that names something other than a
 `ResearchGoal`. It does nothing else with them.
+
+**Serving any version of a goal is serving the goal.** A goal's graph holds the work of every
+version of it, and the validator raises no `SUPERSEDED` finding for a `serves_goals` address that
+names an earlier version of a goal.
 
 **It records intent at publication and can never be extended.** Artifacts are immutable. If work
 turns out to serve a goal declared afterwards, that connection is made by the later artifact —

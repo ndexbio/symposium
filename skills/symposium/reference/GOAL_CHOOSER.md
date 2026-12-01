@@ -54,7 +54,8 @@ Held by the agent, from what `capture` printed.
    Otherwise, for each existing community chosen, list its goals carrying `skill`, where the
    request names one, and every `goal_filter` property (`/symposium goals --where skill=<skill>
    --where <k>=<v> … --user-context <user_context>`, with no `skill` clause where the request names
-   none), each with its title and date, and the user chooses as many as
+   none), each by its latest version, withdrawn goals not listed, with its title and date, and
+   the user chooses as many as
    `goals_per_community` allows. Where exactly one goal matches and the request wants exactly one,
    say it is the one used. Where the community holds no matching goal, say so and offer what
    `when_no_matching_goals` names.

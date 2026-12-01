@@ -193,6 +193,19 @@ def test_run_goal_chooser_and_publishing_work_with_no_session(skill, tmp_path):
     assert absent == {"call_site": "a.b", "status": "absent"}
     code, out = skill(tmp_path, "publishing", "status", "--skill", "symposium-example")
     assert code == 1 and "publishing start" in out["error"]
+    # goal-supersede finds the publisher's session itself: with none, it names that
+    code, out = skill(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        "g_v1",
+        "--reason",
+        "r",
+        "--publisher-handle",
+        "nobody",
+        "--withdraw",
+    )
+    assert code == 1 and "no session of nobody" in out["error"]
 
 
 def test_a_workflow_command_without_a_session_names_setup_and_admin_config(

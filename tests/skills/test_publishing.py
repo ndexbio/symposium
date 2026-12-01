@@ -543,6 +543,92 @@ def test_finish_refuses_before_ready_and_on_a_failing_check_goal(
     assert publishing("status")[1]["publishing"]["active_step"] == "ready"
 
 
+def test_start_refuses_a_short_name_a_revised_or_withdrawn_goal_carries(
+    publishing, symposium, run_dir
+):
+    """The short-name check reads every version of every goal, so a short name stays taken
+    by a goal revised or withdrawn."""
+    symposium.accept(
+        art(
+            "other_principal_ibd_surgery_goal_v1",
+            "ResearchGoal",
+            short_name="ibd_surgery",
+        )
+    )
+    symposium.accept(
+        art(
+            "other_principal_ibd_surgery_goal_v2",
+            "ResearchGoal",
+            short_name="ibd_surgery",
+            supersedes=["@other_principal_ibd_surgery_goal_v1"],
+            supersedes_rationale="Withdrawn by @other: answered elsewhere",
+        )
+    )
+    code, answer = publishing(*START, "--no-gate")
+    asked = [c for c in symposium.calls if c[0] == "goals"]
+    assert code == 1 and "is taken" in answer["error"]
+    assert asked and all("--versions" in c for c in asked)
+    assert not (run_dir / "publishing.json").exists()
+
+
+def test_the_one_goal_check_accepts_work_on_any_version_of_the_goal(
+    publishing, symposium, tmp_path
+):
+    """After the run's goal is superseded by a _v2, work naming _v1 or _v2 serves the goal."""
+    opened(publishing, tmp_path)
+    symposium.accept(
+        art(
+            "qa_member_principal_ibd_surgery_goal_v2",
+            "ResearchGoal",
+            skill=SKILL,
+            short_name="ibd_surgery",
+            supersedes=[f"@{GOAL}"],
+            supersedes_rationale="Clearer wording.",
+        )
+    )
+    for n, served in ((3, GOAL), (4, "qa_member_principal_ibd_surgery_goal_v2")):
+        code, answer = publishing(
+            "publish",
+            "--publisher-handle",
+            "qa_member",
+            artifact_file(
+                tmp_path,
+                f"qa_member_analyst_ibd_surgery_table_v{n}",
+                serves_goals=[f"@{served}"],
+            ),
+        )
+        assert code == 0 and answer["decision"] == "submitted", answer
+
+
+def test_finish_names_a_withdrawal_of_the_runs_goal(publishing, symposium, tmp_path):
+    """A run whose goal was withdrawn while it published carries on; `finish` names it."""
+    opened(publishing, tmp_path)
+    symposium.accept(
+        art(
+            "qa_member_principal_ibd_surgery_goal_v2",
+            "ResearchGoal",
+            skill=SKILL,
+            short_name="ibd_surgery",
+            published_by="@qa_member",
+            supersedes=[f"@{GOAL}"],
+            supersedes_rationale="Withdrawn by @qa_member: the question was answered elsewhere",
+        )
+    )
+    code, answer = publishing("finish", "--publisher-handle", "qa_member")
+    assert code == 0 and answer["publishing"]["finished"] is True
+    assert answer["withdrawn"] == {
+        "version": "qa_member_principal_ibd_surgery_goal_v2",
+        "by": "qa_member",
+        "reason": "the question was answered elsewhere",
+    }
+
+
+def test_finish_names_no_withdrawal_for_a_goal_still_open(publishing, tmp_path):
+    opened(publishing, tmp_path)
+    code, answer = publishing("finish", "--publisher-handle", "qa_member")
+    assert code == 0 and "withdrawn" not in answer
+
+
 # ── the document ─────────────────────────────────────────────────────────────────────────
 def test_the_documents_tables_name_every_command_and_flag():
     commands = set(re.findall(r"^\| `publishing (\w+)", DOC, re.M))

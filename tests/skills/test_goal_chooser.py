@@ -480,6 +480,89 @@ def test_capture_with_skill_lists_only_that_skills_goals(
     assert call[1:3] == ["--where", f"skill={SKILL}"]
 
 
+class RecordSymposium(Symposium):
+    """Answers `goals` from a record copy built here, with the goal commands themselves."""
+
+    def __init__(self, record):
+        super().__init__()
+        self.record = record
+
+    def __call__(self, argv):
+        self.calls.append(argv)
+        if argv[0] != "goals":
+            return 0, {}
+        sys.path.insert(0, str(REPO / "tools"))
+        import contextlib
+        import io
+
+        import goals
+
+        at = argv.index("--user-context") if "--user-context" in argv else len(argv)
+        flags = argv[:at] + argv[at + 2 :]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = goals.main([*flags, "--record", str(self.record)])
+        return code, json.loads(out.getvalue())
+
+
+def test_goals_are_offered_by_latest_version_and_a_withdrawn_goal_is_not(
+    home, table, sessions, run_dir, tmp_path
+):
+    """A revised goal is offered once, by its latest version; a withdrawn goal is not offered."""
+    record = tmp_path / "record"
+    record.mkdir()
+
+    def goal(name, created, **h):
+        doc = {
+            "artifact": {
+                "name": name,
+                "type": "ResearchGoal",
+                "created": created,
+                "published_by": "@qa_member",
+                "skill": SKILL,
+                "mode": "analyze",
+                "title": name,
+                **h,
+            },
+            "objects": [],
+            "relationships": [],
+        }
+        (record / f"{name}.json").write_text(json.dumps(doc))
+
+    goal("qa_member_principal_alpha_goal_v1", "2026-01-01T00:00:01+00:00")
+    goal(
+        "qa_member_principal_alpha_goal_v2",
+        "2026-01-01T00:00:02+00:00",
+        supersedes=["@qa_member_principal_alpha_goal_v1"],
+        supersedes_rationale="Clearer.",
+    )
+    goal("qa_member_principal_beta_goal_v1", "2026-01-01T00:00:03+00:00")
+    goal(
+        "qa_member_principal_beta_goal_v2",
+        "2026-01-01T00:00:04+00:00",
+        supersedes=["@qa_member_principal_beta_goal_v1"],
+        supersedes_rationale="Withdrawn by @qa_member: answered elsewhere",
+    )
+    request = {
+        **ANALYSES,
+        "call_site": "hyp_eval.corpus",
+        "goal_filter": {},
+        "user_provided": {"communities": ["ibd_library"]},
+    }
+    save(run_dir, "hyp_eval.corpus", "request", request)
+    code, answer = chooser(
+        ["capture", "--skill", SKILL, "--call-site", "hyp_eval.corpus"],
+        home,
+        table,
+        sessions,
+        RecordSymposium(record),
+    )
+    assert code == 0, answer
+    listed = answer["user_provided"]["communities"][0]["goals"]
+    assert [g["name"] for g in listed] == ["qa_member_principal_alpha_goal_v2"]
+    assert listed[0]["current"] is True
+
+
 def test_a_goal_not_found_is_reported_with_what_it_was_checked_for(
     home, table, sessions, run_dir
 ):

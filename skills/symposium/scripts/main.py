@@ -90,6 +90,7 @@ import urllib.request
 from pathlib import Path
 
 import goal_chooser
+import goal_supersede
 import publishing
 import runs
 from long_running import LongRunning
@@ -132,7 +133,7 @@ GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
     "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|goal-chooser|"
     "publishing|access|publish|"
-    "validate|sync|gate|serve|goals|graph|provenance|check-goal|invite|assign|unassign|users|"
+    "validate|sync|gate|serve|goals|graph|provenance|check-goal|goal-supersede|invite|assign|unassign|users|"
     "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
     "[--user-context <user_context>]    "
@@ -241,13 +242,15 @@ def main(argv=None) -> int:
         return answer[0]
     command, sessions = argv[0], Sessions()
     sessions.settle()
-    if command in ("run", "goal-chooser", "publishing"):
-        # machine-local: a skill's runs, its goal chooser and its publishing need no current
-        # community session; publishing names one on each command it runs
+    if command in ("run", "goal-chooser", "goal-supersede", "publishing"):
+        # machine-local: a skill's runs, its goal chooser, goal supersession and its publishing
+        # need no current community session; each names the session of every command it runs
         if command == "run":
             code, answer = runs.command(argv[1:])
         elif command == "goal-chooser":
             code, answer = goal_chooser.command(argv[1:], sessions=sessions)
+        elif command == "goal-supersede":
+            code, answer = goal_supersede.command(argv[1:], sessions=sessions)
         else:
             code, answer = publishing.command(argv[1:], sessions=sessions)
         print(json.dumps(answer))

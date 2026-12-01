@@ -1015,7 +1015,10 @@ def check_corpus(a, index, members, record_names):
         # on the replacement's own `created`: an artifact published BEFORE its target was
         # superseded did nothing wrong and must not start emitting findings when a v2 appears.
         repl = replaced_by.get(info["artifact"])
-        if repl and repl.get("name") != name and repl.get("name") not in _mentions:
+        # Serving an earlier version of a goal is serving the goal (GOAL_GRAPH.md): a run that
+        # opened under `_v1` keeps naming it after `_v2`, and is not reaching for stale content.
+        serves_a_goal = ctx == "header serves_goals" and info["rec"]["type"] == "ResearchGoal"
+        if repl and not serves_a_goal and repl.get("name") != name and repl.get("name") not in _mentions:
             r_when = parse_instant(repl.get("created"))
             if mine and r_when and r_when < mine:
                 f.append(
@@ -1126,6 +1129,25 @@ def check_corpus(a, index, members, record_names):
                     f"{info_['rec']['type']} rather than a ResearchGoal",
                 )
             )
+
+    # A goal's next version keeps the `skill` of the version it supersedes (tools/CANONICAL.md):
+    # `skill` says which skill's run opened the goal, and a version cannot change that. This is
+    # all the gate knows of goal supersession.
+    if h.get("type") == "ResearchGoal":
+        for s_ in h.get("supersedes") or []:
+            ok_, info_, _ = resolve(s_, index, members)
+            if not ok_ or info_.get("kind") == "member" or info_["rec"]["type"] != "ResearchGoal":
+                continue
+            prior = (info_["rec"].get("header") or {}).get("skill")
+            if prior is not None and h.get("skill") != prior:
+                f.append(
+                    finding(
+                        "GOAL",
+                        "FAIL",
+                        f"supersedes '{info_['artifact']}', a goal of the skill {prior!r}, and "
+                        f"carries `skill` {h.get('skill')!r}: a goal's next version keeps its skill",
+                    )
+                )
 
     for n, o in objs.items():
         if o["type"] == "Ground":

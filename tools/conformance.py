@@ -343,6 +343,55 @@ SURVEY_V2 = {
     "relationships": [],
 }
 
+GOAL_V1 = {
+    "artifact": {
+        "name": "agent_vega_principal_panel_goal_v1",
+        "type": "ResearchGoal",
+        "specification_version": V,
+        "published_by": "@agent_vega",
+        "created": "2026-08-01T07:40:00Z",
+        "groundable": False,
+        "title": "The panel",
+        "text": "Does the panel replicate?",
+        "skill": "symposium-curate-data",
+        "short_name": "panel",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+GOAL_V2 = {
+    "artifact": {
+        **GOAL_V1["artifact"],
+        "name": "agent_vega_principal_panel_goal_v2",
+        "created": "2026-08-01T07:50:00Z",
+        "text": "Does the panel replicate in the second cohort?",
+        "supersedes": ["@agent_vega_principal_panel_goal_v1"],
+        "supersedes_rationale": "Names the cohort.",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+UNMARKED_GOAL = {
+    "artifact": {
+        **{k: v for k, v in GOAL_V1["artifact"].items() if k not in ("skill", "short_name")},
+        "name": "agent_vega_principal_free_goal_v1",
+        "created": "2026-08-01T07:55:00Z",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+
+def next_goal(prior, **header):
+    """A goal's next version, superseding `prior`, published after everything in RECORD."""
+    h = {**prior["artifact"], "name": prior["artifact"]["name"][:-1] + str(int(prior["artifact"]["name"][-1]) + 1),
+         "created": "2026-08-02T09:00:00Z", "supersedes": [f"@{prior['artifact']['name']}"],
+         "supersedes_rationale": "Revised.", **header}
+    return {"artifact": {k: v for k, v in h.items() if v is not None}, "objects": [], "relationships": []}
+
+
 RECORD = [
     DATA,
     PAPER,
@@ -355,6 +404,9 @@ RECORD = [
     SURVEY_V1,
     SURVEY_V2,
     HELD_PAPER,
+    GOAL_V1,
+    GOAL_V2,
+    UNMARKED_GOAL,
 ]
 
 
@@ -378,6 +430,11 @@ def ground(a, **kw):
 CASES = [
     # ---- baselines: one per Artifact type the specification defines ------------------
     ("baseline conformant Argument", ARG, True, None),
+    # ---- a goal's next version keeps its skill (the GOAL rule) ------------------------
+    ("a goal's next version carrying the same skill", next_goal(GOAL_V2), True, None),
+    ("a goal's next version dropping its skill", next_goal(GOAL_V2, skill=None), False, "GOAL"),
+    ("a goal's next version changing its skill", next_goal(GOAL_V2, skill="symposium-metabolomics"), False, "GOAL"),
+    ("the next version of a goal that carries no skill", next_goal(UNMARKED_GOAL), True, None),
     ("conformant Data", DATA, True, None),
     ("conformant ScientificPublication", PAPER, True, None),
     ("conformant NonGroundable", NOTE, True, None),
@@ -921,6 +978,12 @@ GROUND_INTO_GOAL = mut(
 # ------------------------------------------------------------- accepted, but reviewed
 # (label, artifact, expected_review_check)
 REVIEW_CASES = [
+    # Serving an earlier version of a goal is serving the goal: no SUPERSEDED for serves_goals.
+    (
+        "serving a goal's first version after its second is not reviewed",
+        mut(lambda a: a["artifact"].update(serves_goals=["@agent_vega_principal_panel_goal_v1"]), base=DATA),
+        None,
+    ),
     (
         "a bare @name in prose is reviewed, not refused",
         mut(

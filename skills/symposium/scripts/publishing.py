@@ -251,8 +251,16 @@ class Publishing:
             )
         reader = readers[0].user_context()
         self.symposium(["sync", "--user-context", reader])
+        # every version: a short name stays taken by a goal revised or withdrawn
         code, answer = self.symposium(
-            ["goals", "--where", f"{prop}={name}", "--user-context", reader]
+            [
+                "goals",
+                "--versions",
+                "--where",
+                f"{prop}={name}",
+                "--user-context",
+                reader,
+            ]
         )
         if code != 0 or not isinstance(answer, dict):
             self.refuse(f"the goals of {community} could not be read", goals=answer)
@@ -260,7 +268,7 @@ class Publishing:
             self.refuse(
                 f"the short name {name} is taken: a goal in {community} already carries it "
                 f"in {prop}; ask the user for another and pass it as --goal-short-name",
-                goals=[g["name"] for g in answer["goals"]],
+                goals=sorted({g.get("goal") or g["name"] for g in answer["goals"]}),
             )
         state = {
             "skill": self.skill,
@@ -382,7 +390,9 @@ class Publishing:
 
     def accepted(self, name, context) -> bool:
         self.symposium(["sync", "--user-context", context])
-        code, answer = self.symposium(["goals", "--user-context", context])
+        code, answer = self.symposium(
+            ["goals", "--versions", "--user-context", context]
+        )
         return (
             code == 0
             and isinstance(answer, dict)
@@ -488,7 +498,13 @@ class Publishing:
             )
         state = {**state, "finished": True, "active_step": "finished"}
         self.save(state)
-        return self.view(state)
+        # a goal withdrawn while the run published: the run carried on, and says so
+        session = next(
+            s for s in self.sessions_in(state["community"]) if s.handle == handle
+        )
+        record = one_goal_checker().Record(Path(session.directory) / "record")
+        withdrawn = record.withdrawal(state["published_goal_name"])
+        return {**self.view(state), **({"withdrawn": withdrawn} if withdrawn else {})}
 
 
 def positional(args: list) -> str | None:

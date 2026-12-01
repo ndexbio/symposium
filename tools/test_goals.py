@@ -92,8 +92,9 @@ def record_two_goals():
 def case_owned_and_cited(tmp):
     rc, out = run_cmd(write(tmp, record_two_goals()), "graph", "--goal", GOAL_A)
     rel = {e["name"]: e["relation"] for e in out.get("artifacts", [])}
+    # the finding once, by its latest version; its v1 is under `versions`
     want_owned = {"m_analyst_alpha_analysis_v1", "m_analyst_alpha_table_v1",
-                  "m_researcher_alpha_finding_v1", "m_researcher_alpha_finding_v2"}
+                  "m_researcher_alpha_finding_v2"}
     want_cited = {"m_analyst_beta_table_v1",  # inputs
                   "m_analyst_beta_model_v1",  # used_models
                   "m_importer_paper_v1"}  # extracted_from
@@ -143,12 +144,132 @@ def case_supersedes_and_prose_do_not_cite(tmp):
 
 
 def case_superseded_versions_kept(tmp):
-    rc, out = run_cmd(write(tmp, record_two_goals()), "graph", "--goal", GOAL_A)
+    """Without --versions an owned item is listed once, by its latest serving version, the earlier
+    one under `versions`; with --versions each version, the earlier superseded."""
+    rec = write(tmp, record_two_goals())
+    rc, out = run_cmd(rec, "graph", "--goal", GOAL_A)
     by = {e["name"]: e for e in out.get("artifacts", [])}
-    v1, v2 = by.get("m_researcher_alpha_finding_v1", {}), by.get("m_researcher_alpha_finding_v2", {})
-    ok = v1.get("current") is False and v1.get("superseded_by") == ["m_researcher_alpha_finding_v2"] \
+    v2 = by.get("m_researcher_alpha_finding_v2", {})
+    once = "m_researcher_alpha_finding_v1" not in by and v2.get("versions") == ["m_researcher_alpha_finding_v1"] \
         and v2.get("current") is True
-    return ok, f"v1 current {v1.get('current')}, v2 current {v2.get('current')}"
+    rc2, out2 = run_cmd(rec, "graph", "--goal", GOAL_A, "--versions")
+    by2 = {e["name"]: e for e in out2.get("artifacts", [])}
+    v1 = by2.get("m_researcher_alpha_finding_v1", {})
+    every = v1.get("current") is False and v1.get("superseded_by") == ["m_researcher_alpha_finding_v2"] \
+        and by2.get("m_researcher_alpha_finding_v2", {}).get("current") is True
+    return once and every, f"default {sorted(by)}; --versions v1 {v1}"
+
+
+def goal(name, created_after=None, **h):
+    return art(name, "ResearchGoal", **h)
+
+
+def revised_record(withdraw=None):
+    """goal_v1 owns pub_x_v1 and pub_x_v2 (both serving) and pub_z_v1, whose v2 serves no goal;
+    goal_v2 revises the title; pub_w_v1 serves goal_v2 and cites pub_y_v1, later superseded.
+    `withdraw` adds goal_v3 with that rationale."""
+    g1, g2 = "m_principal_alpha_goal_v1", "m_principal_alpha_goal_v2"
+    docs = [
+        art("m_member_pub_y_v1", "Data", published_by="@m_member"),
+        goal(g1, skill="s", short_name="alpha", title="First wording", published_by="@m_principal"),
+        art("m_member_pub_x_v1", "Data", serves_goals=[f"@{g1}"]),
+        art("m_member_pub_x_v2", "Data", serves_goals=[f"@{g1}"], supersedes=["@m_member_pub_x_v1"],
+            supersedes_rationale="r"),
+        art("m_member_pub_z_v1", "Data", serves_goals=[f"@{g1}"]),
+        art("m_member_pub_z_v2", "Data", supersedes=["@m_member_pub_z_v1"], supersedes_rationale="r"),
+        goal(g2, skill="s", short_name="alpha", title="Second wording", supersedes=[f"@{g1}"],
+             supersedes_rationale="Clearer wording.", published_by="@m_principal"),
+        art("m_member_pub_w_v1", "Argument", serves_goals=[f"@{g2}"], inputs=["@m_member_pub_y_v1"]),
+        art("m_member_pub_y_v2", "Data", supersedes=["@m_member_pub_y_v1"], supersedes_rationale="r"),
+    ]
+    if withdraw is not None:
+        docs.append(goal("m_member_alpha_goal_v3", skill="s", short_name="alpha", title="Second wording",
+                         supersedes=[f"@{g2}"], supersedes_rationale=withdraw, published_by="@m_member"))
+    return g1, g2, docs
+
+
+def case_versions_of_one_type(tmp):
+    """Versions join artifacts of one type only: a Data artifact superseding a goal makes no
+    version; a merge joins its sources; a branch is listed once, the other under --versions."""
+    g1 = "m_principal_a_goal_v1"
+    docs = [goal(g1, short_name="a"), art("m_x_data_v1", "Data", supersedes=[f"@{g1}"], supersedes_rationale="r"),
+            goal("m_principal_b_goal_v1", short_name="b"), goal("m_principal_c_goal_v1", short_name="c"),
+            goal("m_principal_bc_goal_v2", short_name="bc", supersedes=["@m_principal_b_goal_v1", "@m_principal_c_goal_v1"],
+                 supersedes_rationale="merge"),
+            goal("m_principal_d_goal_v1", short_name="d"),
+            goal("m_principal_d_goal_v2", short_name="d", supersedes=["@m_principal_d_goal_v1"], supersedes_rationale="one"),
+            goal("m_principal_d_goal_v2b", short_name="d", supersedes=["@m_principal_d_goal_v1"], supersedes_rationale="two")]
+    rec = goals.Record(write(tmp, docs))
+    _, out = run_cmd(rec_dir := tmp / "record", "goals")
+    names = [g["name"] for g in out["goals"]]
+    _, every = run_cmd(rec_dir, "goals", "--versions")
+    d_rows = [g["name"] for g in every["goals"] if g["properties"].get("short_name") == "d"]
+    ok = (rec.versions(g1) == [g1] and set(rec.versions("m_principal_b_goal_v1")) == {
+          "m_principal_b_goal_v1", "m_principal_c_goal_v1", "m_principal_bc_goal_v2"}
+          and names == [g1, "m_principal_bc_goal_v2", "m_principal_d_goal_v2b"]
+          and len(d_rows) == 3)
+    return ok, f"goals {names}; d versions {d_rows}"
+
+
+def case_goals_by_latest_version(tmp):
+    """After a revision `goals` lists v2 once; --versions lists v1 and v2, v2 with its rationale;
+    --where tests the latest version, or every version with --versions."""
+    g1, g2, docs = revised_record()
+    rec = write(tmp, docs)
+    _, out = run_cmd(rec, "goals")
+    _, every = run_cmd(rec, "goals", "--versions")
+    _, short = run_cmd(rec, "goals", "--where", "short_name=alpha")
+    _, old_title = run_cmd(rec, "goals", "--where", "title=First wording")
+    _, old_title_v = run_cmd(rec, "goals", "--where", "title=First wording", "--versions")
+    rows = {g["name"]: g for g in every["goals"]}
+    ok = ([g["name"] for g in out["goals"]] == [g2] and out["goals"][0]["versions"] == [g1, g2]
+          and list(rows) == [g1, g2] and rows[g2]["supersedes_rationale"] == "Clearer wording."
+          and rows[g1]["supersedes_rationale"] == "" and rows[g1]["current"] is False
+          and [g["name"] for g in short["goals"]] == [g2] and old_title["goals"] == []
+          and [g["name"] for g in old_title_v["goals"]] == [g1])
+    return ok, f"goals {out['goals']}; versions {list(rows)}"
+
+
+def case_withdrawn_goal(tmp):
+    """A goal whose latest version carries the marker is left out of `goals` and listed with
+    --versions; the marker is case-sensitive, needs a handle that has published, and the colon."""
+    results = {}
+    for label, rationale in (("marker", "Withdrawn by @m_member: answered elsewhere"),
+                             ("lower case", "withdrawn by @m_member: answered elsewhere"),
+                             ("unknown handle", "Withdrawn by @nobody: answered elsewhere"),
+                             ("no colon", "Withdrawn by @m_member answered elsewhere")):
+        sub = tmp / label.replace(" ", "_")
+        sub.mkdir(exist_ok=True)
+        _, _, docs = revised_record(withdraw=rationale)
+        rec = write(sub, docs)
+        _, out = run_cmd(rec, "goals")
+        _, every = run_cmd(rec, "goals", "--versions")
+        results[label] = ([g["name"] for g in out["goals"]], len(every["goals"]))
+    ok = (results["marker"] == ([], 3) and all(results[k][0] == ["m_member_alpha_goal_v3"]
+                                                for k in ("lower case", "unknown handle", "no colon")))
+    return ok, results
+
+
+def case_graph_over_goal_versions(tmp):
+    """graph --goal v1 and v2 give the same graph: work serving either version; an item whose
+    versions both serve listed once with `versions`; an item whose newer version serves nothing
+    listed by the version that serves, with `superseded_by`; a cited artifact at the version cited;
+    check-goal against v2 passes for v1's work."""
+    g1, g2, docs = revised_record()
+    rec = write(tmp, docs)
+    _, a = run_cmd(rec, "graph", "--goal", g1)
+    _, b = run_cmd(rec, "graph", "--goal", g2)
+    _, every = run_cmd(rec, "graph", "--goal", g2, "--versions")
+    by = {e["name"]: e for e in b["artifacts"]}
+    _, check = run_cmd(rec, "check-goal", "--goal", g2)
+    ok = (a["artifacts"] == b["artifacts"]
+          and by["m_member_pub_x_v2"]["versions"] == ["m_member_pub_x_v1"] and "m_member_pub_x_v1" not in by
+          and by["m_member_pub_z_v1"]["superseded_by"] == ["m_member_pub_z_v2"]
+          and by["m_member_pub_y_v1"]["relation"] == "cited" and "m_member_pub_y_v2" not in by
+          and by[g2]["relation"] == "goal" and g1 not in by
+          and {"m_member_pub_x_v1", "m_member_pub_x_v2"} <= {e["name"] for e in every["artifacts"]}
+          and check.get("ok") is True and check.get("owned") == 4)
+    return ok, f"names {sorted(by)}; check {check}"
 
 
 def case_external_and_unresolved(tmp):
@@ -261,7 +382,11 @@ CASES = [
     ("graph: a cited artifact keeps the goal that owns it", case_cited_keeps_its_owner),
     ("graph: a Ground's citation makes its artifact cited", case_ground_citation_cites),
     ("graph: supersedes and prose links do not make an artifact cited", case_supersedes_and_prose_do_not_cite),
-    ("graph: superseded versions kept, the newest current", case_superseded_versions_kept),
+    ("graph: an item once by its latest version; every version with --versions", case_superseded_versions_kept),
+    ("versions: one type only; a merge joins; a branch listed once", case_versions_of_one_type),
+    ("goals: by latest version, every version with --versions, --where in both", case_goals_by_latest_version),
+    ("goals: a withdrawn goal left out, listed with --versions; the marker exactly", case_withdrawn_goal),
+    ("graph: the same for every version of the goal; check-goal over versions", case_graph_over_goal_versions),
     ("graph: another community's artifact reported, not followed; unresolved listed", case_external_and_unresolved),
     ("graph: several goals at once, and the type filter", case_several_goals_and_type),
     ("goals: the property filter", case_goals_filter),

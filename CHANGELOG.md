@@ -65,8 +65,22 @@ Works with Data Server 0.2.1.
 - **A response follows its capture.** `goal-chooser capture` records that it ran, and the request it
   captured; `goal-chooser response` refuses a response written without a capture, before it, or
   after its request changed.
+- **`goal-supersede` revises or withdraws a goal** by publishing its next version through the gate
+  (`reference/GOAL_GRAPH.md`, "Superseding a goal"). A withdrawal's `supersedes_rationale` begins
+  `Withdrawn by @<handle>: ` (`tools/CANONICAL.md`); nothing is removed from the record.
+- **The `GOAL` rule:** a goal's next version keeps the `skill` of the version it supersedes.
 
 ### Changed
+
+- **Goals and graphs are read by versions.** `goals` lists each goal once, by its latest version,
+  withdrawn goals left out; `graph` lists each owned artifact once, by its latest version that
+  serves the goal; both list every version with `--versions`. A goal's graph spans every version
+  of the goal, and `check-goal` and `publishing publish` read "serves this goal alone" over its
+  versions. The goal chooser offers goals by their latest versions; `publishing start` finds a
+  taken short name in any version; `publishing finish` names a withdrawal of the run's goal.
+- **`SUPERSEDED` and `serves_goals`:** serving an earlier version of a goal draws no `SUPERSEDED`
+  finding.
+- **The record browser** groups a goal's versions: its page lists the work of every version.
 
 - **`serves_goals` is a convention**, no longer experimental (`tools/CANONICAL.md`). It stays a
   list; runs of a skill built on Symposium serve one goal alone.

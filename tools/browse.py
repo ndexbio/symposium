@@ -2221,25 +2221,56 @@ def contents_entries(artifacts, colors, pages, findings_by):
 
 
 def goal_membership(artifacts, links_by_source):
-    """-> (goals oldest first, artifact name -> the goals it serves, in the order it names them).
+    """-> (each goal by its latest version, oldest first; artifact name -> the goals it serves, each
+    by its latest version, in the order it names them; latest version -> every version of the goal,
+    oldest first).
 
+    A goal's versions are the goals linked to it by `supersedes`, forwards and backwards
+    (GOAL_GRAPH.md); serving any version of a goal is serving the goal, so its work is one round.
     Membership comes only from `serves_goals` addresses that resolve to a ResearchGoal in the
     record (N4). An address to anything else, or to nothing, places the artifact nowhere, so it
     falls into the unassigned column rather than into a round it does not name."""
-    goals = [a for a in artifacts if a["artifact"]["type"] == "ResearchGoal"]
-    names = {g["artifact"]["name"] for g in goals}
+    by_name = {
+        a["artifact"]["name"]: a for a in artifacts if a["artifact"]["type"] == "ResearchGoal"
+    }
+    edges = {n: set() for n in by_name}
+    superseded = set()  # goals another goal supersedes
+    for n in by_name:
+        for link in links_by_source.get(n, []):
+            if link["rel"] == "supersedes" and link["target"] in by_name:
+                edges[n].add(link["target"])
+                edges[link["target"]].add(n)
+                superseded.add(link["target"])
+
+    def created(n):
+        return (str(by_name[n]["artifact"].get("created") or ""), n)
+
+    head_of, versions_of = {}, {}
+    for n in sorted(by_name, key=created):
+        if n in head_of:
+            continue
+        group, todo = {n}, [n]
+        while todo:
+            for m in edges[todo.pop()]:
+                if m not in group:
+                    group.add(m)
+                    todo.append(m)
+        ordered = sorted(group, key=created)
+        tips = [v for v in ordered if v not in superseded]
+        head = (tips or ordered)[-1]
+        versions_of[head] = ordered
+        for v in ordered:
+            head_of[v] = head
+    goals = [by_name[h] for h in sorted(versions_of, key=lambda h: created(versions_of[h][0]))]
     serves = {}
     for a in artifacts:
         mine = []
         for link in links_by_source.get(a["artifact"]["name"], []):
-            if (
-                link["rel"] == "serves_goals"
-                and link["target"] in names
-                and link["target"] not in mine
-            ):
-                mine.append(link["target"])
+            head = head_of.get(link["target"]) if link["rel"] == "serves_goals" else None
+            if head is not None and head not in mine:
+                mine.append(head)
         serves[a["artifact"]["name"]] = mine
-    return goals, serves
+    return goals, serves, versions_of
 
 
 def round_entry(doc, colors, pages, serves, goal_label, this_goal=None):
@@ -2305,20 +2336,30 @@ def rounds_columns(artifacts, colors, pages, goals, serves):
     return cols
 
 
-def serving_section(goal, artifacts, colors, pages, goals, serves):
-    """A ResearchGoal page's "Serving this goal" (R4), grouped as its Rounds column is."""
+def serving_section(goal, artifacts, colors, pages, goals, serves, versions_of):
+    """A ResearchGoal page's "Serving this goal" (R4), grouped as its Rounds column is: the work
+    of every version of the goal, and links to its other versions."""
     label = {g["artifact"]["name"]: f"goal {i}" for i, g in enumerate(goals, 1)}
-    gname = goal["artifact"]["name"]
+    this = goal["artifact"]["name"]
+    gname = next(h for h, vs in versions_of.items() if this in vs)
     entries = [
         round_entry(a, colors, pages, serves, label, gname)
         for a in artifacts
         if gname in serves.get(a["artifact"]["name"], [])
     ]
+    others = [v for v in versions_of[gname] if v != this]
+    versions = (
+        '<p class="hint">Other versions of this goal: '
+        + ", ".join(f'<a href="{html.escape(pages[v])}">{html.escape(v)}</a>' for v in others)
+        + "</p>"
+        if others
+        else ""
+    )
     return (
         f'<h2 id="serving">Serving this goal ({len(entries)})</h2>'
-        '<p class="hint">Every artifact whose <code>serves_goals</code> names this goal, '
-        "grouped by type. It is <b>" + html.escape(label[gname]) + "</b> on the "
-        '<a href="rounds.html">Rounds page</a>.</p>' + T.grouped_entries_html(entries)
+        '<p class="hint">Every artifact whose <code>serves_goals</code> names a version of this '
+        "goal, grouped by type. It is <b>" + html.escape(label[gname]) + "</b> on the "
+        '<a href="rounds.html">Rounds page</a>.</p>' + versions + T.grouped_entries_html(entries)
     )
 
 
@@ -2520,7 +2561,7 @@ def compile_record(
         a["artifact"]["name"]: derived_links(a, index) for a in artifacts
     }
     cited = reverse_index(artifacts, links_by_source)
-    goals, serves = goal_membership(artifacts, links_by_source)
+    goals, serves, versions_of = goal_membership(artifacts, links_by_source)
     lines = lineage(artifacts, links_by_source)
     has_lineage = bool(lines["args"])
 
@@ -2581,7 +2622,7 @@ def compile_record(
                 )
         else:
             serving = (
-                serving_section(a, artifacts, colors, pages, goals, serves)
+                serving_section(a, artifacts, colors, pages, goals, serves, versions_of)
                 if a["artifact"]["type"] == "ResearchGoal"
                 else ""
             )

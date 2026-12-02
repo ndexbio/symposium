@@ -1,7 +1,8 @@
 """A skill's runs (`/symposium run …`, reference/RUNS.md): `run start`'s steps — continue this
 process's run, take over a free run left by an ended process, stop where several share the short
-name or one is held, create a new run otherwise — and expiry, resume, list, finish, remove and
-prune. On a temporary home, an injected process table and a controllable clock."""
+name or one is held, create a new run otherwise — its lock, pooled runs (`--pool`), and expiry,
+resume, list, finish, remove and prune. On a temporary home, an injected process table and a
+controllable clock."""
 
 import datetime
 import json
@@ -268,3 +269,180 @@ def test_prune_deletes_expired_runs_now(home, table, clock):
 def test_the_skills_directory_drops_the_symposium_prefix(home, table, clock):
     runs_of(home, table, clock, 300).start("x")
     assert (home / ".symposium-example" / "runs").is_dir()
+
+
+# ── pooled runs: `run start --pool`, for scratch work such as asking the record ──────────────
+
+
+def ask_runs(home, table, clock, shell: int) -> Runs:
+    """Symposium's own runs, `--skill symposium`, as seen from one agent process."""
+    return Runs(
+        "symposium", home, AgentProcess(table, windows=False, start=shell), clock
+    )
+
+
+def test_pool_keeps_symposiums_runs_apart_from_its_sessions(home, table, clock):
+    answer = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    assert answer["action"] == "created" and answer["run"] == "ask_20261122T120000Z"
+    assert (
+        home / ".symposium-symposium" / "runs" / answer["run"] / "run.json"
+    ).is_file()
+    assert (home / ".symposium-symposium" / "current" / "200.json").is_file()
+    assert not (home / ".symposium").exists()
+    assert answer["run_json"]["retain_unfinished_days"] == 1
+
+
+def test_pool_fifty_starts_in_one_process_keep_one_folder(home, table, clock):
+    runs = ask_runs(home, table, clock, 300)
+    for _ in range(50):
+        runs.start("ask", 1, pool=True)
+        clock.advance(seconds=1)
+    assert [f.name for f in runs.folders()] == ["ask_20261122T120000Z"]
+
+
+def test_pool_a_later_process_takes_over_the_free_run_as_it_is(home, table, clock):
+    first = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    table.end(200)
+    table.end(300)
+    clock.advance(hours=2)
+    taken = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    assert taken["action"] == "taken_over" and taken["run"] == first["run"]
+    assert taken["run_json"]["created"] == first["run_json"]["created"]
+
+
+def test_pool_two_live_processes_hold_two_runs(home, table, clock):
+    first = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    clock.advance(seconds=1)
+    second = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    assert second["action"] == "created" and second["run"] != first["run"]
+    holders = {
+        r["run"]: r["in_use_by"]
+        for r in ask_runs(home, table, clock, 500).listing()["runs"]
+    }
+    assert holders == {first["run"]: 200, second["run"]: 400}
+
+
+def test_pool_several_free_runs_go_to_the_most_recently_active_without_a_stop(
+    home, table, clock
+):
+    older = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    clock.advance(seconds=1)
+    newer = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    clock.advance(minutes=5)
+    ask_runs(home, table, clock, 500).start(
+        "ask", 1, pool=True
+    )  # 400's run is the latest active
+    table.end(200)
+    table.end(300)
+    table.end(400)
+    table.end(500)
+    table.restart(400, "a2-later")
+    table.rows[500] = Process(500, 400, "s2-later", "bash")
+    taken = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    assert taken["action"] == "taken_over" and taken["run"] == newer["run"]
+    assert older["run"] != newer["run"]
+
+
+def test_pool_a_day_later_the_older_free_run_is_deleted_and_the_taken_one_kept(
+    home, table, clock
+):
+    older = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    clock.advance(seconds=1)
+    newer = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    table.end(200)
+    table.end(300)
+    clock.advance(hours=23)
+    ask_runs(home, table, clock, 500).start("ask", 1, pool=True)  # 400 asks again
+    table.end(400)
+    table.end(500)
+    table.restart(400, "a2-later")
+    table.rows[500] = Process(500, 400, "s2-later", "bash")
+    clock.advance(hours=2)
+    taken = ask_runs(home, table, clock, 500).start("ask", 1, pool=True)
+    assert taken["run"] == newer["run"]
+    assert [r["run"] for r in taken["pruned"]["removed"]] == [older["run"]]
+
+
+def test_without_pool_a_held_run_still_stops_and_with_pool_a_new_one_is_made(
+    home, table, clock
+):
+    first = ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    clock.advance(seconds=1)
+    code, answer = command(
+        ["start", "--skill", "symposium", "--short-name", "ask"],
+        home,
+        AgentProcess(table, windows=False, start=500),
+        clock,
+    )
+    assert code == 1 and "held by agent process 200" in answer["error"]
+    code, answer = command(
+        [
+            "start",
+            "--skill",
+            "symposium",
+            "--short-name",
+            "ask",
+            "--pool",
+            "--retain-unfinished",
+            "1",
+        ],
+        home,
+        AgentProcess(table, windows=False, start=500),
+        clock,
+    )
+    assert code == 0 and answer["action"] == "created" and answer["run"] != first["run"]
+
+
+def test_run_start_waits_for_the_lock(home, table, clock):
+    import threading
+
+    from runs import lock_exclusive
+
+    runs = ask_runs(home, table, clock, 300)
+    runs.base.mkdir(parents=True)
+    done = []
+    with open(runs.base / "start.lock", "w") as lock:
+        lock_exclusive(lock)
+        worker = threading.Thread(
+            target=lambda: done.append(runs.start("ask", 1, pool=True))
+        )
+        worker.start()
+        worker.join(0.3)
+        assert done == []  # held back while another `run start` holds the lock
+    worker.join(5)
+    assert done and done[0]["action"] == "created"
+
+
+def test_two_starts_at_once_never_take_the_same_free_run(home, table, clock):
+    import threading
+
+    ask_runs(home, table, clock, 300).start("ask", 1, pool=True)
+    table.end(200)
+    table.end(300)
+    table.restart(200, "a1-later")
+    table.rows[300] = Process(300, 200, "s1-later", "zsh")
+    answers = []
+    workers = [
+        threading.Thread(
+            target=lambda shell=shell: answers.append(
+                ask_runs(home, table, clock, shell).start("ask", 1, pool=True)
+            )
+        )
+        for shell in (300, 500)
+    ]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(5)
+    assert sorted(a["action"] for a in answers) == ["created", "taken_over"]
+    assert answers[0]["run"] != answers[1]["run"]
+
+
+def test_runs_md_says_when_to_pool_and_when_never_to():
+    raw = (REPO / "skills" / "symposium" / "reference" / "RUNS.md").read_text()
+    section = " ".join(raw.split("## Pooled runs", 1)[1].split("\n## ", 1)[0].split())
+    text = " ".join(raw.split())
+    assert "scratch" in section and "--retain-unfinished 1" in section
+    assert "never uses it" in section
+    assert "for a pooled run, a fixed name" in text
+    assert "without `--pool`, several" in text and "start.lock" in text

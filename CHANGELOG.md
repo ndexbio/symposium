@@ -73,8 +73,26 @@ Works with Data Server 0.2.1.
   skill built on it declares and prints `version_check`, whose `statement` says what to do: a
   success, or a mismatch to pass on as a warning. Only plain `MAJOR.MINOR.PATCH` versions are
   compared; every other case is a success, and every case exits 0.
+- **Ask the record.** A question asked "from my Symposium data" is answered from the research
+  goals the user chooses, of any skill, with the goal chooser at Symposium's own call site,
+  `symposium.ask`: only those goals' graphs are read, from the session's copy of the record, the
+  answer cites what it uses by address, and nothing is published
+  (`reference/ASK_THE_RECORD.md`). Symposium keeps these questions in a run of its own,
+  `~/.symposium-symposium/runs/ask_<created>/`, kept a day after the last question.
+- **`run start --pool`**, for scratch runs: it takes over the most recently active free run of
+  the short name, or creates one where every run of it is held, and never stops to ask
+  (`reference/RUNS.md`, "Pooled runs").
+- **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
+  asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
+  run; `make test` runs both offline.
 
 ### Changed
+
+- **`run start` takes its turn.** It holds an exclusive lock on
+  `~/.symposium-<skill>/start.lock` while it runs, so two processes starting at the same moment
+  never take the same free run.
+- **The goal chooser lists each goal by its name, with its `title` where it carries one**, the
+  profile's optional property of any artifact; a goal without one is listed with an empty title.
 
 - **Goals and graphs are read by versions.** `goals` lists each goal once, by its latest version,
   withdrawn goals left out; `graph` lists each owned artifact once, by its latest version that

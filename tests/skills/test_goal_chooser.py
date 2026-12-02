@@ -645,3 +645,109 @@ def test_capture_again_then_respond_is_read(home, table, sessions, run_dir):
     save(run_dir, "interpret.analyses", "response", SAVED)
     code, answer = respond(home, table, sessions)
     assert code == 0 and answer == SAVED
+
+
+# ── asking the record: Symposium's own call site, `symposium.ask` ────────────────────────
+ASK_DOC = (REFERENCE / "ASK_THE_RECORD.md").read_text()
+
+
+def ask_request():
+    """The request `ASK_THE_RECORD.md` states, the one place `symposium.ask` is defined."""
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", ASK_DOC, re.S)]
+    return next(b for b in blocks if b.get("call_site") == "symposium.ask")
+
+
+def test_the_ask_request_satisfies_the_schema_and_names_no_skill():
+    request = ask_request()
+    assert faults(request, REQUEST) == []
+    assert "skill" not in request
+    assert request in EXAMPLES  # GOAL_CHOOSER.md's worked pair is the same request
+
+
+@pytest.fixture
+def ask_run(home, table):
+    runs = Runs("symposium", home, AgentProcess(table, windows=False, start=300))
+    return (
+        home / ".symposium-symposium" / "runs" / runs.start("ask", 1, pool=True)["run"]
+    )
+
+
+def ask(home, table, sessions, symposium=None):
+    return chooser(
+        ["capture", "--skill", "symposium", "--call-site", "symposium.ask"],
+        home,
+        table,
+        sessions,
+        symposium,
+    )
+
+
+def test_capture_for_symposium_lists_goals_of_every_skill(
+    home, table, sessions, ask_run
+):
+    save(
+        ask_run,
+        "symposium.ask",
+        "request",
+        {**ask_request(), "user_provided": {"communities": ["ibd_library"]}},
+    )
+    symposium = Symposium()
+    code, answer = ask(home, table, sessions, symposium)
+    assert code == 0, answer
+    listed = [g["name"] for g in answer["user_provided"]["communities"][0]["goals"]]
+    assert listed == [g["name"] for g in Symposium.GOALS]
+    assert "--where" not in next(c for c in symposium.calls if c[0] == "goals")
+    assert (ask_run / "goal_chooser.symposium.ask.capture.json").is_file()
+
+
+class UntitledSymposium(Symposium):
+    """A goal with no `title`, carrying other text properties of its own."""
+
+    GOALS = [
+        {
+            "name": "qa_member_principal_untitled_goal_v1",
+            "created": "2026-11-30T10:12:41Z",
+            "current": True,
+            "properties": {
+                "skill": "another_skill",
+                "statement": "a skill's own property",
+                "text": "If x, then y.",
+            },
+        }
+    ]
+
+
+def test_a_goal_with_no_title_is_listed_by_its_name_with_an_empty_title(
+    home, table, sessions, ask_run
+):
+    save(
+        ask_run,
+        "symposium.ask",
+        "request",
+        {**ask_request(), "user_provided": {"communities": ["ibd_library"]}},
+    )
+    code, answer = ask(home, table, sessions, UntitledSymposium())
+    assert code == 0, answer
+    listed = answer["user_provided"]["communities"][0]["goals"]
+    assert listed == [
+        {
+            "name": "qa_member_principal_untitled_goal_v1",
+            "title": "",
+            "created": "2026-11-30T10:12:41Z",
+            "current": True,
+        }
+    ]
+
+
+def test_capturing_again_overwrites_the_capture_record(home, table, sessions, ask_run):
+    save(ask_run, "symposium.ask", "request", ask_request())
+    assert ask(home, table, sessions)[0] == 0
+    path = ask_run / "goal_chooser.symposium.ask.capture.json"
+    first = json.loads(path.read_text())
+    save(
+        ask_run, "symposium.ask", "request", {**ask_request(), "purpose": "a new topic"}
+    )
+    assert ask(home, table, sessions)[0] == 0
+    again = json.loads(path.read_text())
+    assert again["captured_ns"] > first["captured_ns"]
+    assert again["request_sha256"] != first["request_sha256"]

@@ -225,9 +225,7 @@ class GoalChooser:
         return [
             {
                 "name": g["name"],
-                "title": g.get("properties", {}).get("title")
-                or g.get("properties", {}).get("statement")
-                or "",
+                "title": g.get("properties", {}).get("title") or "",
                 "created": g.get("created"),
                 "current": g.get("current", True),
             }

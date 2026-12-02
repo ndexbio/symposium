@@ -27,7 +27,7 @@ IMAGE := ndexbio/symposium-data
 TAG := $(shell sed -n 's/^version = "\(.*\)"/\1/p' data-server/service/pyproject.toml)
 # The top-level suite (tests/): the CLI's tests, then the skill's, on one container, then the
 # API contract's, which need none.
-SUITES := tests/symposium-data tests/skills tests/api
+SUITES := tests/symposium-data tests/skills tests/ask tests/api
 # DOCKER=false (CI's Windows job): only the suites that need no container
 DOCKER ?= true
 # The one limit, in seconds, on any wait in any test suite (SYMPOSIUM_TEST_MAX_WAIT to them)
@@ -37,7 +37,8 @@ NO_DOCKER_SUITES := tests/skills/test_agent_process.py tests/skills/test_session
 	tests/skills/test_goal_supersede.py tests/skills/test_help.py \
 	tests/skills/test_long_running.py tests/skills/test_watch_primitives.py \
 	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py \
-	tests/skills/test_procedures.py tests/api
+	tests/skills/test_procedures.py tests/skills/test_ask_the_record.py tests/ask/test_ask.py \
+	tests/ask/driver/test_drive.py tests/api
 # The OpenAPI linter for the API contract (api/openapi.yaml), pinned; it runs through npx.
 REDOCLY := 2.59.0
 # names the zip and is stamped into skills/symposium/SKILL.md's frontmatter by the build;

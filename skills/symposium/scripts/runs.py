@@ -1,4 +1,5 @@
-"""`/symposium run …`: a skill's runs, as reference/RUNS.md sets out.
+"""`/symposium run …`: runs, as reference/RUNS.md sets out, for a skill built on Symposium or for
+Symposium itself (`--skill symposium`, asking the record).
 
 A run is one piece of a skill's work on this machine, kept in its own folder,
 `<user home>/.symposium-<skill>/runs/<short_name>_<created>/`, with its working file `run.json`.
@@ -6,7 +7,14 @@ Which agent process holds a run is kept in `<user home>/.symposium-<skill>/curre
 holding the run's folder name and the process's `started`; a pointer is live while
 `/symposium agent-session <pid>` reports that process running with the same `started`.
 
-    run start  --skill <s> --short-name <n> [--retain-unfinished <days>] [--retain-finished <days>]
+Pooled runs (`run start --pool`) are scratch runs: ad-hoc, transient work whose run holds nothing
+worth resuming, such as a question's chooser files, where any free run of the short name serves as
+well as another. `--pool` takes over the most recently active free run of the short name, or
+creates one where every run of it is held; it never stops to ask. Use it with a fixed short name
+naming the kind of scratch work (`ask`) and a short retention (`--retain-unfinished 1`). A run
+that holds a piece of work the user returns to across sittings never uses it.
+
+    run start  --skill <s> --short-name <n> [--pool] [--retain-unfinished <days>] [--retain-finished <days>]
     run current --skill <s>
     run list   --skill <s>
     run resume --skill <s> --run <folder>
@@ -21,6 +29,7 @@ Standard library only, Python 3.9+.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -30,13 +39,33 @@ from pathlib import Path
 
 from agent_process import AgentProcess
 
+if os.name == "nt":
+    import msvcrt
+
+    def lock_exclusive(handle):
+        """Wait for the lock on the file's first byte; `LK_LOCK` gives up after 10 seconds."""
+        while True:
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                return
+            except OSError:
+                continue
+
+else:
+    import fcntl
+
+    def lock_exclusive(handle):
+        fcntl.flock(handle, fcntl.LOCK_EX)
+
+
 DEFAULT_RETAIN_UNFINISHED = 7
 DEFAULT_RETAIN_FINISHED = 7
 SHORT_NAME = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*")
 STAMP = "%Y%m%dT%H%M%SZ"
 USAGE = (
     "/symposium run <start|current|list|resume|finish|remove|prune> --skill <skill> "
-    "[--short-name <n>] [--run <folder>] [--retain-unfinished <days>] [--retain-finished <days>]"
+    "[--short-name <n>] [--pool] [--run <folder>] [--retain-unfinished <days>] "
+    "[--retain-finished <days>]"
 )
 
 
@@ -226,13 +255,25 @@ class Runs:
             "pruned": pruned,
         }
 
+    @contextlib.contextmanager
+    def turn(self):
+        """One `run start` at a time on this machine: an exclusive lock on `start.lock`, released
+        when the command ends or its process dies."""
+        self.base.mkdir(parents=True, exist_ok=True)
+        with open(self.base / "start.lock", "w") as lock:
+            lock_exclusive(lock)
+            yield
+
     # ── the commands ─────────────────────────────────────────────────────────────────────
     def start(
         self,
         short_name: str,
         retain_unfinished: int | None = None,
         retain_finished: int | None = None,
+        pool: bool = False,
     ) -> dict:
+        """Steps 1 to 6 of RUNS.md, under the lock. With `pool`, step 5 takes over the free run of
+        the short name with the latest `last_active`, or goes on to step 6 where there is none."""
         if not short_name or not SHORT_NAME.fullmatch(short_name):
             raise RunError(
                 {
@@ -240,6 +281,10 @@ class Runs:
                     f"joined by underscores, not {short_name!r}"
                 }
             )
+        with self.turn():
+            return self.steps(short_name, retain_unfinished, retain_finished, pool)
+
+    def steps(self, short_name, retain_unfinished, retain_finished, pool) -> dict:
         me = self.me()  # step 1
         live = self.clean_pointers()  # step 2
         holders = self.holders(live)
@@ -265,6 +310,11 @@ class Runs:
             for f in same
             if f.name in holders and holders[f.name] != (me or [None])[0]
         ]
+        if pool and free:
+            latest = max(free, key=lambda f: self.read(f).get("last_active") or "")
+            holders = {**holders, latest.name: self.point(latest.name)}
+            self.touch(latest)
+            return self.report(latest, "taken_over", holders, pruned)
         if len(free) == 1:
             holders = {**holders, free[0].name: self.point(free[0].name)}
             self.touch(free[0])
@@ -278,7 +328,7 @@ class Runs:
                     "pruned": pruned,
                 }
             )
-        if held:
+        if held and not pool:
             raise RunError(
                 {
                     "error": f"the run named {short_name} is held by agent process "
@@ -419,6 +469,7 @@ def command(
                 option(args, "--short-name") or "",
                 days(args, "--retain-unfinished"),
                 days(args, "--retain-finished"),
+                pool="--pool" in args,
             )
         elif sub == "current":
             answer = runs.current_run()

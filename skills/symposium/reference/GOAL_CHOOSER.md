@@ -1,8 +1,9 @@
-# The goal chooser: for a skill built on this one
+# The goal chooser
 
 **The goal chooser is a chooser only.** In a dialog with the user it captures, for one call site
-of a skill run ([`RUNS.md`](RUNS.md)), the names of the communities and goals that call site
-needs: each community marked existing or to be created, and each goal an existing one. Its one
+of a run ([`RUNS.md`](RUNS.md)) of a skill built on Symposium, or of Symposium itself asking the
+record ([`ASK_THE_RECORD.md`](ASK_THE_RECORD.md)), the names of the communities and goals that
+call site needs: each community marked existing or to be created, and each goal an existing one. Its one
 output is the response file. Everything done with what it captures — creating and joining a
 community, opening a goal, reading or publishing — is the calling skill's work, which the calling
 skill states in its own prose around that call site.
@@ -54,8 +55,8 @@ Held by the agent, from what `capture` printed.
    Otherwise, for each existing community chosen, list its goals carrying `skill`, where the
    request names one, and every `goal_filter` property (`/symposium goals --where skill=<skill>
    --where <k>=<v> … --user-context <user_context>`, with no `skill` clause where the request names
-   none), each by its latest version, withdrawn goals not listed, with its title and date, and
-   the user chooses as many as
+   none), each by its latest version, withdrawn goals not listed, by its artifact name with its
+   `title` where it carries one, and its date, and the user chooses as many as
    `goals_per_community` allows. Where exactly one goal matches and the request wants exactly one,
    say it is the one used. Where the community holds no matching goal, say so and offer what
    `when_no_matching_goals` names.
@@ -96,7 +97,7 @@ What the dialog captured.
 | `communities[].goals_scope` | `"chosen"` \| `"every"` \| `"none"` | yes | the goals listed below; every matching goal; or no goals asked (always `none` for a community to be created) |
 | `communities[].goals` | array of objects | yes (empty unless `goals_scope` is `chosen`) | each goal chosen, all existing |
 | `communities[].goals[].name` | string | yes | the goal's artifact name |
-| `communities[].goals[].title` | string | yes | its title or statement, as listed to the user |
+| `communities[].goals[].title` | string | yes | the goal's `title` (an optional property of any artifact, [the canonical form](../toolchain/tools/CANONICAL.md)), or empty where it carries none |
 | `communities[].goals[].created` | string | yes | its `created` |
 | `communities[].goals[].current` | boolean | yes | false when superseded |
 
@@ -138,23 +139,28 @@ Response:
  "communities": [{"community": "ibd_library_2", "new": true, "goals_scope": "none", "goals": []}]}
 ```
 
-**Capturing research goals of any skill.** The request names no `skill`, so the goals listed are
-every `ResearchGoal` in the community, whichever skill opened it. Request:
+**Capturing research goals of any skill, for asking the record.** Symposium's own call site,
+`symposium.ask` ([`ASK_THE_RECORD.md`](ASK_THE_RECORD.md)), run with `--skill symposium`. The
+request names no `skill`, so the goals listed are every `ResearchGoal` in the community, whichever
+skill opened it; here the user chose two, opened by two skills, one without a `title`. Request:
 
 ```json
-{"call_site": "hyp_eval.corpus", "purpose": "the research goals to evaluate against",
+{"call_site": "symposium.ask", "purpose": "the research goals your question draws on",
  "goal_filter": {}, "access": "read", "communities": "one_or_more", "new_community": false,
  "goals_per_community": "one_or_more",
- "when_no_matching_goals": "another community, or another corpus skill"}
+ "when_no_matching_goals": "another community, or say the record holds nothing on it",
+ "user_provided": {}}
 ```
 
 Response:
 
 ```json
-{"call_site": "hyp_eval.corpus", "status": "captured",
+{"call_site": "symposium.ask", "status": "captured",
  "communities": [{"community": "fxr_corpus", "user_context": "fxr_corpus/qa_member",
    "new": false, "goals_scope": "chosen",
    "goals": [{"name": "qa_member_principal_high_fat_bile_acid_fxr_goal_v1",
      "title": "High-fat diet, bile acids and colonic proliferation",
-     "created": "2026-11-29T19:52:04Z", "current": true}]}]}
+     "created": "2026-11-29T19:52:04Z", "current": true},
+    {"name": "qa_member_principal_fxr_colon_evaluation_goal_v1", "title": "",
+     "created": "2026-11-30T10:12:41Z", "current": true}]}]}
 ```

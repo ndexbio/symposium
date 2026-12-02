@@ -197,7 +197,7 @@ class Publishing:
         ):
             self.refuse(
                 "--role-types names a JSON object mapping a publishing role to the types a "
-                'skill adds to it, e.g. {"hypothesize": ["ClaimSet"]}'
+                'skill adds to it, e.g. {"hypothesize": ["SurveyPlan"]}'
             )
         unknown = sorted(set(given) - chartered_roles())
         if unknown:

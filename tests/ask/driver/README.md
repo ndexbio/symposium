@@ -40,7 +40,7 @@ and the total so far; and each check's rows passed and failed.
 |---|---|---|
 | `preflight` | checks what the rehearsal needs, and stops on what is missing | — |
 | `deploy` | cleans `~/.symposium-symposium/`; installs a fresh build of Symposium machine-wide with `make deploy-local`; creates the QA folder | — |
-| `setup` | founds `qa_ask_<name>` (admin `qa_gate`, member `qa_member`) and publishes `fixture/` into it, each artifact followed by one pass of the gate; confirms the gate accepted each | $0 |
+| `setup` | founds `qa_ask_<name>` (community admin `qa_gate`, member `qa_member`) and publishes `fixture/` into it, each artifact followed by one pass of the gate; confirms the gate accepted each | $0 |
 | `ask` | the session asks "I want to know more about bile-acid signalling and colonic proliferation, using my Symposium data."; each stop is answered by `answer.py` from `answers.md`; `check_ask.py --partial` after each turn, and in full at the end | about $0.50–1, at most 4 turns |
 | `summary` | the result | — |
 

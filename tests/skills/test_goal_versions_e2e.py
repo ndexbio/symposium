@@ -30,7 +30,7 @@ def goal(directory: Path, name: str, **header) -> Path:
             "groundable": False,
             "title": "The panel",
             "text": "Does the panel replicate?",
-            "skill": "symposium-curate-data",
+            "skill": "example-skill",
             "short_name": "panel",
             **header,
         },

@@ -18,9 +18,9 @@ from goal_supersede import command  # noqa: E402
 from sessions import Sessions  # noqa: E402
 from symposium_rules.validate import passed, validate  # noqa: E402
 
-COMMUNITY = "ibd_library"
-G1 = "qa_member_principal_ibd_surgery_goal_v1"
-G2 = "qa_member_principal_ibd_surgery_goal_v2"
+COMMUNITY = "field_lab"
+G1 = "qa_member_principal_soil_drought_goal_v1"
+G2 = "qa_member_principal_soil_drought_goal_v2"
 SKILL_DOC = (REPO / "skills" / "symposium" / "SKILL.md").read_text()
 
 
@@ -55,12 +55,12 @@ def goal(name, created, **header):
     base = {
         "published_by": "@qa_member",
         "authors": ["qa_member"],
-        "title": "How surgery affects the metabolome",
-        "text": "Does surgery change the metabolome?",
+        "title": "How drought shapes soil microbes",
+        "text": "Does drought change soil microbes?",
         "description": "The scope.",
-        "skill": "symposium-metabolomics",
-        "mode": "analyze",
-        "short_name": "ibd_surgery",
+        "skill": "example-skill",
+        "mode": "survey",
+        "short_name": "soil_drought",
     }
     return art(name, "ResearchGoal", created, **{**base, **header})
 
@@ -144,12 +144,12 @@ def base_record(home):
             goal(
                 G2,
                 "2026-01-01T00:00:02+00:00",
-                title="How surgery affects the metabolome, over time",
+                title="How drought shapes soil microbes, over time",
                 supersedes=[f"@{G1}"],
                 supersedes_rationale="Adds the time course.",
             ),
             art(
-                "qa_member_importer_ibd_surgery_input_v1",
+                "qa_member_importer_soil_drought_input_v1",
                 "Data",
                 "2026-01-01T00:00:03+00:00",
                 published_by="@qa_member",
@@ -165,7 +165,7 @@ def test_revising_builds_the_next_version_from_the_latest(
     docs = base_record(home)
     revision = tmp_path / "new.json"
     revision.write_text(
-        json.dumps({"text": "Does surgery change the metabolome over a year?"})
+        json.dumps({"text": "Does drought change soil microbes over a year?"})
     )
     code, answer = run(
         sessions,
@@ -181,7 +181,7 @@ def test_revising_builds_the_next_version_from_the_latest(
     )
     assert code == 0, answer
     assert answer["goal"] == G2 and answer["withdrawn"] is False
-    assert answer["superseding"] == "qa_other_principal_ibd_surgery_goal_v3"
+    assert answer["superseding"] == "qa_other_principal_soil_drought_goal_v3"
     new = symposium.published[0]["artifact"]
     latest = docs[1]["artifact"]
     carried = {
@@ -199,7 +199,7 @@ def test_revising_builds_the_next_version_from_the_latest(
         )
     }
     assert {k: new[k] for k in carried} == carried
-    assert new["text"] == "Does surgery change the metabolome over a year?"
+    assert new["text"] == "Does drought change soil microbes over a year?"
     assert (
         new["supersedes"] == [f"@{G2}"]
         and new["supersedes_rationale"] == "Names the year."
@@ -241,7 +241,7 @@ def test_withdrawing_writes_the_marker_exactly(home, sessions, symposium):
         k: docs[1]["artifact"][k]
         for k in ("text", "title", "description", "skill", "mode")
     }
-    assert new["name"] == "qa_member_principal_ibd_surgery_goal_v3"
+    assert new["name"] == "qa_member_principal_soil_drought_goal_v3"
 
 
 @pytest.mark.parametrize(
@@ -262,7 +262,7 @@ def test_withdrawing_writes_the_marker_exactly(home, sessions, symposium):
         (
             [
                 "--goal",
-                "qa_member_importer_ibd_surgery_input_v1",
+                "qa_member_importer_soil_drought_input_v1",
                 "--reason",
                 "r",
                 "--publisher-handle",
@@ -379,7 +379,7 @@ def test_a_withdrawn_goal_is_refused(home, sessions, symposium):
         home,
         [
             goal(
-                "qa_member_principal_ibd_surgery_goal_v3",
+                "qa_member_principal_soil_drought_goal_v3",
                 "2026-01-01T00:00:05+00:00",
                 supersedes=[f"@{G2}"],
                 supersedes_rationale="Withdrawn by @qa_member: done",
@@ -406,7 +406,7 @@ def test_several_latest_versions_are_refused_and_named(home, sessions, symposium
         home,
         [
             goal(
-                "qa_member_principal_ibd_surgery_goal_v2b",
+                "qa_member_principal_soil_drought_goal_v2b",
                 "2026-01-01T00:00:06+00:00",
                 supersedes=[f"@{G1}"],
                 supersedes_rationale="Another branch.",
@@ -425,7 +425,7 @@ def test_several_latest_versions_are_refused_and_named(home, sessions, symposium
         "--withdraw",
     )
     assert code == 1 and "several latest versions" in answer["error"]
-    assert sorted(answer["latest"]) == [G2, "qa_member_principal_ibd_surgery_goal_v2b"]
+    assert sorted(answer["latest"]) == [G2, "qa_member_principal_soil_drought_goal_v2b"]
 
 
 def test_a_refusal_from_publish_is_passed_through(home, sessions, symposium):

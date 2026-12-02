@@ -80,13 +80,13 @@ def pointer(home, pid):
 
 
 def test_start_creates_the_folder_the_working_file_and_the_pointer(home, table, clock):
-    answer = runs_of(home, table, clock, 300).start("ibd_surgery")
+    answer = runs_of(home, table, clock, 300).start("soil_drought")
     assert answer["action"] == "created"
-    assert answer["run"] == "ibd_surgery_20261122T120000Z"
+    assert answer["run"] == "soil_drought_20261122T120000Z"
     folder = home / ".symposium-example" / "runs" / answer["run"]
     data = json.loads((folder / "run.json").read_text())
     assert data == {
-        "short_name": "ibd_surgery",
+        "short_name": "soil_drought",
         "created": "20261122T120000Z",
         "status": "",
         "finished": False,
@@ -114,9 +114,9 @@ def test_a_short_name_is_lowercase_words_joined_by_underscores(home, table, cloc
 
 def test_the_same_short_name_in_the_same_process_continues_its_run(home, table, clock):
     runs = runs_of(home, table, clock, 300)
-    first = runs.start("ibd_surgery")
+    first = runs.start("soil_drought")
     clock.advance(minutes=5)
-    again = runs.start("ibd_surgery")
+    again = runs.start("soil_drought")
     assert again["action"] == "continued" and again["run"] == first["run"]
     assert again["run_json"]["last_active"] == "20261122T120500Z"
 
@@ -137,31 +137,31 @@ def test_a_new_short_name_in_the_same_process_is_a_new_run_and_frees_the_first(
 def test_a_later_process_takes_over_a_free_run_and_the_stale_pointer_is_deleted(
     home, table, clock
 ):
-    first = runs_of(home, table, clock, 300).start("ibd_surgery")
+    first = runs_of(home, table, clock, 300).start("soil_drought")
     table.end(200)  # the agent process that started the run has ended
     table.end(300)
-    taken = runs_of(home, table, clock, 500).start("ibd_surgery")
+    taken = runs_of(home, table, clock, 500).start("soil_drought")
     assert taken["action"] == "taken_over" and taken["run"] == first["run"]
     assert pointer(home, 200) is None
     assert pointer(home, 400) == {"run": first["run"], "started": "a2"}
 
 
 def test_a_reused_pid_is_a_new_process_and_its_old_pointer_is_stale(home, table, clock):
-    first = runs_of(home, table, clock, 300).start("ibd_surgery")
+    first = runs_of(home, table, clock, 300).start("soil_drought")
     table.restart(200, "a1-later")  # PID 200 now belongs to a new process
-    taken = runs_of(home, table, clock, 300).start("ibd_surgery")
+    taken = runs_of(home, table, clock, 300).start("soil_drought")
     assert taken["action"] == "taken_over" and taken["run"] == first["run"]
     assert pointer(home, 200) == {"run": first["run"], "started": "a1-later"}
 
 
 def test_several_free_runs_with_the_short_name_stop_and_are_listed(home, table, clock):
     a = runs_of(home, table, clock, 300)
-    first = a.start("ibd_surgery")
+    first = a.start("soil_drought")
     clock.advance(seconds=1)
     b = runs_of(home, table, clock, 500)
     b.start("other")
-    # the second agent finished nothing; give it a second ibd_surgery run by name collision
-    second = b.runs / "ibd_surgery_20261122T120001Z"
+    # the second agent finished nothing; give it a second soil_drought run by name collision
+    second = b.runs / "soil_drought_20261122T120001Z"
     second.mkdir()
     (second / "run.json").write_text(
         json.dumps({**first["run_json"], "created": "20261122T120001Z"})
@@ -169,7 +169,7 @@ def test_several_free_runs_with_the_short_name_stop_and_are_listed(home, table, 
     table.end(200)
     table.end(300)
     code, answer = command(
-        ["start", "--skill", SKILL, "--short-name", "ibd_surgery"],
+        ["start", "--skill", SKILL, "--short-name", "soil_drought"],
         home,
         AgentProcess(table, windows=False, start=500),
         clock,
@@ -181,9 +181,9 @@ def test_several_free_runs_with_the_short_name_stop_and_are_listed(home, table, 
 def test_a_run_held_by_a_live_process_stops_another_from_starting_it(
     home, table, clock
 ):
-    runs_of(home, table, clock, 300).start("ibd_surgery")
+    runs_of(home, table, clock, 300).start("soil_drought")
     code, answer = command(
-        ["start", "--skill", SKILL, "--short-name", "ibd_surgery"],
+        ["start", "--skill", SKILL, "--short-name", "soil_drought"],
         home,
         AgentProcess(table, windows=False, start=500),
     )
@@ -192,12 +192,12 @@ def test_a_run_held_by_a_live_process_stops_another_from_starting_it(
 
 def test_a_finished_run_is_not_taken_over_by_start(home, table, clock):
     runs = runs_of(home, table, clock, 300)
-    first = runs.start("ibd_surgery")
+    first = runs.start("soil_drought")
     runs.finish()
     table.end(200)
     table.end(300)
     clock.advance(seconds=1)
-    again = runs_of(home, table, clock, 500).start("ibd_surgery")
+    again = runs_of(home, table, clock, 500).start("soil_drought")
     assert again["action"] == "created" and again["run"] != first["run"]
 
 
@@ -223,7 +223,7 @@ def test_expired_runs_are_deleted_at_start_and_others_kept(home, table, clock):
 
 
 def test_resume_takes_a_named_free_run_and_refuses_a_held_one(home, table, clock):
-    first = runs_of(home, table, clock, 300).start("ibd_surgery")
+    first = runs_of(home, table, clock, 300).start("soil_drought")
     code, answer = command(
         ["resume", "--skill", SKILL, "--run", first["run"]],
         home,
@@ -239,7 +239,7 @@ def test_resume_takes_a_named_free_run_and_refuses_a_held_one(home, table, clock
 def test_current_list_finish_and_remove(home, table, clock):
     runs = runs_of(home, table, clock, 300)
     assert runs.current_run() == {"run": None}
-    first = runs.start("ibd_surgery")
+    first = runs.start("soil_drought")
     assert runs.current_run()["run"] == first["run"]
     listed = runs.listing()["runs"]
     assert listed[0]["in_use_by"] == 200 and listed[0]["bytes"] > 0

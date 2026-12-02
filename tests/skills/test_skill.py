@@ -278,7 +278,7 @@ def test_goal_supersede_through_the_gate(server, skill, suite, tmp_path):
                     "authors": ["lyra"],
                     "title": "The panel",
                     "text": "Does the panel replicate?",
-                    "skill": "symposium-curate-data",
+                    "skill": "example-skill",
                     "short_name": "panel",
                 },
                 "objects": [],
@@ -322,7 +322,7 @@ def test_goal_supersede_through_the_gate(server, skill, suite, tmp_path):
     assert (
         listed["properties"]["text"] == "Does the panel replicate in the second cohort?"
     )
-    assert listed["properties"]["skill"] == "symposium-curate-data"
+    assert listed["properties"]["skill"] == "example-skill"
     assert listed["properties"]["supersedes"] == [f"@{v1}"]
 
     withdrawn = skill.ok(

@@ -200,7 +200,7 @@ one goal", sets out.
 ### `skill` (string) — on a `ResearchGoal` a skill's run opened
 
 The name of the skill built on Symposium whose run opened the goal, for example
-`symposium-metabolomics`. It is set when the goal is opened and carried unchanged by every
+`example-skill`. It is set when the goal is opened and carried unchanged by every
 superseding version of it. A skill finds its own goals with it (`goals --where skill=<name>`), and
 the goal chooser lists a skill's goals by it (the skill's `reference/GOAL_CHOOSER.md`). Any further
 property a skill marks its goals with is that skill's own, documented in the skill.

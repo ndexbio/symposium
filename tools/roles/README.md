@@ -25,7 +25,7 @@ Each role is one file: `roles/<name>.md`. Prose for you, a fenced `json` **Contr
 The charters in this directory are Symposium's own: they are never copied or edited for a skill
 or a run. A skill that publishes an artifact type of its own adds it to an existing role, for its
 own runs, with `/symposium publishing start --role-types <file>`, a JSON object mapping a role to
-the types it adds (`{"hypothesize": ["ClaimSet"]}`). Each submission in that role then passes the
+the types it adds (`{"hypothesize": ["SurveyPlan"]}`). Each submission in that role then passes the
 types to `/symposium publish` as `--allow-types`, for that submission alone; the charter's other
 limits are unchanged (the skill's `reference/PUBLISHING_RUNS.md`, "A skill's own types").
 

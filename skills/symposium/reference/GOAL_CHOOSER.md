@@ -70,10 +70,10 @@ What the call site needs.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `call_site` | string | yes | the skill's name for this point, e.g. `interpret.analyses`; names the two files |
+| `call_site` | string | yes | the skill's name for this point, e.g. `review.sources`; names the two files |
 | `purpose` | string | yes | one line shown to the user, saying what is being captured |
 | `skill` | string | no | the `skill` value of the goals listed; where it is absent, every `ResearchGoal` matching `goal_filter` is listed, of any skill |
-| `goal_filter` | object of string → string | when `goals_per_community` is not `"none"` | further goal properties the goals listed must carry, named by the skill, e.g. `{"mode": "analyze"}`; `{}` where nothing beyond `skill`, or nothing at all, narrows the list |
+| `goal_filter` | object of string → string | when `goals_per_community` is not `"none"` | further goal properties the goals listed must carry, named by the skill, e.g. `{"mode": "survey"}`; `{}` where nothing beyond `skill`, or nothing at all, narrows the list |
 | `access` | `"read"` \| `"publish"` | yes | which sessions are offered for an existing community: any session there, or one holding `community-member` ([roles and access](../toolchain/data-server/RBAC.md#roles)) |
 | `communities` | `"exactly_one"` \| `"zero_or_one"` \| `"one_or_more"` \| `"zero_or_more"` | yes | how many communities the dialog captures |
 | `new_community` | boolean | yes | whether the user may name a community to be created |
@@ -103,40 +103,40 @@ What the dialog captured.
 
 ## Worked pairs
 
-**Capturing the analyses an interpretation reads.** Request:
+**Capturing the goals a run reads, of one skill and one mode.** Request:
 
 ```json
-{"call_site": "interpret.analyses", "purpose": "the analyses to interpret",
- "skill": "symposium-metabolomics", "goal_filter": {"mode": "analyze"}, "access": "read",
+{"call_site": "review.sources", "purpose": "the surveys to review",
+ "skill": "example-skill", "goal_filter": {"mode": "survey"}, "access": "read",
  "communities": "one_or_more", "new_community": false, "goals_per_community": "one_or_more",
- "when_no_matching_goals": "another community, or a new analyze run",
- "user_provided": {"communities": ["ibd_library"]}}
+ "when_no_matching_goals": "another community, or a new survey run",
+ "user_provided": {"communities": ["field_lab"]}}
 ```
 
 Response:
 
 ```json
-{"call_site": "interpret.analyses", "status": "captured",
- "communities": [{"community": "ibd_library", "user_context": "ibd_library/qa_member",
+{"call_site": "review.sources", "status": "captured",
+ "communities": [{"community": "field_lab", "user_context": "field_lab/qa_member",
    "new": false, "goals_scope": "chosen",
-   "goals": [{"name": "qa_member_principal_ibd_surgery_metabolome_goal_v1",
-     "title": "How surgery impacts the metabolome, initially and over time",
+   "goals": [{"name": "qa_member_principal_soil_drought_survey_goal_v1",
+     "title": "How drought shapes soil microbial communities, season by season",
      "created": "2026-11-21T00:04:10Z", "current": true}]}]}
 ```
 
-**Capturing the community an analysis publishes to, here one to be created.** Request:
+**Capturing the community a run publishes to, here one to be created.** Request:
 
 ```json
-{"call_site": "analyze.output", "purpose": "the library community the analysis publishes to",
- "skill": "symposium-metabolomics", "access": "publish", "communities": "exactly_one",
+{"call_site": "survey.output", "purpose": "the community the survey publishes to",
+ "skill": "example-skill", "access": "publish", "communities": "exactly_one",
  "new_community": true, "goals_per_community": "none"}
 ```
 
 Response:
 
 ```json
-{"call_site": "analyze.output", "status": "captured",
- "communities": [{"community": "ibd_library_2", "new": true, "goals_scope": "none", "goals": []}]}
+{"call_site": "survey.output", "status": "captured",
+ "communities": [{"community": "field_lab_2", "new": true, "goals_scope": "none", "goals": []}]}
 ```
 
 **Capturing research goals of any skill, for asking the record.** Symposium's own call site,
@@ -156,11 +156,11 @@ Response:
 
 ```json
 {"call_site": "symposium.ask", "status": "captured",
- "communities": [{"community": "fxr_corpus", "user_context": "fxr_corpus/qa_member",
+ "communities": [{"community": "field_lab", "user_context": "field_lab/qa_member",
    "new": false, "goals_scope": "chosen",
-   "goals": [{"name": "qa_member_principal_high_fat_bile_acid_fxr_goal_v1",
-     "title": "High-fat diet, bile acids and colonic proliferation",
+   "goals": [{"name": "qa_member_principal_soil_drought_samples_goal_v1",
+     "title": "Soil samples from the drought plots",
      "created": "2026-11-29T19:52:04Z", "current": true},
-    {"name": "qa_member_principal_fxr_colon_evaluation_goal_v1", "title": "",
+    {"name": "qa_member_principal_soil_drought_review_goal_v1", "title": "",
      "created": "2026-11-30T10:12:41Z", "current": true}]}]}
 ```

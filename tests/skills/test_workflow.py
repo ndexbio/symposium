@@ -398,20 +398,20 @@ def test_publishing_takes_publish_and_a_member_has_no_type_limit_by_default(
 
 def test_allow_types_widens_a_role_for_that_submission_alone(suite, root_dir, cli):
     lyra = enroll(cli, root_dir, "lyra")
-    claims = lyra / "lyra_hypothesize_fxr_claim_set_v1.json"
-    claims.write_text(
+    plan = lyra / "lyra_hypothesize_soil_survey_plan_v1.json"
+    plan.write_text(
         json.dumps(
             {
                 "artifact": {
-                    "name": claims.stem,
-                    "type": "ClaimSet",
+                    "name": plan.stem,
+                    "type": "SurveyPlan",
                     "specification_version": "1.0",
                     "published_by": "@lyra",
                     "created": None,
-                    "title": "The claims an evaluation is judged by",
+                    "title": "The plan a survey is run by",
                     "authors": ["lyra"],
                     "groundable": False,
-                    "claims_csv": "claim_id,statement\nC1,FXR antagonism raises proliferation",
+                    "steps_csv": "step_id,statement\nS1,Sample each drought plot monthly",
                 },
                 "objects": [],
                 "relationships": [],
@@ -420,9 +420,9 @@ def test_allow_types_widens_a_role_for_that_submission_alone(suite, root_dir, cl
     )
     # the role's charter alone does not allow a type of a skill's own
     code, out = tool(
-        suite, lyra, "publish.py", "--role", "hypothesize", "--check", claims
+        suite, lyra, "publish.py", "--role", "hypothesize", "--check", plan
     )
-    assert code != 0 and "may not publish a ClaimSet" in out, out
+    assert code != 0 and "may not publish a SurveyPlan" in out, out
     # --allow-types adds it, for this submission
     code, out = tool(
         suite,
@@ -431,19 +431,19 @@ def test_allow_types_widens_a_role_for_that_submission_alone(suite, root_dir, cl
         "--role",
         "hypothesize",
         "--allow-types",
-        "ClaimSet",
+        "SurveyPlan",
         "--check",
-        claims,
+        plan,
     )
     assert code == 0 and "may not publish" not in out, out
     assert "is not defined by the specification or this profile" in out, out
     # the next submission without it is limited by the charter again
     code, out = tool(
-        suite, lyra, "publish.py", "--role", "hypothesize", "--check", claims
+        suite, lyra, "publish.py", "--role", "hypothesize", "--check", plan
     )
-    assert code != 0 and "may not publish a ClaimSet" in out, out
+    assert code != 0 and "may not publish a SurveyPlan" in out, out
     # a widening needs a role to widen
     code, out = tool(
-        suite, lyra, "publish.py", "--allow-types", "ClaimSet", "--check", claims
+        suite, lyra, "publish.py", "--allow-types", "SurveyPlan", "--check", plan
     )
     assert code == 2 and "takes --role <role>" in out, out

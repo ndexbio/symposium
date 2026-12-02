@@ -12,7 +12,7 @@ Run it as `/symposium publish …`, in the session's working directory: the cont
   python publish.py --role researcher          argument.json
   python publish.py --role analyst          run.json           # then, once accepted:
   python publish.py --role analyst          data.json          # ...its output
-  python publish.py --role hypothesize --allow-types ClaimSet claims.json  # a skill's own type
+  python publish.py --role hypothesize --allow-types SurveyPlan claims.json  # a skill's own type
   python publish.py --roles                    # list the roles
   python publish.py --roles importer           # print one in full
 

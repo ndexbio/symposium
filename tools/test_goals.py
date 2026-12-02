@@ -64,8 +64,8 @@ def record_two_goals():
     """Goal A owns an analysis, its output, a finding and a supersession; goal B (the decoy)
     owns a table A's analysis reuses and a model; a publication nobody's goal owns."""
     return [
-        art(GOAL_A, "ResearchGoal", skill="s", mode="analyze", short_name="alpha"),
-        art(GOAL_B, "ResearchGoal", skill="s", mode="analyze", short_name="beta"),
+        art(GOAL_A, "ResearchGoal", skill="s", mode="survey", short_name="alpha"),
+        art(GOAL_B, "ResearchGoal", skill="s", mode="survey", short_name="beta"),
         art("m_importer_beta_input_v1", "Data", serves_goals=[f"@{GOAL_B}"]),
         art("m_analyst_beta_analysis_v1", "Analysis", serves_goals=[f"@{GOAL_B}"],
             inputs=["@m_importer_beta_input_v1"], procedure="p"),
@@ -301,7 +301,7 @@ def case_goals_filter(tmp):
     rc2, all_ = run_cmd(record, "goals")
     rc3, bad = run_cmd(record, "goals", "--where", "nonsense")
     ok = rc == 0 and [g["name"] for g in out["goals"]] == [GOAL_B] \
-        and all_["count"] == 2 and out["goals"][0]["properties"]["mode"] == "analyze" \
+        and all_["count"] == 2 and out["goals"][0]["properties"]["mode"] == "survey" \
         and rc3 == 1 and "error" in bad
     return ok, f"filtered {[g['name'] for g in out['goals']]}, all {all_['count']}"
 

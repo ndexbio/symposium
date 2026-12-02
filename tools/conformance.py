@@ -353,7 +353,7 @@ GOAL_V1 = {
         "groundable": False,
         "title": "The panel",
         "text": "Does the panel replicate?",
-        "skill": "symposium-curate-data",
+        "skill": "example-skill",
         "short_name": "panel",
     },
     "objects": [],
@@ -433,7 +433,7 @@ CASES = [
     # ---- a goal's next version keeps its skill (the GOAL rule) ------------------------
     ("a goal's next version carrying the same skill", next_goal(GOAL_V2), True, None),
     ("a goal's next version dropping its skill", next_goal(GOAL_V2, skill=None), False, "GOAL"),
-    ("a goal's next version changing its skill", next_goal(GOAL_V2, skill="symposium-metabolomics"), False, "GOAL"),
+    ("a goal's next version changing its skill", next_goal(GOAL_V2, skill="another-skill"), False, "GOAL"),
     ("the next version of a goal that carries no skill", next_goal(UNMARKED_GOAL), True, None),
     ("conformant Data", DATA, True, None),
     ("conformant ScientificPublication", PAPER, True, None),

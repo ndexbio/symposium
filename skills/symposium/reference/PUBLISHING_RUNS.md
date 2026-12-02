@@ -84,7 +84,7 @@ token, `_<short name>_`.
 
 A skill that publishes an artifact type of its own registers it for its run at `publishing start`,
 with `--role-types <file>`: a JSON object mapping a publishing role to the types the skill adds to
-it, e.g. `{"hypothesize": ["ClaimSet"]}`. Each role has a charter in `tools/roles/`, and each type
+it, e.g. `{"hypothesize": ["SurveyPlan"]}`. Each role has a charter in `tools/roles/`, and each type
 is the skill's own: one the specification or this profile defines is refused. The map is recorded
 as `role_types`. Each `publishing publish --role <role>` then passes that role's registered types to
 Symposium's `publish` as `--allow-types`, which adds them to the role's `may_publish` for that

@@ -181,7 +181,7 @@ class GoalChooser:
     def file(self, folder: Path, call_site: str, kind: str) -> Path:
         if not call_site or "/" in call_site or "\\" in call_site:
             raise RunError(
-                {"error": "--call-site names the call site, e.g. interpret.analyses"}
+                {"error": "--call-site names the call site, e.g. review.sources"}
             )
         return folder / f"goal_chooser.{call_site}.{kind}.json"
 

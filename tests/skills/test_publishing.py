@@ -25,9 +25,9 @@ from runs import Runs  # noqa: E402
 from sessions import Sessions  # noqa: E402
 
 SKILL = "symposium-example"
-COMMUNITY = "ibd_library"
+COMMUNITY = "field_lab"
 MEMBER = f"{COMMUNITY}/qa_member"
-GOAL = "qa_member_principal_ibd_surgery_goal_v1"
+GOAL = "qa_member_principal_soil_drought_goal_v1"
 STATE = load_schema(REFERENCE, SCHEMA)
 DOC = (REFERENCE / "PUBLISHING_RUNS.md").read_text()
 
@@ -194,7 +194,7 @@ def sessions(home, table):
 @pytest.fixture
 def run_dir(home, table):
     runs = Runs(SKILL, home, AgentProcess(table, windows=False, start=300))
-    return home / ".symposium-example" / "runs" / runs.start("ibd_surgery")["run"]
+    return home / ".symposium-example" / "runs" / runs.start("soil_drought")["run"]
 
 
 @pytest.fixture
@@ -231,7 +231,7 @@ START = ("start", "--community", COMMUNITY, "--goal-name-property", "short_name"
 
 
 def goal_file(tmp_path, name=GOAL, **header):
-    header = {"skill": SKILL, "short_name": "ibd_surgery", **header}
+    header = {"skill": SKILL, "short_name": "soil_drought", **header}
     path = tmp_path / f"{name}.json"
     path.write_text(json.dumps(art(name, "ResearchGoal", **header)))
     return str(path)
@@ -288,20 +288,20 @@ def test_start_refuses_a_community_with_no_session_here(publishing, run_dir):
 def test_start_refuses_a_taken_short_name(publishing, symposium, run_dir):
     symposium.accept(
         art(
-            "other_principal_ibd_surgery_goal_v1",
+            "other_principal_soil_drought_goal_v1",
             "ResearchGoal",
-            short_name="ibd_surgery",
+            short_name="soil_drought",
         )
     )
     code, answer = publishing(*START, "--no-gate")
     assert code == 1 and "is taken" in answer["error"]
-    assert answer["goals"] == ["other_principal_ibd_surgery_goal_v1"]
+    assert answer["goals"] == ["other_principal_soil_drought_goal_v1"]
     assert not (run_dir / "publishing.json").exists()
     code, answer = publishing(
-        *START, "--no-gate", "--goal-short-name", "ibd_surgery_two"
+        *START, "--no-gate", "--goal-short-name", "soil_drought_two"
     )
     assert code == 0
-    assert answer["publishing"]["goal_short_name_default"] == "ibd_surgery_two"
+    assert answer["publishing"]["goal_short_name_default"] == "soil_drought_two"
 
 
 def test_start_records_the_state_and_prints_it_again_unchanged(publishing, run_dir):
@@ -311,7 +311,7 @@ def test_start_records_the_state_and_prints_it_again_unchanged(publishing, run_d
         "skill": SKILL,
         "community": COMMUNITY,
         "goal_name_property": "short_name",
-        "goal_short_name_default": "ibd_surgery",
+        "goal_short_name_default": "soil_drought",
         "gate_handle": "qa_gate",
         "gate_elsewhere": False,
         "finished": False,
@@ -353,7 +353,7 @@ def test_open_goal_then_ready_then_finished(publishing, symposium, tmp_path):
         "analyst",
         artifact_file(
             tmp_path,
-            "qa_member_analyst_ibd_surgery_table_v1",
+            "qa_member_analyst_soil_drought_table_v1",
             serves_goals=[f"@{GOAL}"],
         ),
     )
@@ -383,7 +383,7 @@ def test_an_artifact_published_after_finish_reopens_the_run(publishing, tmp_path
         "qa_member",
         artifact_file(
             tmp_path,
-            "qa_member_analyst_ibd_surgery_table_v1",
+            "qa_member_analyst_soil_drought_table_v1",
             serves_goals=[f"@{GOAL}"],
         ),
     )
@@ -438,7 +438,7 @@ def test_a_rejected_goal_prints_the_reply_and_stays_at_open_goal(
 def test_publish_refuses_out_of_step_and_a_second_goal(publishing, tmp_path):
     assert publishing(*START, "--no-gate")[0] == 0
     table = artifact_file(
-        tmp_path, "qa_member_analyst_ibd_surgery_table_v1", serves_goals=[f"@{GOAL}"]
+        tmp_path, "qa_member_analyst_soil_drought_table_v1", serves_goals=[f"@{GOAL}"]
     )
     code, answer = publishing("publish", "--publisher-handle", "qa_member", table)
     assert code == 1 and "out of step" in answer["error"]
@@ -446,7 +446,7 @@ def test_publish_refuses_out_of_step_and_a_second_goal(publishing, tmp_path):
         publishing("publish", "--publisher-handle", "qa_member", goal_file(tmp_path))[0]
         == 0
     )
-    second = goal_file(tmp_path, "qa_member_principal_ibd_surgery_goal_v2")
+    second = goal_file(tmp_path, "qa_member_principal_soil_drought_goal_v2")
     code, answer = publishing("publish", "--publisher-handle", "qa_member", second)
     assert code == 1 and "second ResearchGoal" in answer["error"]
     assert answer["active_step"] == "ready"
@@ -456,8 +456,13 @@ def test_publish_refuses_out_of_step_and_a_second_goal(publishing, tmp_path):
     "handle, name, header, error",
     [
         ("qa_reader", GOAL, {}, "does not hold the `publish` grant"),
-        ("qa_member", "qa_member_principal_ibd_surgery_two_goal_v1", {}, None),
-        ("qa_member", "qa_member_principal_xibd_surgery_goal_v1", {}, "does not carry"),
+        ("qa_member", "qa_member_principal_soil_drought_two_goal_v1", {}, None),
+        (
+            "qa_member",
+            "qa_member_principal_xsoil_drought_goal_v1",
+            {},
+            "does not carry",
+        ),
         ("qa_member", GOAL, {"skill": "other"}, "carries `skill`"),
         ("qa_member", GOAL, {"short_name": "other"}, "carries `skill`"),
     ],
@@ -483,9 +488,9 @@ def test_a_name_with_the_short_name_only_inside_another_token_is_refused(
         "publish",
         "--publisher-handle",
         "qa_member",
-        goal_file(tmp_path, "qa_member_principal_ibd_surgeryx_goal_v1"),
+        goal_file(tmp_path, "qa_member_principal_soil_droughtx_goal_v1"),
     )
-    assert code == 1 and "does not carry the short name ibd_surgery" in answer["error"]
+    assert code == 1 and "does not carry the short name soil_drought" in answer["error"]
 
 
 def test_publish_refuses_an_artifact_breaking_the_one_goal_rule(
@@ -521,7 +526,9 @@ def test_publish_refuses_an_artifact_breaking_the_one_goal_rule(
             "publish",
             "--publisher-handle",
             "qa_member",
-            artifact_file(tmp_path, "qa_member_analyst_ibd_surgery_table_v2", **header),
+            artifact_file(
+                tmp_path, "qa_member_analyst_soil_drought_table_v2", **header
+            ),
         )
         assert code == 1 and "one-goal rule" in answer["error"] and answer[key]
 
@@ -550,17 +557,17 @@ def test_start_refuses_a_short_name_a_revised_or_withdrawn_goal_carries(
     by a goal revised or withdrawn."""
     symposium.accept(
         art(
-            "other_principal_ibd_surgery_goal_v1",
+            "other_principal_soil_drought_goal_v1",
             "ResearchGoal",
-            short_name="ibd_surgery",
+            short_name="soil_drought",
         )
     )
     symposium.accept(
         art(
-            "other_principal_ibd_surgery_goal_v2",
+            "other_principal_soil_drought_goal_v2",
             "ResearchGoal",
-            short_name="ibd_surgery",
-            supersedes=["@other_principal_ibd_surgery_goal_v1"],
+            short_name="soil_drought",
+            supersedes=["@other_principal_soil_drought_goal_v1"],
             supersedes_rationale="Withdrawn by @other: answered elsewhere",
         )
     )
@@ -578,22 +585,22 @@ def test_the_one_goal_check_accepts_work_on_any_version_of_the_goal(
     opened(publishing, tmp_path)
     symposium.accept(
         art(
-            "qa_member_principal_ibd_surgery_goal_v2",
+            "qa_member_principal_soil_drought_goal_v2",
             "ResearchGoal",
             skill=SKILL,
-            short_name="ibd_surgery",
+            short_name="soil_drought",
             supersedes=[f"@{GOAL}"],
             supersedes_rationale="Clearer wording.",
         )
     )
-    for n, served in ((3, GOAL), (4, "qa_member_principal_ibd_surgery_goal_v2")):
+    for n, served in ((3, GOAL), (4, "qa_member_principal_soil_drought_goal_v2")):
         code, answer = publishing(
             "publish",
             "--publisher-handle",
             "qa_member",
             artifact_file(
                 tmp_path,
-                f"qa_member_analyst_ibd_surgery_table_v{n}",
+                f"qa_member_analyst_soil_drought_table_v{n}",
                 serves_goals=[f"@{served}"],
             ),
         )
@@ -605,10 +612,10 @@ def test_finish_names_a_withdrawal_of_the_runs_goal(publishing, symposium, tmp_p
     opened(publishing, tmp_path)
     symposium.accept(
         art(
-            "qa_member_principal_ibd_surgery_goal_v2",
+            "qa_member_principal_soil_drought_goal_v2",
             "ResearchGoal",
             skill=SKILL,
-            short_name="ibd_surgery",
+            short_name="soil_drought",
             published_by="@qa_member",
             supersedes=[f"@{GOAL}"],
             supersedes_rationale="Withdrawn by @qa_member: the question was answered elsewhere",
@@ -617,7 +624,7 @@ def test_finish_names_a_withdrawal_of_the_runs_goal(publishing, symposium, tmp_p
     code, answer = publishing("finish", "--publisher-handle", "qa_member")
     assert code == 0 and answer["publishing"]["finished"] is True
     assert answer["withdrawn"] == {
-        "version": "qa_member_principal_ibd_surgery_goal_v2",
+        "version": "qa_member_principal_soil_drought_goal_v2",
         "by": "qa_member",
         "reason": "the question was answered elsewhere",
     }
@@ -660,10 +667,10 @@ def test_start_records_role_types_where_given_and_none_without(publishing, tmp_p
         *START,
         "--no-gate",
         "--role-types",
-        role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]}),
+        role_types_file(tmp_path, {"hypothesize": ["SurveyPlan"]}),
     )
     assert code == 0
-    assert answer["publishing"]["role_types"] == {"hypothesize": ["ClaimSet"]}
+    assert answer["publishing"]["role_types"] == {"hypothesize": ["SurveyPlan"]}
 
 
 def test_a_state_without_role_types_is_valid(publishing):
@@ -677,7 +684,7 @@ def test_a_state_without_role_types_is_valid(publishing):
     [
         ({"hypothesize": ["Argument"]}, "the specification or this profile defines"),
         ({"principal": ["ResearchGoal"]}, "the specification or this profile defines"),
-        ({"astrologer": ["ClaimSet"]}, "no charter in tools/roles/"),
+        ({"astrologer": ["SurveyPlan"]}, "no charter in tools/roles/"),
         ({"hypothesize": []}, "mapping a publishing role to the types"),
         ([], "mapping a publishing role to the types"),
     ],
@@ -693,7 +700,7 @@ def test_start_refuses_bad_role_types_and_writes_nothing(
 
 
 def test_start_again_refuses_a_changed_role_types_map(publishing, tmp_path):
-    first = role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]})
+    first = role_types_file(tmp_path, {"hypothesize": ["SurveyPlan"]})
     assert publishing(*START, "--no-gate", "--role-types", first)[0] == 0
     assert publishing(*START, "--no-gate", "--role-types", first)[0] == 0
     changed = role_types_file(tmp_path, {"hypothesize": ["Protocol"]}, "changed.json")
@@ -705,7 +712,7 @@ def test_start_again_refuses_a_changed_role_types_map(publishing, tmp_path):
 def test_publish_passes_allow_types_for_that_role_alone(
     publishing, symposium, tmp_path
 ):
-    mapping = role_types_file(tmp_path, {"hypothesize": ["ClaimSet"]})
+    mapping = role_types_file(tmp_path, {"hypothesize": ["SurveyPlan"]})
     assert (
         publishing(*START, "--gate-handle", "qa_gate", "--role-types", mapping)[0] == 0
     )
@@ -715,12 +722,12 @@ def test_publish_passes_allow_types_for_that_role_alone(
     )
     assert code == 0 and answer["decision"] == "accepted"
     for role, expected in (
-        ("hypothesize", ["--allow-types", "ClaimSet"]),
+        ("hypothesize", ["--allow-types", "SurveyPlan"]),
         ("analyst", []),
     ):
         path = artifact_file(
             tmp_path,
-            f"qa_member_{role}_ibd_surgery_claim_set_v1",
+            f"qa_member_{role}_soil_drought_survey_plan_v1",
             serves_goals=[f"@{GOAL}"],
         )
         code, answer = publishing(
@@ -739,13 +746,13 @@ def test_the_state_schema_refuses_an_empty_role_types_map_or_list():
         "skill": SKILL,
         "community": COMMUNITY,
         "goal_name_property": "short_name",
-        "goal_short_name_default": "ibd_surgery",
+        "goal_short_name_default": "soil_drought",
         "gate_handle": None,
         "gate_elsewhere": True,
         "finished": False,
         "active_step": "open_goal",
     }
-    assert faults({**base, "role_types": {"hypothesize": ["ClaimSet"]}}, STATE) == []
+    assert faults({**base, "role_types": {"hypothesize": ["SurveyPlan"]}}, STATE) == []
     assert any(
         "at least 1 fields" in f for f in faults({**base, "role_types": {}}, STATE)
     )

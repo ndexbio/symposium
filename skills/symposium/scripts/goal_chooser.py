@@ -228,7 +228,9 @@ class GoalChooser:
 
     # capture ------------------------------------------------------------------------------
     def eligible(self, access: str) -> list:
-        """The community sessions this machine holds with the access asked, roles refreshed."""
+        """The community sessions this machine holds with the access asked, roles refreshed: the
+        community's own sessions first, then server-level ones, so a community is read as one of
+        its members wherever this machine holds one."""
         out = []
         for session in self.sessions.all():
             if not session.community:
@@ -237,7 +239,7 @@ class GoalChooser:
             fresh = self.sessions.at(session.directory) or session
             if access == "read" or fresh.holds(("publish",)) is True:
                 out.append(fresh)
-        return out
+        return sorted(out, key=lambda s: not s.home)
 
     def community_goals(self, request: dict, user_context: str) -> list | None:
         """A community as `user_context` reads it on the data server: None where its listing of

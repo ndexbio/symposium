@@ -68,6 +68,9 @@ Works with Data Server 0.2.1.
 - **A response follows its capture.** `goal-chooser capture` records that it ran, and the request it
   captured; `goal-chooser response` refuses a response written without a capture, before it, or
   after its request changed.
+- **The goal chooser reads a community as one of its members.** `goal-chooser capture` reads each
+  community as a session of the community's own user where this machine holds one, a server-level
+  session otherwise.
 - **`goal-supersede` revises or withdraws a goal** by publishing its next version through the gate
   (`reference/GOAL_GRAPH.md`, "Superseding a goal"). A withdrawal's `supersedes_rationale` begins
   `Withdrawn by @<handle>: ` (`tools/CANONICAL.md`); nothing is removed from the record.

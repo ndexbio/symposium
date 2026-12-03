@@ -22,7 +22,8 @@ process's pointer (`run start` writes it), and stops where this process holds no
 ### What `capture` reads: the data server, never a record copy
 
 `capture` reads no session's copy of the record and runs no `sync`. For each community where this
-machine holds a session with the `access` asked, as any one of those sessions:
+machine holds a session with the `access` asked, as one of those sessions: a session of the
+community's own user where this machine holds one, a server-level session otherwise:
 
 1. `/symposium data artifacts --type ResearchGoal --all` lists the community's research goals. A
    community whose listing does not answer, for any reason (its data server does not hold it,

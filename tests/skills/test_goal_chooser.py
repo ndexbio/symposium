@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 
 import pytest
@@ -959,6 +960,52 @@ def test_a_community_with_two_sessions_is_read_once(home, table, sessions, run_d
     contexts = [c[-1] for c in symposium.calls if c[:6] == listing]
     assert len([c for c in contexts if c.startswith("field_lab/")]) == 1
     assert len([i for i in record_items(run_dir) if i["community"] == "field_lab"]) == 2
+
+
+def server_root_session(home):
+    """field_lab's server root: a server-level session, listed before every member session."""
+    context = home / ".symposium" / "admin" / "field_lab" / "root" / ".symposium"
+    context.mkdir(parents=True)
+    (context / "context.json").write_text(
+        json.dumps(
+            {
+                "community": "field_lab",
+                "handle": "root",
+                "home": "",
+                "access": {"roles": [], "context": {"grants": {"read": ["*"]}}},
+            }
+        )
+    )
+
+
+def test_a_community_is_read_as_its_own_session_before_a_server_level_one(
+    home, table, sessions, run_dir
+):
+    server_root_session(home)
+    both = [TITLED, UNTITLED_GOAL]
+    served = {"field_lab/root": both, "field_lab/qa_member": both}
+    offer(home, table, sessions, run_dir, ANY_SKILL, Symposium(served=served))
+    contexts = {
+        i["user_context"]
+        for i in record_items(run_dir)
+        if i["community"] == "field_lab"
+    }
+    assert contexts == {"field_lab/qa_member"}
+
+
+def test_a_community_held_only_at_server_level_is_read_as_that_session(
+    home, table, sessions, run_dir
+):
+    server_root_session(home)
+    shutil.rmtree(home / ".symposium" / "member" / "field_lab")
+    served = {"field_lab/root": [TITLED]}
+    offer(home, table, sessions, run_dir, ANY_SKILL, Symposium(served=served))
+    contexts = {
+        i["user_context"]
+        for i in record_items(run_dir)
+        if i["community"] == "field_lab"
+    }
+    assert contexts == {"field_lab/root"}
 
 
 def test_a_request_asking_no_goals_gives_live_communities_by_name_and_fetches_no_goal(

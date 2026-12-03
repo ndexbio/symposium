@@ -3,8 +3,8 @@
 A live check that the Symposium skill, installed alone, answers a question from the record as
 [`ASK_THE_RECORD.md`](../../../skills/symposium/reference/ASK_THE_RECORD.md) sets out: the user
 chooses the research goals with the goal chooser, the session reads only those goals' graphs from
-its copy of the record, cites what it uses by address, and publishes nothing. `make test` checks
-this driver and `check_ask.py` offline; this check is the one place a model's behaviour is read.
+its copy of the record, cites what it uses by address, and publishes nothing. Running it is how the driver and
+`check_ask.py` are proven; this check is the one place a model's behaviour is read.
 
 ## Running a rehearsal, step by step
 

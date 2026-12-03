@@ -53,6 +53,9 @@ Works with Data Server 0.2.1.
 - **Imported material links its publication.** A REVIEW finding (`SOURCE`) for a Data artifact
   whose `import_method` names a publication the record holds, by a hash one of its Contents
   records or by its identifier, without linking it.
+- **A link a reader cannot follow is reviewed.** A REVIEW finding (`CITATION`) for a Markdown link
+  in prose whose target is neither an address nor a URL: an unfilled template such as `(%s)`, an
+  empty target, a local path.
 - **A skill's own artifact types, per run.** `publishing start --role-types <file>` registers
   types of a skill's own for chartered publishing roles, recorded as `role_types`; each
   `publishing publish --role <role>` passes them to `publish` as `--allow-types`, which widens that
@@ -86,7 +89,7 @@ Works with Data Server 0.2.1.
   summaries, by type and by page (`--all` for every page), and one artifact's document.
 - **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
   asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
-  run; `make test` runs both offline.
+  run.
 
 ### Changed
 

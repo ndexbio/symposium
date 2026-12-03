@@ -12,7 +12,7 @@ shell on the server.
 `make deploy-local` from a clone of the repository. The skill's `toolchain/` holds the repository's Symposium base at its
 repository paths: the specification, the tools and their docs, roles, policies and SOPs, the
 worked examples and the conformance suite. The CLI ships inside it (`toolchain/tools/symposium-data/`), and
-the host needs only Python 3.9+: nothing goes on `PATH`. The first command of an agent session
+the host needs only Python 3.9+: nothing goes on `PATH`. Python 3.15 or later is suggested for the host, on Windows especially: from 3.15 Python reads and writes files as UTF-8 by default, so non-ASCII text in the files an agent writes (a goal's title, a question) is read as written. On earlier versions Windows reads them in its own code page; Python 3.9 and later run the skill all the same. The first command of an agent session
 prepares the skill's Python runtime: on the machine's first session it builds the skill's own
 environment, `.venv`, from PyPI (so that first command needs network access), and every later
 session reuses it.

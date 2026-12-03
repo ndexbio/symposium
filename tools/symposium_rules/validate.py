@@ -95,6 +95,10 @@ EMBED_REFUSE = 250 * 1024
 NAME_FORBIDDEN = re.compile(r"[.#]")
 CITATION_RE = re.compile(r"\]\(\s*(?:<(@[^>]+)>|(@[^)\s]+))\s*\)")
 CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
+# A Markdown link's target, and the targets a reader can follow: an address (`@name`, bare or in
+# angle brackets), a URL or other scheme (`https:`, `doi:`, `mailto:`), or an anchor (`#…`).
+LINK_RE = re.compile(r"\]\(([^)\n]*)\)")
+FOLLOWABLE_RE = re.compile(r"\s*<?\s*(?:@|#|[A-Za-z][A-Za-z0-9+.-]*:)")
 HEADER_REQUIRED = ("name", "type", "created", "published_by", "specification_version")
 
 
@@ -1170,6 +1174,17 @@ def check_corpus(a, index, members, record_names):
             v = CODE_SPAN_RE.sub(" ", v)
             for m in CITATION_RE.finditer(v):
                 check_addr(m.group(1) or m.group(2), f"{scope}.{k} citation", False)
+            # A link a reader cannot follow: its target is neither an address, a URL nor an
+            # anchor — an unfilled template (`%s`, `{}`), an empty target, a local path.
+            for target in sorted({t for t in LINK_RE.findall(v) if not FOLLOWABLE_RE.match(t)}):
+                f.append(
+                    finding(
+                        "CITATION",
+                        "REVIEW",
+                        f"{scope}.{k}: the link target '{target}' is neither an address nor a "
+                        f"URL — write [text](@name) or [text](https://…) (profile 3.1)",
+                    )
+                )
             bare = re.findall(r"(?<![\w(<])@[A-Za-z0-9_]+", CITATION_RE.sub("", v))
             for b in set(bare):
                 f.append(

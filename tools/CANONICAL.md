@@ -326,7 +326,7 @@ The rule above governs references *into the record*. Most documents also need to
 
 **Never invent a target to satisfy the link form.** A markdown link whose target is not a real address and not a real URL is worse than the plain prose it replaced, because it reads as a citation and resolves to nothing. A community briefing once rendered the instruction "read the import-fidelity policy" as a link to `https://example.invalid`, written to satisfy this section when the target was a filesystem path; the document the record held as authoritative then carried a dead pointer to the rule governing every import in the corpus.
 
-If a thing has no address and no URL, name it in backticks or in plain words. Neither the gate nor a reader is expecting a link there.
+If a thing has no address and no URL, name it in backticks or in plain words. Neither the gate nor a reader is expecting a link there. `validate` reviews a link whose target is neither an address, a URL nor an anchor (`#…`), such as an unfilled template `(%s)`, so it is seen before submission.
 
 ## 4. Worked skeleton
 

@@ -1069,6 +1069,33 @@ REVIEW_CASES = [
         EXTERNAL,
         None,
     ),
+    # A link whose target is neither an address nor a URL cannot be followed: an unfilled
+    # template, an empty target. Reviewed wherever it stands in prose.
+    (
+        "a link to an unfilled template target is reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method="Source: [its publication](%s). Results passages, checked."
+            ),
+            base=DATA,
+        ),
+        "CITATION",
+    ),
+    (
+        "a link with an empty target is reviewed",
+        mut(lambda a: a["artifact"].update(description="Builds on [the survey]().")),
+        "CITATION",
+    ),
+    (
+        "links to an address, a URL, a DOI and an anchor are not reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                description="Builds on [the survey](@agent_vega_survey_v2), "
+                "[its site](https://example.org/s), [its DOI](doi:10.1/x) and [below](#notes)."
+            )
+        ),
+        None,
+    ),
 ]
 
 

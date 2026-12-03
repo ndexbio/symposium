@@ -71,6 +71,8 @@ ARGUMENTS = {
     "contains": {},
     "since": 0,
     "limit": 10,
+    "types": ["ResearchGoal"],
+    "cursor": None,
     "cite": "symposium-data:5779183b-bb3d-439f-bdbf-d042c2e58306@v1",
     "before": None,
     "sha256": "0" * 64,

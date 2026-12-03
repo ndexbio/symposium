@@ -515,3 +515,90 @@ def test_a_purged_version_reports_410_with_its_metadata(root_dir, cli, tmp_path)
     )
     assert "code" not in out and "detail" not in out
     assert not (tmp_path / "gone.txt").exists()
+
+
+def promote_artifact(root_dir, cli, lyra, header: dict):
+    """An artifact into the record, as the gate puts one there: submitted by lyra, promoted,
+    and marked a record artifact."""
+    doc = {
+        "artifact": {
+            "specification_version": "1.0",
+            "published_by": "@lyra",
+            "created": None,
+            **header,
+        },
+        "objects": [],
+        "relationships": [],
+    }
+    name = header["name"]
+    submitted = cli.ok(
+        lyra,
+        "put",
+        write(lyra, f"{name}.json", json.dumps(doc).encode()),
+        "--collection",
+        "inbox",
+        "--name",
+        f"{name}-1.json",
+        "--content-type",
+        "application/json",
+        "--metadata",
+        '{"symposium_submission": true}',
+    )
+    cli.ok(
+        root_dir,
+        "promote",
+        submitted["citation"],
+        "--collection",
+        "record",
+        "--name",
+        f"{name}.json",
+        "--stamp-json-pointer",
+        "/artifact/created",
+        "--metadata",
+        '{"symposium_record": true}',
+    )
+
+
+def test_artifacts_lists_by_type_and_artifact_returns_the_document(root_dir, cli):
+    lyra = enroll(cli, root_dir, "lyra")
+    goals = ["lyra_principal_one_goal_v1", "lyra_principal_two_goal_v1"]
+    for name, title in zip(goals, ("The first goal", None)):
+        header = {"name": name, "type": "ResearchGoal", "groundable": False}
+        header.update({"title": title} if title else {})
+        promote_artifact(root_dir, cli, lyra, {**header, "skill": "example-skill"})
+    promote_artifact(
+        root_dir,
+        cli,
+        lyra,
+        {"name": "lyra_note_one_v1", "type": "NonGroundable", "title": "A note"},
+    )
+
+    listed = cli.ok(lyra, "artifacts", "--type", "ResearchGoal")
+    assert [i["name"] for i in listed["items"]] == goals
+    assert listed["items"][0]["title"] == "The first goal"
+    every = cli.ok(lyra, "artifacts")
+    assert len(every["items"]) == 3
+
+    # --all follows the `next` cursor to the last page
+    page = cli.ok(lyra, "artifacts", "--type", "ResearchGoal", "--limit", 1)
+    assert len(page["items"]) == 1 and page["next"]
+    whole = cli.ok(lyra, "artifacts", "--type", "ResearchGoal", "--limit", 1, "--all")
+    assert [i["name"] for i in whole["items"]] == goals and whole["next"] is None
+
+    # one artifact: its document, every property of its header
+    doc = cli.ok(lyra, "artifact", goals[0])
+    assert doc["artifact"]["name"] == goals[0]
+    assert doc["artifact"]["skill"] == "example-skill"
+    assert doc["artifact"]["title"] == "The first goal"
+
+    code, out = cli(lyra, "artifact", "lyra_principal_missing_goal_v1")
+    assert code == 1 and out["status"] == 404
+
+
+def test_artifacts_take_read_on_the_record(root_dir, cli):
+    """A user whose `read` names another collection, not `record`, is refused both commands."""
+    vega = enroll(cli, root_dir, "vega", access="community-observer:files")
+    code, out = cli(vega, "artifacts", "--type", "ResearchGoal")
+    assert code == 1 and out["status"] == 403
+    code, out = cli(vega, "artifact", "lyra_principal_one_goal_v1")
+    assert code == 1 and out["status"] == 403

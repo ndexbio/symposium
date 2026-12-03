@@ -172,6 +172,22 @@ create a community from an export, then set the context (`communities`)
 symposium-data import [-h] --from FROM_ --community-file COMMUNITY_FILE [--handle HANDLE]
 ```
 
+## `artifacts`
+
+the record's artifacts, as summaries: one page, or with --all every page
+
+```
+symposium-data artifacts [-h] [--type TYPE] [--limit LIMIT] [--all]
+```
+
+## `artifact`
+
+one artifact's document
+
+```
+symposium-data artifact [-h] name
+```
+
 ## `changes`
 
 a collection's changes since a cursor: one page, or with --all every page

@@ -532,6 +532,17 @@ class DataServer:
         query = urllib.parse.urlencode({"since": since, "limit": limit})
         return self.request("GET", self.c(f"/collections/{collection}/changes?{query}"))
 
+    def artifacts(self, types: list, cursor: str | None, limit: int) -> dict:
+        query = [("type", t) for t in types] + [("limit", limit)]
+        if cursor:
+            query.append(("cursor", cursor))
+        return self.request(
+            "GET", self.c(f"/artifacts?{urllib.parse.urlencode(query)}")
+        )
+
+    def artifact(self, name: str) -> dict:
+        return self.request("GET", self.c(f"/artifacts/{urllib.parse.quote(name)}"))
+
     def export(self):
         return self.request("GET", self.c("/archive"), stream=True)
 
@@ -1248,6 +1259,21 @@ class Commands:
             cited.group(1), cited.group(2), args.before, args.sha256
         )
 
+    def artifacts(self, args) -> dict:
+        server = self.signed_in()
+        page = server.artifacts(args.type or [], None, args.limit)
+        if not args.all:
+            return page
+        # every page, by its `next` cursor, as one object; never silently capped
+        items = list(page["items"])
+        while page.get("next"):
+            page = server.artifacts(args.type or [], page["next"], args.limit)
+            items.extend(page["items"])
+        return {"items": items, "next": None}
+
+    def artifact(self, args) -> dict:
+        return self.signed_in().artifact(args.name)["canonical"]
+
     def changes(self, args) -> dict:
         server = self.signed_in()
         page = server.changes(args.collection, args.since, args.limit)
@@ -1556,6 +1582,23 @@ def build_parser(commands: Commands) -> argparse.ArgumentParser:
     p.add_argument(
         "--handle", help="the server-level user, when this machine holds several"
     )
+
+    p = command(
+        sub,
+        "artifacts",
+        commands.artifacts,
+        "the record's artifacts, as summaries: one page, or with --all every page",
+    )
+    p.add_argument(
+        "--type",
+        action="append",
+        help="only artifacts of this type; repeat for several",
+    )
+    p.add_argument("--limit", type=int, default=100, help="per page (at most 1000)")
+    p.add_argument("--all", action="store_true", help="every page, by its next cursor")
+
+    p = command(sub, "artifact", commands.artifact, "one artifact's document")
+    p.add_argument("name", help="the artifact's name")
 
     p = command(
         sub,

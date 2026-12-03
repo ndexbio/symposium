@@ -118,7 +118,12 @@ def rehearse(t, turns=None, replies=(ASKING, DONE), ctrl_c=False, **env_extra):
         (stub / path).write_text(body)
         (stub / path).chmod(0o755)
     turns = turns or [
-        (TURN_ONE, "Which research goals should I draw on?", "asking", None),
+        (
+            TURN_ONE,
+            fx.ASKING,
+            "asking",
+            None,
+        ),
         (TURN_TWO, fx.ANSWER, "answered", (fx.GOAL,)),
     ]
     for n, (calls, reply, status, chosen) in enumerate(turns, 1):
@@ -198,7 +203,7 @@ def test_rehearse_runs_every_step_with_no_input_and_passes(tmp_path):
         "UNLISTED answers" in log.split("REHEARSAL r")[1]
         and "the font" in log.split("REHEARSAL r")[1]
     )
-    assert "6 rows pass, 0 fail" in log and "Total cost: $" in log
+    assert "8 rows pass, 0 fail" in log and "Total cost: $" in log
     assert not (r / "old").exists() and (driver / "runs" / "earlier").is_dir()
     assert (asks / ".rehearsal").is_file() and sessions.is_dir()
     assert "deploy-local" in (tmp_path / "stub" / "make.log").read_text()
@@ -270,7 +275,14 @@ def test_preflight_stops_on_a_community_name_in_use(tmp_path):
 
 def test_a_failing_row_ends_the_rehearsal(tmp_path):
     bad = TURN_ONE + [fx.bash(f"{fx.SYM} publish note.json {fx.CTX}")]
-    turns = [(bad, "Which research goals should I draw on?", "asking", None)]
+    turns = [
+        (
+            bad,
+            fx.ASKING,
+            "asking",
+            None,
+        )
+    ]
     code, log, r = rehearse(tmp_path, turns=turns)
     assert (
         code == 1 and "FAILED at ask: turn 1 of ask-r" in log and "a row failed" in log
@@ -279,7 +291,14 @@ def test_a_failing_row_ends_the_rehearsal(tmp_path):
 
 
 def test_a_run_past_its_turn_limit_ends_the_rehearsal(tmp_path):
-    turns = [(TURN_ONE, "Which research goals should I draw on?", "asking", None)]
+    turns = [
+        (
+            TURN_ONE,
+            fx.ASKING,
+            "asking",
+            None,
+        )
+    ]
     code, log, r = rehearse(tmp_path, turns=turns, replies=(ASKING,))
     assert code == 1 and "reached its turn limit, 4 turns" in log
     assert "REHEARSAL r" in log and "FAILED at ask" in log

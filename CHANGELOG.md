@@ -82,6 +82,8 @@ Works with Data Server 0.2.1.
 - **`run start --pool`**, for scratch runs: it takes over the most recently active free run of
   the short name, or creates one where every run of it is held, and never stops to ask
   (`reference/RUNS.md`, "Pooled runs").
+- **`symposium-data artifacts` and `symposium-data artifact`**: the record's artifacts, as
+  summaries, by type and by page (`--all` for every page), and one artifact's document.
 - **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
   asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
   run; `make test` runs both offline.
@@ -93,7 +95,12 @@ Works with Data Server 0.2.1.
   never take the same free run.
 - **The goal chooser lists each goal by its name, with its `title` where it carries one**, the
   profile's optional property of any artifact; a goal without one is listed with an empty title.
-
+- **The goal chooser reads the data server and offers pages.** `goal-chooser capture` reads no
+  session's copy of the record and runs no `sync`: it reads each community from the data server,
+  leaves out a community that does not answer, and offers one list, community and goal pairs (titled
+  first, newest first) or, where a call site asks no goals, communities. It prints the first page
+  (`items`, `display`, `next`, `prev`, at most 10 items); `goal-chooser page --at <key>` prints any
+  other. Its capture record holds the whole list.
 - **Goals and graphs are read by versions.** `goals` lists each goal once, by its latest version,
   withdrawn goals left out; `graph` lists each owned artifact once, by its latest version that
   serves the goal; both list every version with `--versions`. A goal's graph spans every version

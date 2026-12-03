@@ -40,21 +40,45 @@ whichever skill opened it. It is captured with
 `/symposium goal-chooser response --skill symposium --call-site symposium.ask`; `--skill
 symposium` makes Symposium the call site's skill and finds the run.
 
+## The goal chooser is the only way the sources are found
+
+Before `capture` has run at `symposium.ask`, nothing in any community is read: no community's
+goals are listed, no community is synced, and no record copy is opened. The communities this
+machine holds are offered by `capture`, never picked by their names. Where the question, or the
+user's answer to a question, names a community or a goal, it goes into the request's
+`user_provided`, and `capture` runs all the same: it checks each name and offers what is left to
+choose.
+
 ## The steps
 
 1. **Say what is asked**, in one line: `Asking the record: <the question in brief>`.
-2. **Start the run**: `run start` as above, at every question. Record the question in `run.json`,
-   with `status` `asking`.
-3. **Capture the sources** at `symposium.ask`: write the request, run `capture`, and hold the
-   dialog `GOAL_CHOOSER.md` sets out. The user's readable communities and their research goals of
-   any skill are offered, each by its latest version, withdrawn goals left out. Only what the
-   question leaves open is asked; where nothing is left to choose, the response is written at
-   once, after `capture`. Read what was captured with `response`.
-4. **State the sources back** in one table: community, goal (its artifact name), its `skill`, and
-   its `title` where it carries one.
-5. **Read only those goals' graphs.** For each community, `/symposium sync --user-context
-   <user_context>`, then `/symposium graph --goal <goal> … --user-context <user_context>`, which
-   gives each goal's artifacts by their current versions. Read each artifact it lists from that
+2. **Start the run**, at every question:
+
+   ```
+   /symposium run start --skill symposium --short-name ask --pool --retain-unfinished 1
+   ```
+
+   It prints the run's folder, `path`. In that folder's `run.json`, set `question` to the question
+   and `status` to `asking`, keeping every other field.
+3. **Capture the sources**, in this order:
+   1. Write the request above, with `user_provided` holding each community and goal the question
+      names, to `<path>/goal_chooser.symposium.ask.request.json`.
+   2. Run `/symposium goal-chooser capture --skill symposium --call-site symposium.ask`.
+   3. Show its page's `display` word for word, and hold the dialog `GOAL_CHOOSER.md` sets out,
+      paging with `/symposium goal-chooser page --skill symposium --call-site symposium.ask --at
+      <key>` as its "Pages" says: the pages list the research goals of any skill in the user's
+      live communities, from the data server, each by its latest version, withdrawn goals left
+      out. Only what the question leaves open is asked; where nothing is left to choose, the
+      dialog says what is used.
+   4. Write the response to `<path>/goal_chooser.symposium.ask.response.json`, after `capture`.
+   5. Read what was captured with
+      `/symposium goal-chooser response --skill symposium --call-site symposium.ask`; the
+      communities and goals it prints are the sources.
+4. **State the sources back.** For each community chosen, `/symposium sync --user-context
+   <user_context>`; then the sources in one table: community, goal (its artifact name), its
+   `skill` (read from the goal in the synced record copy), and its `title` where it carries one.
+5. **Read only those goals' graphs.** `/symposium graph --goal <goal> … --user-context
+   <user_context>`, which gives each goal's artifacts by their current versions. Read each artifact it lists from that
    session's copy of the record, `record/<name>.json`. Nothing else in those communities is read,
    and no literature or web search is made. An artifact in another community that the graph
    links to (`external_links`) is named as "held in `<community>`, not read", unless a goal of
@@ -62,10 +86,10 @@ symposium` makes Symposium the call site's skill and finds the run.
 6. **Answer** in plain words first. Ground every statement in an artifact, cited by its address
    (`@<name>`, or its data-server location where it is in another community). Where the
    artifacts disagree, give both sides. Where the record does not answer the question, say so
-   plainly, and say what would answer it. Set `status` to `answered`.
+   plainly, and say what would answer it. Set `run.json`'s `status` to `answered`.
 7. **State the sources table again**, after the answer.
-8. **A follow-up** keeps the sources unless the user changes them; a new topic captures the
-   sources again, which overwrites the call site's files.
+8. **A follow-up** keeps the sources unless the user changes them; a changed source, or a new
+   topic, captures the sources again from step 3, which overwrites the call site's files.
 
 ## What it never does
 

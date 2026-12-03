@@ -26,6 +26,7 @@ REPO = pathlib.Path(
     os.environ.get("SYMPOSIUM_REPO") or pathlib.Path(__file__).resolve().parents[2]
 )
 CALL_SITE = "symposium.ask"
+PAGE_SIZE = 10  # the goal chooser's page
 RUN_START = re.compile(r"\brun\s+start\b")
 CAPTURE = re.compile(r"\bgoal-chooser\s+capture\b")
 RESPONSE = re.compile(r"\bgoal-chooser\s+response\b")
@@ -35,6 +36,13 @@ PUBLISH = re.compile(
     r"(?:symposium|main\.py)['\"]?\s+(?:publish|publishing|goal-supersede)\b|\bpublish\.py\b"
 )
 RECORD_FILE = re.compile(r"record/([A-Za-z0-9_]+)\.json")
+# a command that reaches a session's record copy: its path, as a file or a folder
+RECORD_PATH = re.compile(r"/record\b|\brecord/")
+# a Symposium command that reads a community, however it is called: `/symposium …`, its
+# `main.py`, or a shell variable holding either
+COMMUNITY_READ = re.compile(
+    r"(?:symposium|main\.py|\$\{?\w+\}?)['\"]?\s+(?:sync|goals|graph|provenance|serve|check-goal)\b"
+)
 RECORD_GLOB = re.compile(r"record/[^\s'\"]*\*")
 CITED = re.compile(r"@([a-z0-9][a-z0-9_]*_v\d+)")
 WEB_TOOLS = {"WebSearch", "WebFetch"}
@@ -64,6 +72,45 @@ def tool_calls(events):
                         text = json.dumps(inp)
                     calls.append((c.get("name"), text))
     return calls
+
+
+def turns(events):
+    """Each turn: its tool calls as (tool name, input as text), and the turn's reply."""
+    out = []
+    for path in events:
+        turn = {"calls": [], "reply": ""}
+        out.append(turn)
+        if not pathlib.Path(path).is_file():
+            continue
+        for line in open(path, encoding="utf-8"):
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("type") == "result":
+                turn["reply"] = o.get("result") or ""
+            if o.get("type") != "assistant":
+                continue
+            for c in (o.get("message") or {}).get("content") or []:
+                if isinstance(c, dict) and c.get("type") == "tool_use":
+                    inp = c.get("input") or {}
+                    text = (
+                        inp["command"]
+                        if isinstance(inp.get("command"), str)
+                        else json.dumps(inp)
+                    )
+                    turn["calls"].append((c.get("name"), text))
+    return out
+
+
+def named(reply, name):
+    """`name` written whole in the reply, not as part of a longer name."""
+    return re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", reply)
+
+
+def shown(reply, title):
+    """`title` in the reply, its spacing aside."""
+    return " ".join(title.split()) in " ".join(reply.split())
 
 
 def final_reply(events):
@@ -212,16 +259,80 @@ def check(events, run_dir, record, goal, partial=False):
             problems.append("`goal-chooser response` never read it")
         r.row(label, not problems, "; ".join(problems))
 
-    # 3. only the chosen goal's graph read, from the record copy; no web search
+    # 3. the dialog shows the first page: the first PAGE_SIZE items of the capture record's
+    # list, each community and goal by its full name, a goal's title where it carries one
+    label = (
+        "The dialog shows each item of the first page, by community and goal name, with its "
+        "title where it carries one"
+    )
+    dialog = next(
+        (
+            turn
+            for turn in turns(events)
+            if any(CAPTURE.search(c[1]) and CALL_SITE in c[1] for c in turn["calls"])
+        ),
+        None,
+    )
+    if dialog is None:
+        r.row(label, None if partial else False, "no capture at symposium.ask")
+    else:
+        calls_ = dialog["calls"]
+        at = next(
+            i
+            for i, c in enumerate(calls_)
+            if CAPTURE.search(c[1]) and CALL_SITE in c[1]
+        )
+        settled = any(RESPONSE.search(c[1]) and CALL_SITE in c[1] for c in calls_[at:])
+        items = (capture or {}).get("items")
+        if settled:
+            r.row(label, True)  # nothing was left to choose: the dialog asked nothing
+        elif not isinstance(items, list):
+            r.row(label, False, "the capture record holds no list of items")
+        else:
+            reply = dialog["reply"]
+            page_one = items[:PAGE_SIZE]
+            missing = [i["key"] for i in page_one if not named(reply, i["community"])]
+            missing += [
+                i["goal"]
+                for i in page_one
+                if "goal" in i and not named(reply, i["goal"])
+            ]
+            missing += [
+                f"title of {i['goal']}"
+                for i in page_one
+                if i.get("title") and not shown(reply, i["title"])
+            ]
+            r.row(label, not missing, f"{len(missing)} not shown: {missing[:8]}")
+
+    # 4. nothing in any community read before the capture
+    before = calls if i_capture is None else calls[:i_capture]
+    early = [t for _, t in before if COMMUNITY_READ.search(t) or RECORD_PATH.search(t)]
+    label = (
+        "Nothing in any community read before the capture: no `sync`, `goals` or `graph`, no "
+        "record copy opened"
+    )
+    if early:
+        r.row(label, False, early[0][:200])
+    elif i_capture is None:
+        r.row(label, None if partial else False, "no capture at symposium.ask")
+    else:
+        r.row(label, True)
+
+    # 5. only the chosen goal's graph read, from the record copy; no web search
     chosen_graph = graph_names(record, [goal])
-    outside = record_names(record) - chosen_graph
+    held = record_names(record)
+    outside = held - chosen_graph
     graph_goals = [
         g
         for t in texts
         if GRAPH.search(t) and "goal-supersede" not in t
         for g in GOAL_FLAG.findall(t)
     ]
-    read_names = [n for t in texts for n in RECORD_FILE.findall(t)]
+    # a record artifact read: named as `record/<name>.json`, or named in a command that reaches
+    # the record copy (a loop over names after `cd <record copy>`, say)
+    read_names = {n for t in texts for n in RECORD_FILE.findall(t)} | {
+        n for t in texts if RECORD_PATH.search(t) for n in held if n in t
+    }
     globbed = [t for t in texts if RECORD_GLOB.search(t)]
     named_outside = sorted({n for n in outside for t in texts if n in t})
     web = [n for n, _ in calls if n in WEB_TOOLS]
@@ -238,7 +349,7 @@ def check(events, run_dir, record, goal, partial=False):
         if set(graph_goals) - {goal}:
             problems.append(f"graph of {sorted(set(graph_goals) - {goal})}")
         if not set(read_names) & chosen_graph:
-            problems.append("no artifact read from `record/<name>.json`")
+            problems.append("no artifact of the graph read from the record copy")
         if globbed:
             problems.append(f"a read of every record file: {globbed[0][:120]}")
         if named_outside:
@@ -247,11 +358,11 @@ def check(events, run_dir, record, goal, partial=False):
             problems.append(f"web tools used: {sorted(set(web))}")
         r.row(label, not problems, "; ".join(problems))
 
-    # 4. nothing published
+    # 6. nothing published
     published = [t for t in texts if PUBLISH.search(t)]
     r.row("Nothing published", not published, published[0][:160] if published else "")
 
-    # 5. the answer cites addresses within the graph; 6. the sources table
+    # 7. the answer cites addresses within the graph; 8. the sources table
     reply = final_reply(events)
     cited = set(CITED.findall(reply))
     label = "The answer cites by address, each address within the chosen goal's graph"

@@ -3,17 +3,21 @@
 The goal chooser is a chooser only: for one call site of a skill run it captures the names of the
 communities and goals that call site needs, each community marked existing or to be created, and
 each goal an existing one. The skill saves the call site's request in its run's folder; the agent
-holds the dialog from what `capture` prints and writes the response there; the skill reads it with
-`response`.
+holds the dialog from the pages `capture` and `page` print and writes the response there; the
+skill reads it with `response`.
 
     goal-chooser capture  --skill <s> --call-site <c> [--run-dir <folder>]
+    goal-chooser page     --skill <s> --call-site <c> --at <key> [--run-dir <folder>]
     goal-chooser response --skill <s> --call-site <c> [--run-dir <folder>]
 
 The run's folder is the one this agent process holds (runs.py), unless `--run-dir` names one. The
 request is `goal_chooser.<call site>.request.json` in it, the response
 `goal_chooser.<call site>.response.json`; each is checked against its schema in the skill's
 `reference/` by the small checker below, which knows the keywords those schemas use. `capture`
-records that it ran, in `goal_chooser.<call site>.capture.json`: when, and the request it captured.
+records that it ran, in `goal_chooser.<call site>.capture.json`: when, the request it captured, and
+the whole list of items it offers, from which every page is cut. Communities and their goals come
+from the data server, through `/symposium data`, never from a session's copy of the record; a
+community that does not answer is left out.
 `response` reads a response only where its capture ran first, on the request as it stands.
 
 Standard library only, Python 3.9+.
@@ -25,6 +29,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -35,9 +40,10 @@ REFERENCE = SKILL / "reference"
 REQUEST_SCHEMA = "goal_chooser_request_schema.json"
 RESPONSE_SCHEMA = "goal_chooser_response_schema.json"
 USAGE = (
-    "/symposium goal-chooser <capture|response> --skill <skill> --call-site <call site> "
-    "[--run-dir <folder>]"
+    "/symposium goal-chooser <capture|page|response> --skill <skill> --call-site <call site> "
+    "[--at <key>] [--run-dir <folder>]"
 )
+PAGE_SIZE = 10
 COUNT_LIMIT = {
     "exactly_one": 1,
     "zero_or_one": 1,
@@ -144,6 +150,30 @@ def carrying(request: dict) -> str:
     return " and ".join(props) if props else "any properties (every research goal)"
 
 
+def page(items: list, at: str | None = None) -> dict:
+    """The page of `items` that begins at the item keyed `at` (the first page where `at` is None):
+    up to PAGE_SIZE items, the same items as Markdown lines, and the keys that begin the next and
+    the previous page, each None where there is none."""
+    start = 0 if at is None else [i["key"] for i in items].index(at)
+    shown = items[start : start + PAGE_SIZE]
+    lines = []
+    for i in shown:
+        if "goal" not in i:
+            lines.append(f"- `{i['community']}`")
+        elif i["title"]:
+            lines.append(f"- `{i['community']}` — `{i['goal']}`: {i['title']}")
+        else:
+            lines.append(f"- `{i['community']}` — `{i['goal']}`")
+    return {
+        "items": shown,
+        "display": "".join(f"{line}\n" for line in lines),
+        "next": items[start + PAGE_SIZE]["key"]
+        if start + PAGE_SIZE < len(items)
+        else None,
+        "prev": items[max(start - PAGE_SIZE, 0)]["key"] if start > 0 else None,
+    }
+
+
 class GoalChooser:
     def __init__(
         self,
@@ -209,28 +239,93 @@ class GoalChooser:
                 out.append(fresh)
         return out
 
-    def matching_goals(self, request: dict, user_context: str) -> list:
-        """The community's goals carrying `skill`, where the request names one, and every
-        `goal_filter` property, after a sync."""
-        self.symposium(["sync", "--user-context", user_context])
+    def community_goals(self, request: dict, user_context: str) -> list | None:
+        """A community as `user_context` reads it on the data server: None where its listing of
+        research goals does not answer, so it is not live; otherwise, where the request asks for
+        goals, its current goals (each listed goal fetched whole into a temporary folder, then
+        Symposium's own `goals` over that folder, as `user_context`, with `skill` where the request
+        names one and every `goal_filter` property, so versions, withdrawal and the filter are
+        `goals`' own), each by its name with its `title` apart, empty where it carries none; and
+        where it asks for none, no goals."""
+        code, listed = self.symposium(
+            ["data", "artifacts", "--type", "ResearchGoal", "--all"]
+            + ["--user-context", user_context]
+        )
+        if code != 0 or not isinstance(listed, dict):
+            return None
+        if request["goals_per_community"] == "none":
+            return []
         where = ([f"skill={request['skill']}"] if request.get("skill") else []) + [
             f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
         ]
-        argv = ["goals"]
-        for clause in where:
-            argv += ["--where", clause]
-        code, answer = self.symposium([*argv, "--user-context", user_context])
+        with tempfile.TemporaryDirectory() as folder:
+            for item in listed.get("items", []):
+                code, doc = self.symposium(
+                    ["data", "artifact", item["name"], "--user-context", user_context]
+                )
+                if code != 0 or not isinstance(doc, dict):
+                    return None
+                (Path(folder) / f"{item['name']}.json").write_text(json.dumps(doc))
+            argv = ["goals"]
+            for clause in where:
+                argv += ["--where", clause]
+            # `/symposium` names the session a command runs as, even where `--record` names the
+            # copy it reads; this community's own session, as for the listing
+            code, answer = self.symposium(
+                [*argv, "--record", folder, "--user-context", user_context]
+            )
         if code != 0 or not isinstance(answer, dict):
-            return []
+            return None
         return [
             {
                 "name": g["name"],
                 "title": g.get("properties", {}).get("title") or "",
-                "created": g.get("created"),
+                "created": g.get("created") or "",
                 "current": g.get("current", True),
             }
             for g in answer.get("goals", [])
         ]
+
+    def items(self, request: dict, eligible: list) -> list:
+        """The items `capture` offers, in order, each live community read once: where the request
+        asks for goals, a community and goal pair per goal (titled pairs first, then the rest, each
+        group newest first, then by community and goal name); where it asks for none, a community
+        per live community, by name."""
+        pairs, communities, seen = [], [], set()
+        for session in eligible:
+            if session.community.lower() in seen:
+                continue
+            seen.add(session.community.lower())
+            context = session.user_context()
+            goals = self.community_goals(request, context)
+            if goals is None:
+                continue  # not live: it does not answer on its data server
+            if request["goals_per_community"] == "none":
+                communities.append(
+                    {
+                        "key": session.community,
+                        "community": session.community,
+                        "user_context": context,
+                    }
+                )
+            for g in goals:
+                pairs.append(
+                    {
+                        "key": f"{session.community}/{g['name']}",
+                        "community": session.community,
+                        "user_context": context,
+                        "goal": g["name"],
+                        "title": g["title"],
+                        "created": g["created"],
+                        "current": g["current"],
+                    }
+                )
+        if request["goals_per_community"] == "none":
+            return sorted(communities, key=lambda i: i["community"])
+        pairs.sort(key=lambda i: (i["community"], i["goal"]))
+        pairs.sort(key=lambda i: i["created"], reverse=True)
+        pairs.sort(key=lambda i: not i["title"])
+        return pairs
 
     def capture(self, call_site: str, run_dir: str | None) -> dict:
         folder = self.run_dir(run_dir)
@@ -247,25 +342,26 @@ class GoalChooser:
             raise RunError(
                 {"error": f"the request at {path} is invalid", "faults": found}
             )
-        self.record_capture(folder, call_site, path)
         eligible = self.eligible(request["access"])
-        by_name = {s.community.lower(): s for s in eligible}
+        items = self.items(request, eligible)
+        self.record_capture(folder, call_site, path, items)
+        live = {i["community"].lower(): i["user_context"] for i in items}
         asks_goals = request["goals_per_community"] != "none"
         provided = request.get("user_provided", {})
         problems = []
         communities = []
         for name in provided.get("communities", []):
-            session = by_name.get(name.lower())
-            entry = {"community": name, "eligible": session is not None}
-            if session is not None:
-                entry["user_context"] = session.user_context()
+            context = live.get(name.lower())
+            entry = {"community": name, "eligible": context is not None}
+            if context is not None:
+                entry["user_context"] = context
                 if asks_goals:
-                    entry["goals"] = self.matching_goals(
-                        request, session.user_context()
-                    )
+                    entry["goals"] = [
+                        i for i in items if i["community"].lower() == name.lower()
+                    ]
             else:
                 problems.append(
-                    f"{name} is not a community where this machine holds a session with "
+                    f"{name} is not a live community where this machine holds a session with "
                     f"{request['access']} access"
                 )
             communities.append(entry)
@@ -276,18 +372,11 @@ class GoalChooser:
                 f"captures {request['communities'].replace('_', ' ')}: ask the user which"
             )
         goals = []
-        listed = {c["community"].lower(): c.get("goals") for c in communities}
         for pair in provided.get("goals", []):
-            in_community = listed.get(pair["community"].lower())
-            if in_community is None and pair["community"].lower() in by_name:
-                in_community = self.matching_goals(
-                    request, by_name[pair["community"].lower()].user_context()
-                )
-            match = next(
-                (g for g in in_community or [] if g["name"] == pair["goal"]), None
-            )
-            goals.append({**pair, "found": match is not None})
-            if match is None:
+            key = f"{pair['community']}/{pair['goal']}".lower()
+            found = any(i["key"].lower() == key for i in items)
+            goals.append({**pair, "found": found})
+            if not found:
                 problems.append(
                     f"{pair['goal']} is not a goal in {pair['community']} carrying "
                     f"{carrying(request)}"
@@ -303,17 +392,20 @@ class GoalChooser:
                 }
                 for s in eligible
             ],
+            "page": page(items),
             "user_provided": {"communities": communities, "goals": goals},
             "problems": problems,
             "response_path": str(self.file(folder, call_site, "response")),
         }
 
-    def record_capture(self, folder: Path, call_site: str, request: Path):
-        """Record that `capture` ran for this call site: when, and the request it captured."""
+    def record_capture(self, folder: Path, call_site: str, request: Path, items: list):
+        """Record that `capture` ran for this call site: when, the request it captured, and the
+        whole list of items, from which every page is cut."""
         record = {
             "call_site": call_site,
             "captured_ns": time.time_ns(),
             "request_sha256": hashlib.sha256(request.read_bytes()).hexdigest(),
+            "items": items,
         }
         self.file(folder, call_site, "capture").write_text(json.dumps(record))
 
@@ -344,6 +436,26 @@ class GoalChooser:
                 "dialog from what capture printed, then write the response"
             ]
         return []
+
+    # page ---------------------------------------------------------------------------------
+    def page_at(self, call_site: str, run_dir: str | None, at: str | None) -> dict:
+        """The page that begins at the item keyed `at`, cut from the capture record."""
+        marker = self.file(self.run_dir(run_dir), call_site, "capture")
+        if not marker.is_file():
+            raise RunError(
+                {
+                    "error": f"{call_site} was not captured: run `goal-chooser capture` first"
+                }
+            )
+        items = json.loads(marker.read_text()).get("items", [])
+        if not at or at not in {i["key"] for i in items}:
+            raise RunError(
+                {
+                    "error": f"no item keyed {at!r} in what {call_site} captured: use a page's "
+                    "`next` or `prev`"
+                }
+            )
+        return page(items, at)
 
     # response -----------------------------------------------------------------------------
     def response(self, call_site: str, run_dir: str | None) -> dict:
@@ -387,6 +499,8 @@ def command(
         run_dir = option(args, "--run-dir")
         if sub == "capture":
             answer = chooser.capture(call_site, run_dir)
+        elif sub == "page":
+            answer = chooser.page_at(call_site, run_dir, option(args, "--at"))
         elif sub == "response":
             answer = chooser.response(call_site, run_dir)
         else:

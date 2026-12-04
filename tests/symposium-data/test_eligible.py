@@ -8,10 +8,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import keystore
-import main
 import pytest
+from suite import load_cli
 from symposium_data.auth import PublicKeys
+
+main = load_cli()
 
 SERVER_ID = "srv-1"
 
@@ -58,10 +59,10 @@ def home(tmp_path, monkeypatch):
     server-level root's."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "test-passphrase")
-    store = keystore.Keystore(SERVER_ID)
+    store = main.Keystore(SERVER_ID)
     store.create("demo", "lyra")
     store.create("other", "vega")
-    store.create(keystore.ADMIN_SCOPE, "root")
+    store.create(main.ADMIN_SCOPE, "root")
     return tmp_path
 
 
@@ -119,14 +120,14 @@ def test_one_post_carries_a_signed_entry_per_session_and_prints_the_answer(
     body = fake.requests[0][2]
     assert body["access"] == "read" and body["depth"] == "goal"
     assert body["where"] == {"skill": "s"}
-    store, verifier = keystore.Keystore(SERVER_ID), PublicKeys()
+    store, verifier = main.Keystore(SERVER_ID), PublicKeys()
     assert [(e["community"], e["handle"]) for e in body["entries"]] == [
         ("demo", "lyra"),
         ("other", "vega"),
         ("demo", "root"),
     ]
     for e, s in zip(body["entries"], SESSIONS):
-        jwk = store.public_jwk(s["home"] or keystore.ADMIN_SCOPE, s["handle"])
+        jwk = store.public_jwk(s["home"] or main.ADMIN_SCOPE, s["handle"])
         message = f"{e['community']}|{e['handle']}".encode()
         assert verifier.verify(jwk, message, e["signature"])
 

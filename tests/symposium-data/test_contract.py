@@ -5,35 +5,14 @@ contract: a route renamed or removed there fails here."""
 
 from __future__ import annotations
 
-import importlib.util
 import inspect
 import re
-import sys
 from pathlib import Path
 
 import yaml
-from suite import CLI_DIR
+from suite import load_cli
 
 CONTRACT = Path(__file__).resolve().parents[2] / "api" / "openapi.yaml"
-
-
-def load_cli():
-    """The CLI's own `main.py`, by its path: the skill's scripts hold a `main` and a
-    `port_ndex` module too, so the CLI's siblings are loaded from its own directory."""
-    siblings = {name: sys.modules.pop(name, None) for name in ("port_ndex", "keystore")}
-    sys.path.insert(0, str(CLI_DIR))
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "symposium_data_cli", CLI_DIR / "main.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        sys.path.remove(str(CLI_DIR))
-        for name, module in siblings.items():
-            if module is not None:
-                sys.modules[name] = module
 
 
 main = load_cli()

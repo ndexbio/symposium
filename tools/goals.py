@@ -16,7 +16,7 @@ definition of a goal's graph that `graph` computes:
   still belongs to the goals its own `serves_goals` names.
 - **Nothing else.** An artifact that only a cited artifact cites is not in the graph.
 
-Links are resolved by `record_links.derived_links`, the resolver the record browser draws with:
+Links are resolved by `symposium_rules.links.derived_links`, the resolver the record browser draws with:
 from addresses an artifact holds, never from names.
 
 **Versions.** An artifact's versions are the artifacts of its own type linked to it by
@@ -40,7 +40,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from record_links import derived_links, load_record  # noqa: E402
-from validate import build_index, parse_address  # noqa: E402
+from symposium_rules.goals import IDENTITY, Goals  # noqa: E402
+from validate import parse_address  # noqa: E402
 
 #: The links that make an artifact cited by the artifact holding them: header properties
 #: `inputs`, `produced_by`, `used_models`, `extracted_from`, and a Ground's citation (the
@@ -58,65 +59,13 @@ CITING = {
 PRODUCING = {"produced_by", "inputs", "used_models"}
 #: A data-server location of an artifact in a community's record.
 ARTIFACT_LOCATION = re.compile(r"/v1/communities/([A-Za-z0-9_]+)/artifacts/([^/?#\s]+)")
-#: Header properties a goal listing leaves out: the identity fields it reports on its own.
-IDENTITY = ("name", "type", "created")
-#: The withdrawal marker: a goal's latest version whose `supersedes_rationale` begins with it.
-WITHDRAWN = re.compile(r"^Withdrawn by @([A-Za-z0-9_\-]+): ")
 
 
-class Record:
+class Record(Goals):
     """A record copy and its links, each computed once."""
 
     def __init__(self, record_dir: Path):
-        self.artifacts = load_record(record_dir)
-        self.index = build_index(self.artifacts)
-        self.links = {
-            a["artifact"]["name"]: derived_links(a, self.index) for a in self.artifacts
-        }
-        self.superseded_by: dict[str, list[str]] = {}
-        #: supersession between artifacts of one type, both ways: the edges of their versions
-        self.version_edges: dict[str, set] = {}
-        for source, links in self.links.items():
-            for link in links:
-                if link["rel"] == "supersedes":
-                    self.superseded_by.setdefault(link["target"], []).append(source)
-                    t = link["target"]
-                    if t in self.index and self.index[t]["type"] == self.index[source]["type"]:
-                        self.version_edges.setdefault(source, set()).add(t)
-                        self.version_edges.setdefault(t, set()).add(source)
-        self.members = {
-            str(a["artifact"].get("published_by", "")).lstrip("@")
-            for a in self.artifacts
-            if a["artifact"].get("published_by")
-        }
-
-    def versions(self, name: str) -> list[str]:
-        """Every version of an artifact, itself included, oldest first."""
-        seen, todo = {name}, [name]
-        while todo:
-            for other in self.version_edges.get(todo.pop(), ()):
-                if other not in seen:
-                    seen.add(other)
-                    todo.append(other)
-        return sorted(seen, key=lambda n: (str(self.header(n).get("created") or ""), n))
-
-    def latest(self, name: str) -> str:
-        """The latest version of an artifact; where versions branch, the most recently created."""
-        vs = self.versions(name)
-        tips = [v for v in vs if not any(s in vs for s in self.superseded_by.get(v, []))]
-        return (tips or vs)[-1]
-
-    def withdrawal(self, goal: str) -> dict | None:
-        """The withdrawal a goal's latest version carries: {version, by, reason}, or None."""
-        head = self.latest(goal)
-        rationale = str(self.header(head).get("supersedes_rationale") or "")
-        m = WITHDRAWN.match(rationale)
-        if not m or m.group(1) not in self.members:
-            return None
-        return {"version": head, "by": m.group(1), "reason": rationale[m.end():]}
-
-    def header(self, name: str) -> dict:
-        return self.index[name]["header"]
+        super().__init__(load_record(record_dir))
 
     def goals_served(self, name: str) -> list[str]:
         """The goals an artifact's `serves_goals` names, as resolved against the record."""
@@ -208,51 +157,33 @@ def cmd_goals(record: Record, where: list[str], all_versions: bool = False) -> i
     def matches(h: dict) -> bool:
         return all(str(h.get(k, "")) == v for k, v in wanted)
 
-    # each goal once, its versions grouped, in the order its first version was published
-    groups, placed = [], set()
-    for a in record.artifacts:
-        name = a["artifact"]["name"]
-        if a["artifact"].get("type") != "ResearchGoal" or name in placed:
-            continue
-        versions = record.versions(name)
-        placed.update(versions)
-        groups.append(versions)
-    groups.sort(key=lambda vs: (str(record.header(vs[0]).get("created") or ""), vs[0]))
+    if not all_versions:
+        goals = record.current(wanted)
+        print(json.dumps({"goals": goals, "count": len(goals)}))
+        return 0
     goals = []
-    for versions in groups:
+    for versions in record.groups():
         head = record.latest(versions[0])
-        if all_versions:
-            for v in versions:
-                h = record.header(v)
-                if matches(h):
-                    goals.append(
-                        {
-                            "name": v,
-                            "goal": head,
-                            "created": h.get("created"),
-                            "current": v == head,
-                            "supersedes_rationale": h.get("supersedes_rationale") or "",
-                            "properties": {k: x for k, x in h.items() if k not in IDENTITY},
-                        }
-                    )
-            continue
-        h = record.header(head)
-        if record.withdrawal(head) is not None or not matches(h):
-            continue
-        goals.append(
-            {
-                "name": head,
-                "created": h.get("created"),
-                "current": True,
-                "versions": versions,
-                "properties": {k: x for k, x in h.items() if k not in IDENTITY},
-            }
-        )
+        for v in versions:
+            h = record.header(v)
+            if matches(h):
+                goals.append(
+                    {
+                        "name": v,
+                        "goal": head,
+                        "created": h.get("created"),
+                        "current": v == head,
+                        "supersedes_rationale": h.get("supersedes_rationale") or "",
+                        "properties": {k: x for k, x in h.items() if k not in IDENTITY},
+                    }
+                )
     print(json.dumps({"goals": goals, "count": len(goals)}))
     return 0
 
 
-def cmd_graph(record: Record, goals: list[str], type_: str | None, all_versions: bool = False) -> int:
+def cmd_graph(
+    record: Record, goals: list[str], type_: str | None, all_versions: bool = False
+) -> int:
     for goal in goals:
         if (problem := require_goal(record, goal)) is not None:
             return fail(problem)
@@ -372,7 +303,9 @@ def cmd_check_goal(record: Record, goal: str) -> int:
     owned = record.owned(goal)
     shared, foreign = [], []
     for a in owned:
-        fault, superseding = one_goal_faults(record, record.index[a]["art"], goal, owned)
+        fault, superseding = one_goal_faults(
+            record, record.index[a]["art"], goal, owned
+        )
         shared += [fault] if fault else []
         foreign += superseding
     print(

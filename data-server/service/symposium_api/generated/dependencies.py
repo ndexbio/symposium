@@ -20,6 +20,8 @@ from .models import (
     Me,
     MemberPage,
     MemberResource,
+    Memberships,
+    MembershipsIn,
     ObjectPage,
     ObjectResource,
     OpenapiJsonGetResponse,

@@ -32,6 +32,10 @@ import rbac
 from keystore import ADMIN_SCOPE, Keystore, KeystoreError, thumbprint
 
 API_VERSION = "1"
+# the data server release that answers `POST /v1/memberships`
+MIN_MEMBERSHIPS_VERSION = "0.2.2"
+# seconds `eligible` waits for a data server's answer
+ELIGIBLE_TIMEOUT_SECONDS = 15
 HERE = Path(__file__).resolve().parent
 CHUNK = 1 << 20
 CITATION = re.compile(r"^symposium-data:([0-9a-fA-F-]{36})@v(\d+)$")
@@ -162,6 +166,7 @@ class DataServer:
         self.community = community
         self.key = None  # the session key a sign-in answers, or an API key
         self.checked = False
+        self.timeout = 600  # seconds a request may wait for its answer
 
     # ── transport ──────────────────────────────────────────────────────────────────────────
     def request(
@@ -189,7 +194,7 @@ class DataServer:
             self.base_url + path, data=data, headers=headers, method=method
         )
         try:
-            response = urllib.request.urlopen(request, timeout=600)
+            response = urllib.request.urlopen(request, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             raise self.refusal(e) from None
         except urllib.error.URLError as e:
@@ -239,6 +244,10 @@ class DataServer:
             raise CommandError(
                 f"the data server at {self.base_url} does not answer: {reason}"
             ) from None
+
+    def memberships(self, body: dict) -> dict:
+        """`POST /v1/memberships`: one call, no key."""
+        return self.request("POST", "/v1/memberships", body=body, auth=False)
 
     def check_api(self):
         self.checked = True
@@ -855,6 +864,74 @@ class Commands:
             )
         return {"community": pending["community"], "invites": written}
 
+    # ── eligible: the communities this machine's sessions reach on one server ────────────────
+    def eligible(self, args) -> dict:
+        """One `POST /v1/memberships` for every session in --sessions on one data server: the
+        communities they reach with --access, and at goal depth each one's current research
+        goals. Each entry is `<community>|<handle>` signed with that session's key."""
+        url, server_id = args.data_server_url.rstrip("/"), args.server_id
+        where = {}
+        for clause in args.where or []:
+            key, sep, value = clause.partition("=")
+            if not sep or not key:
+                raise CommandError(f"--where takes <property>=<value>, not {clause!r}")
+            where[key] = value
+        try:
+            sessions = json.loads(Path(args.sessions).read_text())
+        except (OSError, ValueError) as e:
+            raise CommandError(
+                f"--sessions: cannot read {args.sessions}: {e}"
+            ) from None
+        keystore = self.keystore(server_id)
+        entries = []
+        for s in sessions:
+            community, handle = s["community"], s["handle"]
+            try:
+                signature = keystore.sign(
+                    s.get("home") or ADMIN_SCOPE,
+                    handle,
+                    f"{community}|{handle}".encode(),
+                )
+            except KeystoreError:
+                continue  # a session whose key this machine cannot use is not reachable
+            entries.append(
+                {"community": community, "handle": handle, "signature": signature}
+            )
+        if not entries:
+            return {"server_id": server_id, "communities": []}
+        server = DataServer(url)
+        server.checked, server.timeout = True, ELIGIBLE_TIMEOUT_SECONDS
+        body = {"access": args.access, "depth": args.depth, "entries": entries}
+        if where:
+            body["where"] = where
+        try:
+            answer = server.memberships(body)
+        except CommandError as e:
+            if e.status in (404, 405):
+                raise CommandError(
+                    f"incompatible data server: {url} must be at least "
+                    f"{MIN_MEMBERSHIPS_VERSION}",
+                    e.status,
+                    kind="incompatible",
+                ) from None
+            raise CommandError(
+                str(e),
+                e.status,
+                kind="refused" if e.status else "unreachable",
+                **e.extra,
+            ) from None
+        except (TimeoutError, OSError) as e:
+            raise CommandError(
+                f"the data server at {url} does not answer: {e}", kind="unreachable"
+            ) from None
+        if answer.get("server_id") != server_id:
+            raise CommandError(
+                f"the data server at {url} is server {answer.get('server_id')}, not "
+                f"{server_id}, which these sessions were made on",
+                kind="server_id_mismatch",
+            )
+        return {"server_id": answer["server_id"], "communities": answer["communities"]}
+
     # ── access roles ───────────────────────────────────────────────────────────────────────
     def access(self, _args) -> dict:
         """The six access roles, and this context's own: its roles and the grants the server
@@ -1362,6 +1439,32 @@ def build_parser(commands: Commands) -> argparse.ArgumentParser:
         sub, "status", commands.status, "the data server's status, in either mode"
     )
     p.add_argument("--data-server-url", help="default: the context's server")
+
+    p = command(
+        sub,
+        "eligible",
+        commands.eligible,
+        "the communities this machine's sessions on one data server reach with --access, "
+        "in one call and with no context: each with the user context to use there, and at "
+        "goal depth its current research goals",
+    )
+    p.add_argument("--data-server-url", required=True)
+    p.add_argument(
+        "--server-id", required=True, help="the server the sessions were made on"
+    )
+    p.add_argument(
+        "--sessions",
+        required=True,
+        help="a JSON file of [{community, handle, home}]: the sessions on that server "
+        "(home null for a server-level user)",
+    )
+    p.add_argument("--access", required=True, choices=["read", "publish"])
+    p.add_argument("--depth", required=True, choices=["community", "goal"])
+    p.add_argument(
+        "--where",
+        action="append",
+        help="<property>=<value>: a property each goal's latest version carries",
+    )
 
     context = sub.add_parser("context", help="this directory's context")
     actions = context.add_subparsers(dest="action", metavar="<action>", required=True)

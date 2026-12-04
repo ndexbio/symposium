@@ -178,7 +178,15 @@ def test_the_installed_skill_holds_the_repositorys_symposium_base_one_for_one(
         for f in files_under(toolchain)
         if "__pycache__" not in f  # what running the suite leaves behind
     } - {"tools/symposium-data/compat.json"}  # the bundle's stamp
-    assert shipped == expected
+    # the build reads the working tree; a release builds from a clean checkout, which holds
+    # only what git tracks
+    untracked = sorted(shipped - expected)
+    assert not untracked, (
+        "shipped from this working tree but not tracked by git, so a release built from a "
+        f"clean checkout would leave them out: `git add` them, or remove them: {untracked}"
+    )
+    missing = sorted(expected - shipped)
+    assert not missing, f"tracked by git but missing from the bundle: {missing}"
     for path in sorted(expected):
         assert (toolchain / path).read_bytes() == (REPO / path).read_bytes(), path
 

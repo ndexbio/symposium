@@ -28,6 +28,7 @@ from symposium_rules.checks import (
     payload_refusal,
     skip_reason,
 )
+from symposium_rules.goals import current_goals
 from symposium_rules.validate import (
     NON_GROUNDABLE_TYPES,
     passed,
@@ -36,8 +37,9 @@ from symposium_rules.validate import (
     verify_content,
 )
 
-from symposium_data.access import Caller, standing
+from symposium_data.access import Caller, rbac, standing
 from symposium_data.access.authn import context_of
+from symposium_data.auth import PublicKeys
 from symposium_data.errors import ApiError
 
 from .generated import models as m
@@ -826,6 +828,78 @@ class ApiService(Service):
             ):
                 out["member_url"] = self.member_url(caller, community, caller.handle)
             return m.Me.model_validate(out)
+
+    # ── memberships ────────────────────────────────────────────────────────────────────────
+    def list_memberships(self, caller, *, body, raw):
+        """The communities the signed entries reach with `access`, each with the
+        `user_context` to use there, and at goal depth its current research goals."""
+        access, depth = plain(body.access), plain(body.depth)
+        where = dict(body.where or {})
+        chosen: dict = {}  # community as sent, lowercased -> (own user?, order, community, handle)
+        with self.connection() as conn:
+            for order, entry in enumerate(body.entries):
+                sent, handle = entry.community, plain(entry.handle)
+                stored = self.records.community_name(conn, sent) if sent else None
+                if stored is None:
+                    continue
+                user = self.signed_user(conn, stored, sent, handle, entry.signature)
+                if user is None or not self.holds(conn, user, stored, access):
+                    continue
+                rank = (user["home"] is None, order)
+                key = sent.lower()
+                if key not in chosen or rank < chosen[key][0]:
+                    chosen[key] = (rank, sent, stored, handle)
+            communities = []
+            for _, sent, stored, handle in sorted(
+                chosen.values(), key=lambda c: c[1].lower()
+            ):
+                item = {"community": sent, "user_context": f"{sent}/{handle}"}
+                if depth == "goal":
+                    self.index.catch_up(conn, stored)
+                    docs = self.index.documents(conn, stored, "ResearchGoal")
+                    item["goals"] = [
+                        {
+                            "name": g["name"],
+                            "title": str(g["properties"].get("title") or ""),
+                            "created": str(g["created"] or ""),
+                        }
+                        for g in current_goals(docs, where)
+                    ]
+                communities.append(item)
+        return m.Memberships.model_validate(
+            {"server_id": self.runtime.settings.server_id, "communities": communities}
+        )
+
+    def signed_user(self, conn, stored, sent, handle, signature):
+        """The live user the entry's signature is from: the community's own user with that
+        handle, else the server-level one; None where no active key of either verifies it."""
+        message = f"{sent}|{handle}".encode()
+        verifier = PublicKeys()
+        for home in (stored, None):
+            user = self.records.user_by_handle(conn, home, handle)
+            if user is None or user["removed"] is not None:
+                continue
+            if any(
+                verifier.verify(key["jwk"], message, signature)
+                for key in self.records.active_keys(conn, user["id"])
+            ):
+                return user
+        return None
+
+    def holds(self, conn, user, community, access) -> bool:
+        """Whether `user` holds `access` in `community`: `read` is reading its record, as the
+        record routes check it; `publish` is the grant."""
+        context = self.records.context_for(
+            conn,
+            principal_id=user["id"],
+            principal_name=user["handle"],
+            community=user["home"],
+            via_session=True,
+            user_id=user["id"],
+        )
+        if access == "publish":
+            return context.allowsRequest(rbac.PUBLISH, community)
+        return self.records.can_read_collection(conn, context, community, "record")
 
     # ── submissions ────────────────────────────────────────────────────────────────────────
     def read_json(self, row) -> dict | None:

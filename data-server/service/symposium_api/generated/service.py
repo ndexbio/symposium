@@ -289,6 +289,16 @@ class Service(ABC):
         """getMe: Who this API key acts as"""
 
     @abstractmethod
+    def list_memberships(
+        self,
+        caller: Caller,
+        *,
+        body: MembershipsIn,
+        raw: dict,
+    ) -> Memberships:
+        """listMemberships: The communities this machine's users reach, with their current research goals"""
+
+    @abstractmethod
     def get_open_api_json(
         self,
         caller: Caller,

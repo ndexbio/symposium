@@ -230,7 +230,12 @@ def test_the_gateway_route_keeps_the_apis_streams_open(tmp_path):
 
 def test_the_ingress_carries_only_the_controllers_own_settings(tmp_path):
     ingress = render(tmp_path, INGRESS)["Ingress"]
-    assert ingress["metadata"]["annotations"] == {"example.org/stream": "unbuffered"}
+    # the deploy's own, beside the chart's default request-body limit for both NGINX controllers
+    assert ingress["metadata"]["annotations"] == {
+        "example.org/stream": "unbuffered",
+        "nginx.ingress.kubernetes.io/proxy-body-size": "10m",
+        "nginx.org/client-max-body-size": "10m",
+    }
     assert ingress["spec"]["ingressClassName"] == "traefik"
     assert ingress["spec"]["tls"] == [
         {"hosts": ["data.example.org"], "secretName": "data-example-org-tls"}

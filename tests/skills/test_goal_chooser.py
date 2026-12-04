@@ -1,40 +1,42 @@
 """The goal chooser's commands (`/symposium goal-chooser …`, reference/GOAL_CHOOSER.md): the two
-schemas and the worked pairs; `capture` checks the saved request, lists the eligible sessions
+schemas and the worked pairs; `capture` checks the saved request, reads each data server once
 and checks what the user's prompt named; `response` validates the saved response. On a temporary
-home and `~/.symposium/`, an injected process table, and a stand-in for the /symposium commands
-`capture` runs (access, sync, goals)."""
+home and `~/.symposium/`, an injected process table, and a stand-in for the one /symposium
+command `capture` runs, `data eligible`."""
 
-import contextlib
-import io
 import json
 import os
 import re
 import shutil
 import sys
+import time
+from pathlib import Path
 
 import pytest
 from suite import REPO
 
 sys.path.insert(0, str(REPO / "skills" / "symposium" / "scripts"))
+sys.path.insert(0, str(REPO / "tools"))
 
 from agent_process import AgentProcess, Process  # noqa: E402
 from goal_chooser import (  # noqa: E402
     REFERENCE,
-    GoalChooser,
     command,
     faults,
     load_schema,
     page,
-    run_symposium,
 )
 from runs import Runs  # noqa: E402
 from sessions import Sessions  # noqa: E402
+from symposium_rules.goals import current_goals  # noqa: E402
 
 SKILL = "example-skill"
 REQUEST = load_schema(REFERENCE, "goal_chooser_request_schema.json")
 RESPONSE = load_schema(REFERENCE, "goal_chooser_response_schema.json")
 DOC = (REFERENCE / "GOAL_CHOOSER.md").read_text()
 EXAMPLES = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", DOC, re.S)]
+URL_A, URL_B = "http://hosta:8790", "http://hostb:8790"
+HOST_A, HOST_B = "hosta:8790", "hostb:8790"
 
 
 class Table:
@@ -59,26 +61,31 @@ def home(tmp_path):
     return tmp_path / "home"
 
 
+def held(home, community, handle, home_community=None, url=URL_A, kind="member"):
+    """A session this machine holds, on the data server at `url`."""
+    directory = home / ".symposium" / kind / community / handle / ".symposium"
+    directory.mkdir(parents=True)
+    (directory / "context.json").write_text(
+        json.dumps(
+            {
+                "community": community,
+                "handle": handle,
+                "home": community if home_community is None else home_community,
+                "data-server-url": url,
+                "server_id": f"srv-{url}",
+                "access": {"roles": [], "context": {"grants": {"read": ["*"]}}},
+            }
+        )
+    )
+
+
 @pytest.fixture
 def sessions(home, table):
-    root = home / ".symposium"
-    for community, handle, grants in (
-        ("field_lab", "qa_member", {"publish": None, "read": ["*"]}),
-        ("other_lab", "reader", {"read": ["*"]}),
-    ):
-        directory = root / "member" / community / handle
-        (directory / ".symposium").mkdir(parents=True)
-        (directory / ".symposium" / "context.json").write_text(
-            json.dumps(
-                {
-                    "community": community,
-                    "handle": handle,
-                    "home": community,
-                    "access": {"roles": [], "context": {"grants": grants}},
-                }
-            )
-        )
-    return Sessions(root, home, AgentProcess(table, windows=False, start=300))
+    held(home, "field_lab", "qa_member")
+    held(home, "other_lab", "reader")
+    return Sessions(
+        home / ".symposium", home, AgentProcess(table, windows=False, start=300)
+    )
 
 
 def goal_doc(name, created, **header):
@@ -96,27 +103,14 @@ def goal_doc(name, created, **header):
     }
 
 
-def run_goals(argv):
-    """Symposium's own `goals`, on the arguments `capture` gives it, `--user-context` taken by
-    `/symposium` as it routes the command."""
-    sys.path.insert(0, str(REPO / "tools"))
-    import goals
-
-    if "--user-context" in argv:
-        at = argv.index("--user-context")
-        argv = argv[:at] + argv[at + 2 :]
-
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        code = goals.main(argv)
-    return code, json.loads(out.getvalue())
-
-
 class Symposium:
-    """Stands in for the /symposium commands `capture` runs, recording each call: `access`; the
-    data server's `data artifacts` and `data artifact`, answered from `served`, the goals each user
-    context reads (`DOCS` for every one by default), refused for a context in `unreadable`; and
-    `goals --record`, answered by Symposium's own `goals`."""
+    """Stands in for `/symposium data eligible`, recording each call and the sessions it was
+    given: each data server answers as `POST /v1/memberships` does. A community is answered once,
+    as its own member's session before a server-level one, then the first given; at goal depth
+    with the current goals matching `where`, by the shared goal rules, from the goals `served`
+    to the session chosen (`DOCS` for every one by default). A session in `dead` is not on its
+    server; one in `read_only` holds no publish. A server in `failing` answers its report and
+    exit code instead; every server answers after `delay` seconds."""
 
     DOCS = [
         goal_doc(
@@ -135,30 +129,84 @@ class Symposium:
         ),
     ]
 
-    def __init__(self, served=None, unreadable=()):
+    def __init__(
+        self,
+        served=None,
+        dead=(),
+        read_only=("other_lab/reader",),
+        failing=None,
+        delay=0.0,
+    ):
         self.calls = []
+        self.sent = {}
         self.served = served
-        self.unreadable = set(unreadable)
+        self.dead = set(dead)
+        self.read_only = set(read_only)
+        self.failing = failing or {}
+        self.delay = delay
 
     def docs(self, context):
         return self.DOCS if self.served is None else self.served.get(context, [])
 
     def __call__(self, argv):
         self.calls.append(argv)
-        at = argv.index("--user-context") + 1 if "--user-context" in argv else None
-        context = argv[at] if at else None
-        if argv[:2] == ["data", "artifacts"]:
-            if context in self.unreadable:
-                return 1, {"error": "the data server does not answer"}
-            items = [{"name": d["artifact"]["name"]} for d in self.docs(context)]
-            return 0, {"items": items, "next": None}
-        if argv[:2] == ["data", "artifact"]:
-            return 0, next(
-                d for d in self.docs(context) if d["artifact"]["name"] == argv[2]
-            )
-        if argv[0] == "goals":
-            return run_goals(argv)
-        return 0, {}
+        if argv[:2] != ["data", "eligible"]:
+            return 0, {}
+
+        def opt(flag):
+            return argv[argv.index(flag) + 1]
+
+        url, access, depth = (
+            opt("--data-server-url"),
+            opt("--access"),
+            opt("--depth"),
+        )
+        where = [
+            tuple(argv[i + 1].split("=", 1))
+            for i, a in enumerate(argv)
+            if a == "--where"
+        ]
+        given = json.loads(Path(opt("--sessions")).read_text())
+        self.sent[url] = given
+        time.sleep(self.delay)
+        if url in self.failing:
+            return self.failing[url]
+        chosen = {}
+        for order, s in enumerate(given):
+            context = f"{s['community']}/{s['handle']}"
+            if context in self.dead or (
+                access == "publish" and context in self.read_only
+            ):
+                continue
+            rank = (s["home"] is None, order)
+            key = s["community"].lower()
+            if key not in chosen or rank < chosen[key][0]:
+                chosen[key] = (rank, s["community"], context)
+        communities = []
+        for _, name, context in sorted(chosen.values(), key=lambda c: c[1].lower()):
+            item = {"community": name, "user_context": context}
+            if depth == "goal":
+                item["goals"] = [
+                    {
+                        "name": g["name"],
+                        "title": g["properties"].get("title") or "",
+                        "created": g["created"],
+                    }
+                    for g in current_goals(self.docs(context), where)
+                ]
+            communities.append(item)
+        return 0, {"server_id": opt("--server-id"), "communities": communities}
+
+    def eligible(self):
+        return [c for c in self.calls if c[:2] == ["data", "eligible"]]
+
+
+def option(call, flag):
+    return call[call.index(flag) + 1]
+
+
+def wheres(call):
+    return [call[i + 1] for i, a in enumerate(call) if a == "--where"]
 
 
 NAMES = [d["artifact"]["name"] for d in Symposium.DOCS]
@@ -263,9 +311,7 @@ def test_a_community_only_request_needs_no_goal_filter():
                         "new": False,
                         "user_context": "c/h",
                         "goals_scope": "every",
-                        "goals": [
-                            {"name": "g", "title": "", "created": "", "current": True}
-                        ],
+                        "goals": [{"name": "g", "title": "", "created": ""}],
                     }
                 ],
             },
@@ -326,7 +372,7 @@ def test_capture_refuses_an_invalid_request(home, table, sessions, run_dir):
     assert code == 1 and answer["faults"]
 
 
-def test_capture_lists_sessions_by_access_and_checks_what_the_prompt_named(
+def test_capture_reads_by_access_and_checks_what_the_prompt_named(
     home, table, sessions, run_dir
 ):
     request = {
@@ -354,10 +400,16 @@ def test_capture_lists_sessions_by_access_and_checks_what_the_prompt_named(
     )
     assert code == 0
     assert answer["run_dir"] == str(run_dir)
-    # publish access: only the member session, not the reader
-    assert [s["user_context"] for s in answer["eligible_sessions"]] == [
-        "field_lab/qa_member"
-    ]
+    assert set(answer) == {
+        "run_dir",
+        "request",
+        "page",
+        "user_provided",
+        "problems",
+        "response_path",
+    }
+    # publish access: the server answers the member's community, not the reader's
+    assert {i["community"] for i in answer["page"]["items"]} == {"field_lab"}
     named = {c["community"]: c for c in answer["user_provided"]["communities"]}
     assert named["field_lab"]["eligible"] and named["field_lab"]["goals"]
     assert named["nowhere"]["eligible"] is False
@@ -368,20 +420,18 @@ def test_capture_lists_sessions_by_access_and_checks_what_the_prompt_named(
     }
     assert any("nowhere" in p for p in answer["problems"])
     assert answer["response_path"].endswith("goal_chooser.review.sources.response.json")
-    # roles refreshed per session; goals from the data server, then Symposium's own `goals`
-    assert ["access", "--user-context", "field_lab/qa_member"] in symposium.calls
-    listing = ["data", "artifacts", "--type", "ResearchGoal", "--all"]
-    assert [*listing, "--user-context", "field_lab/qa_member"] in symposium.calls
-    goals = next(c for c in symposium.calls if c[0] == "goals")
-    assert goals[:6] == [
-        "goals",
-        "--where",
-        f"skill={SKILL}",
-        "--where",
-        "mode=survey",
-        "--record",
+    # one `data eligible` for the one server, carrying the request's access, depth and filter
+    assert symposium.calls == symposium.eligible()
+    [call] = symposium.calls
+    assert option(call, "--data-server-url") == URL_A
+    assert option(call, "--server-id") == f"srv-{URL_A}"
+    assert option(call, "--access") == "publish"
+    assert option(call, "--depth") == "goal"
+    assert wheres(call) == [f"skill={SKILL}", "mode=survey"]
+    assert symposium.sent[URL_A] == [
+        {"community": "field_lab", "handle": "qa_member", "home": "field_lab"},
+        {"community": "other_lab", "handle": "reader", "home": "other_lab"},
     ]
-    assert [c for c in symposium.calls if c[0] == "sync"] == []
 
 
 def test_capture_reports_more_communities_than_allowed(home, table, sessions, run_dir):
@@ -488,7 +538,7 @@ def test_run_dir_names_a_run_folder_for_tools(home, table, sessions, tmp_path):
 
 def capture_goals(request, home, table, sessions, run_dir):
     """Capture with the prompt naming field_lab -> (the names of the goals listed there, the
-    `goals` call made)."""
+    `data eligible` call made)."""
     request = {**request, "user_provided": {"communities": ["field_lab"]}}
     save(run_dir, "review.goals", "request", request)
     symposium = Symposium()
@@ -501,7 +551,7 @@ def capture_goals(request, home, table, sessions, run_dir):
     )
     assert code == 0, answer
     listed = [g["goal"] for g in answer["user_provided"]["communities"][0]["goals"]]
-    return listed, next(c for c in symposium.calls if c[0] == "goals")
+    return listed, symposium.eligible()[0]
 
 
 def test_capture_without_skill_lists_goals_of_every_skill(
@@ -527,7 +577,7 @@ def test_capture_with_skill_lists_only_that_skills_goals(
     request = {**SOURCES, "call_site": "review.goals", "goal_filter": {}}
     listed, call = capture_goals(request, home, table, sessions, run_dir)
     assert listed == ["qa_member_principal_soil_drought_survey_goal_v1"]
-    assert call[1:3] == ["--where", f"skill={SKILL}"]
+    assert wheres(call) == [f"skill={SKILL}"]
 
 
 def test_goals_are_offered_by_latest_version_and_a_withdrawn_goal_is_not(
@@ -571,7 +621,6 @@ def test_goals_are_offered_by_latest_version_and_a_withdrawn_goal_is_not(
     assert code == 0, answer
     listed = answer["user_provided"]["communities"][0]["goals"]
     assert [g["goal"] for g in listed] == ["qa_member_principal_alpha_goal_v2"]
-    assert listed[0]["current"] is True
 
 
 def test_a_goal_not_found_is_reported_with_what_it_was_checked_for(
@@ -707,7 +756,7 @@ def test_capture_for_symposium_lists_goals_of_every_skill(
     assert code == 0, answer
     listed = [g["goal"] for g in answer["user_provided"]["communities"][0]["goals"]]
     assert sorted(listed) == sorted(NAMES)
-    assert "--where" not in next(c for c in symposium.calls if c[0] == "goals")
+    assert wheres(symposium.eligible()[0]) == []
     assert (ask_run / "goal_chooser.symposium.ask.capture.json").is_file()
 
 
@@ -741,13 +790,13 @@ def test_a_goal_with_no_title_is_listed_by_its_name_with_an_empty_title(
     listed = answer["user_provided"]["communities"][0]["goals"]
     assert listed == [
         {
-            "key": "field_lab/qa_member_principal_untitled_goal_v1",
+            "key": f"{HOST_A}/field_lab/qa_member_principal_untitled_goal_v1",
+            "host": HOST_A,
             "community": "field_lab",
             "user_context": "field_lab/qa_member",
             "goal": "qa_member_principal_untitled_goal_v1",
             "title": "",
             "created": "2026-11-30T10:12:41Z",
-            "current": True,
         }
     ]
 
@@ -779,12 +828,10 @@ def section(title):
 def test_capture_reads_the_data_server_never_a_record_copy_in_prose():
     read = section("What `capture` reads: the data server, never a record copy")
     assert "reads no session's copy of the record and runs no `sync`" in read
-    assert "/symposium data artifacts --type ResearchGoal --all" in read
-    assert (
-        "does not answer, for any reason" in read
-        and "only live communities are listed" in read
-    )
-    assert "/symposium goals --record <folder>" in read
+    assert "`/symposium data eligible` once for each data server" in read
+    assert "Only live communities are listed" in read
+    assert "older than Data Server 0.2.2, or one that refuses the call" in read
+    assert "named in `problems` as `<url>: <reason>`" in read
 
 
 def test_pages_are_stated_once_for_every_call_site():
@@ -793,9 +840,9 @@ def test_pages_are_stated_once_for_every_call_site():
     for field in ("`items`", "`display`", "`next`", "`prev`"):
         assert field in pages
     for line in (
-        "`` - `<community>` — `<goal>`: <title> ``",
-        "`` - `<community>` — `<goal>` ``",
-        "`` - `<community>` ``",
+        "`` - `<host>/<community>` — `<goal>`: <title> ``",
+        "`` - `<host>/<community>` — `<goal>` ``",
+        "`` - `<host>/<community>` ``",
     ):
         assert line in pages
     assert "Show a page's `display` word for word" in pages
@@ -826,7 +873,7 @@ def test_the_commands_table_names_capture_page_and_response():
         "/symposium goal-chooser page --at <key>",
         "/symposium goal-chooser response",
     ]
-    assert "live ones only" in rows[0] and "the first page of items" in rows[0]
+    assert "live communities only" in rows[0] and "the first page of items" in rows[0]
 
 
 # ── the data server: what `capture` reads, and which communities are live ────────────────
@@ -862,10 +909,10 @@ NO_GOALS = {
 
 
 def offering():
-    """field_lab holds a goal with a title and one without; other_lab does not answer."""
+    """field_lab holds a goal with a title and one without; other_lab is not on the server."""
     return Symposium(
         served={"field_lab/qa_member": [TITLED, UNTITLED_GOAL]},
-        unreadable={"other_lab/reader"},
+        dead={"other_lab/reader"},
     )
 
 
@@ -889,21 +936,12 @@ def record_items(run_dir):
     ]
 
 
-def test_capture_reads_each_community_from_the_data_server_never_a_record_copy(
+def test_capture_reads_each_data_server_once_never_a_record_copy(
     home, table, sessions, run_dir
 ):
     _, symposium = offer(home, table, sessions, run_dir, ANY_SKILL)
-    assert [c for c in symposium.calls if c[0] == "sync"] == []
-    listing = ["data", "artifacts", "--type", "ResearchGoal", "--all", "--user-context"]
-    assert [c[-1] for c in symposium.calls if c[:6] == listing] == [
-        "field_lab/qa_member",
-        "other_lab/reader",
-    ]
-    fetched = [c[2] for c in symposium.calls if c[:2] == ["data", "artifact"]]
-    assert fetched == [TITLED["artifact"]["name"], UNTITLED_GOAL["artifact"]["name"]]
-    goals = [c for c in symposium.calls if c[0] == "goals"]
-    assert [c[c.index("--user-context") + 1] for c in goals] == ["field_lab/qa_member"]
-    assert all("--record" in c for c in goals)
+    assert symposium.calls == symposium.eligible()
+    assert [option(c, "--data-server-url") for c in symposium.calls] == [URL_A]
 
 
 def test_a_dead_community_is_left_out_where_goals_are_asked(
@@ -918,12 +956,12 @@ def test_a_dead_community_is_left_out_where_no_goals_are_asked(
     home, table, sessions, run_dir
 ):
     answer, _ = offer(home, table, sessions, run_dir, NO_GOALS)
-    assert [i["key"] for i in record_items(run_dir)] == ["field_lab"]
-    assert answer["page"]["display"] == "- `field_lab`\n"
+    assert [i["key"] for i in record_items(run_dir)] == [f"{HOST_A}/field_lab"]
+    assert answer["page"]["display"] == f"- `{HOST_A}/field_lab`\n"
 
 
 def test_no_live_community_gives_an_empty_page(home, table, sessions, run_dir):
-    dead = Symposium(unreadable={"field_lab/qa_member", "other_lab/reader"})
+    dead = Symposium(dead={"field_lab/qa_member", "other_lab/reader"})
     answer, _ = offer(home, table, sessions, run_dir, ANY_SKILL, dead)
     assert answer["page"] == {"items": [], "display": "", "next": None, "prev": None}
 
@@ -939,43 +977,20 @@ def test_a_community_holding_no_matching_goal_gives_no_pair(
 
 
 def test_a_community_with_two_sessions_is_read_once(home, table, sessions, run_dir):
-    second = home / ".symposium" / "member" / "field_lab" / "qa_gate" / ".symposium"
-    second.mkdir(parents=True)
-    (second / "context.json").write_text(
-        json.dumps(
-            {
-                "community": "field_lab",
-                "handle": "qa_gate",
-                "home": "field_lab",
-                "access": {"roles": [], "context": {"grants": {"read": ["*"]}}},
-            }
-        )
-    )
+    held(home, "field_lab", "qa_gate")
     both = [TITLED, UNTITLED_GOAL]
     served = {"field_lab/qa_gate": both, "field_lab/qa_member": both}
     _, symposium = offer(
         home, table, sessions, run_dir, ANY_SKILL, Symposium(served=served)
     )
-    listing = ["data", "artifacts", "--type", "ResearchGoal", "--all", "--user-context"]
-    contexts = [c[-1] for c in symposium.calls if c[:6] == listing]
-    assert len([c for c in contexts if c.startswith("field_lab/")]) == 1
+    assert len(symposium.eligible()) == 1
+    assert len(symposium.sent[URL_A]) == 3
     assert len([i for i in record_items(run_dir) if i["community"] == "field_lab"]) == 2
 
 
 def server_root_session(home):
     """field_lab's server root: a server-level session, listed before every member session."""
-    context = home / ".symposium" / "admin" / "field_lab" / "root" / ".symposium"
-    context.mkdir(parents=True)
-    (context / "context.json").write_text(
-        json.dumps(
-            {
-                "community": "field_lab",
-                "handle": "root",
-                "home": "",
-                "access": {"roles": [], "context": {"grants": {"read": ["*"]}}},
-            }
-        )
-    )
+    held(home, "field_lab", "root", home_community="", kind="admin")
 
 
 def test_a_community_is_read_as_its_own_session_before_a_server_level_one(
@@ -1014,31 +1029,31 @@ def test_a_request_asking_no_goals_gives_live_communities_by_name_and_fetches_no
     _, symposium = offer(home, table, sessions, run_dir, NO_GOALS, Symposium())
     assert record_items(run_dir) == [
         {
-            "key": "field_lab",
+            "key": f"{HOST_A}/field_lab",
+            "host": HOST_A,
             "community": "field_lab",
             "user_context": "field_lab/qa_member",
         },
         {
-            "key": "other_lab",
+            "key": f"{HOST_A}/other_lab",
+            "host": HOST_A,
             "community": "other_lab",
             "user_context": "other_lab/reader",
         },
     ]
-    assert [
-        c for c in symposium.calls if c[:2] == ["data", "artifact"] or c[0] == "goals"
-    ] == []
+    assert [option(c, "--depth") for c in symposium.calls] == ["community"]
 
 
 def test_a_pair_carries_every_field_the_response_needs(home, table, sessions, run_dir):
     offer(home, table, sessions, run_dir, ANY_SKILL)
     assert record_items(run_dir)[0] == {
-        "key": "field_lab/qa_member_principal_soil_drought_survey_goal_v1",
+        "key": f"{HOST_A}/field_lab/qa_member_principal_soil_drought_survey_goal_v1",
+        "host": HOST_A,
         "community": "field_lab",
         "user_context": "field_lab/qa_member",
         "goal": "qa_member_principal_soil_drought_survey_goal_v1",
         "title": "How drought shapes soil microbes",
         "created": "2026-11-21T00:04:10Z",
-        "current": True,
     }
 
 
@@ -1075,7 +1090,7 @@ def test_titled_pairs_come_first_each_group_newest_first_then_by_names(
     )
     offer(home, table, sessions, run_dir, ANY_SKILL, symposium)
     assert (
-        [i["key"] for i in record_items(run_dir)]
+        [i["key"].removeprefix(f"{HOST_A}/") for i in record_items(run_dir)]
         == [
             "field_lab/qa_member_principal_c_goal_v1",  # titled, 2026-02, field_lab before other_lab
             "other_lab/qa_member_principal_a_goal_v1",  # titled, 2026-02
@@ -1092,12 +1107,12 @@ def pairs(n):
     return [
         {
             "key": f"c/g{k:02d}",
+            "host": "h:1",
             "community": "c",
             "user_context": "c/h",
             "goal": f"g{k:02d}",
             "title": f"Goal {k}",
             "created": "x",
-            "current": True,
         }
         for k in range(1, n + 1)
     ]
@@ -1143,7 +1158,12 @@ def test_twenty_five_items_page_forward_and_back():
 
 def test_community_items_page_the_same_way():
     items = [
-        {"key": f"c{k:02d}", "community": f"c{k:02d}", "user_context": "x/h"}
+        {
+            "key": f"c{k:02d}",
+            "host": "h:1",
+            "community": f"c{k:02d}",
+            "user_context": "x/h",
+        }
         for k in range(1, 13)
     ]
     first = page(items)
@@ -1161,9 +1181,11 @@ def test_display_writes_each_kind_of_item_on_its_line():
     items = [
         {**pairs(1)[0], "key": "c/a", "goal": "a", "title": "A title"},
         {**pairs(1)[0], "key": "c/b", "goal": "b", "title": ""},
-        {"key": "d", "community": "d", "user_context": "d/h"},
+        {"key": "d", "host": "h:2", "community": "d", "user_context": "d/h"},
     ]
-    assert page(items)["display"] == "- `c` — `a`: A title\n- `c` — `b`\n- `d`\n"
+    assert page(items)["display"] == (
+        "- `h:1/c` — `a`: A title\n- `h:1/c` — `b`\n- `h:2/d`\n"
+    )
 
 
 def test_the_page_command_cuts_pages_from_the_capture_record(
@@ -1256,7 +1278,6 @@ def test_a_response_written_from_page_items_is_read_by_response(
                             ("goal", "name"),
                             ("title", "title"),
                             ("created", "created"),
-                            ("current", "current"),
                         )
                     }
                 ],
@@ -1324,33 +1345,232 @@ def test_the_capture_record_holds_the_whole_list(home, table, sessions, run_dir)
     )
 
 
-def test_goals_over_the_fetched_copy_runs_through_symposium_with_several_sessions(
-    sessions, home, tmp_path, monkeypatch
+# ── several data servers ─────────────────────────────────────────────────────────────────
+def two_servers(home):
+    """field_lab on a second data server too, with a goal of its own there."""
+    held(home, "field_lab", "lab_b", url=URL_B, kind="admin")
+
+
+B_GOAL = goal_doc("lab_b_principal_soil_goal_v1", "2026-10-01T00:00:00Z", title="B")
+
+
+def test_one_call_per_data_server_whatever_the_number_of_sessions(
+    home, table, sessions, run_dir
 ):
-    """The `goals` call `capture` makes, through the real `/symposium` entry point, on a machine
-    holding several sessions: `/symposium` names the session a command runs as, so the call
-    carries the community's `--user-context` beside `--record`, and reads the fetched copy."""
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    folder = tmp_path / "fetched"
-    folder.mkdir()
-    doc = Symposium.DOCS[0]
-    (folder / f"{doc['artifact']['name']}.json").write_text(json.dumps(doc))
-    seen = []
+    two_servers(home)
+    held(home, "third_lab", "qa_member", url=URL_B)
+    _, symposium = offer(home, table, sessions, run_dir, ANY_SKILL, Symposium())
+    urls = sorted(option(c, "--data-server-url") for c in symposium.eligible())
+    assert urls == [URL_A, URL_B]
+    assert len(symposium.sent[URL_A]) == 2 and len(symposium.sent[URL_B]) == 2
+    for call in symposium.eligible():
+        url = option(call, "--data-server-url")
+        assert option(call, "--server-id") == f"srv-{url}"
 
-    def symposium(argv):
-        """The real `/symposium` for `goals`; the data server's two commands from `DOCS`."""
-        if argv[0] == "goals":
-            seen.append(argv)
-            at = argv.index("--record") + 1
-            return run_symposium([*argv[:at], str(folder), *argv[at + 1 :]])
-        return Symposium()(argv)
 
-    chooser_ = GoalChooser(SKILL, home, sessions=sessions, symposium=symposium)
-    goals = chooser_.community_goals(
-        {"goal_filter": {}, "goals_per_community": "one_or_more"}, "field_lab/qa_member"
+def test_data_servers_are_read_at_once(home, table, sessions, run_dir):
+    for n in range(3):
+        held(home, f"lab_{n}", "h", url=f"http://host{n}:8790")
+    started = time.monotonic()
+    offer(home, table, sessions, run_dir, ANY_SKILL, Symposium(delay=1.0))
+    assert time.monotonic() - started < 2.5  # four servers, a second each
+
+
+@pytest.mark.parametrize("kind", ["unreachable", "server_id_mismatch"])
+def test_a_server_that_does_not_answer_as_itself_is_left_out_silently(
+    home, table, sessions, run_dir, kind
+):
+    two_servers(home)
+    failing = {URL_B: (1, {"error": "no", "kind": kind})}
+    answer, _ = offer(
+        home, table, sessions, run_dir, ANY_SKILL, Symposium(failing=failing)
     )
-    assert [g["name"] for g in goals] == [doc["artifact"]["name"]], seen
-    # without the session named, `/symposium` refuses: the bug this guards
-    code, answer = run_symposium(["goals", "--record", str(folder)])
-    assert code != 0 and "several Symposium sessions" in json.dumps(answer)
+    assert answer["problems"] == []
+    assert {i["host"] for i in record_items(run_dir)} == {HOST_A}
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        {
+            "error": f"incompatible data server: {URL_B} must be at least 0.2.2",
+            "status": 404,
+            "kind": "incompatible",
+        },
+        {"error": "the server is busy", "status": 503, "kind": "refused"},
+    ],
+)
+def test_a_server_that_refuses_is_a_problem_and_the_others_are_offered(
+    home, table, sessions, run_dir, report
+):
+    two_servers(home)
+    symposium = Symposium(failing={URL_B: (1, report)})
+    answer, _ = offer(home, table, sessions, run_dir, ANY_SKILL, symposium)
+    assert answer["problems"] == [f"{URL_B}: {report['error']}"]
+    assert {i["host"] for i in record_items(run_dir)} == {HOST_A}
+
+
+def test_the_same_community_on_two_servers_is_two_items(home, table, sessions, run_dir):
+    two_servers(home)
+    _, _ = offer(home, table, sessions, run_dir, NO_GOALS, Symposium())
+    items = [i for i in record_items(run_dir) if i["community"] == "field_lab"]
+    assert [(i["key"], i["user_context"]) for i in items] == [
+        (f"{HOST_A}/field_lab", "field_lab/qa_member"),
+        (f"{HOST_B}/field_lab", "field_lab/lab_b"),
+    ]
+    display = page(record_items(run_dir))["display"]
+    assert f"- `{HOST_A}/field_lab`\n" in display
+    assert f"- `{HOST_B}/field_lab`\n" in display
+
+
+def test_pages_cross_servers_by_their_host_qualified_keys(
+    home, table, sessions, run_dir
+):
+    two_servers(home)
+    many = [
+        goal_doc(f"g{k:02d}_v1", f"2026-11-{k:02d}T00:00:00Z", title=f"G{k}")
+        for k in range(1, 11)
+    ]
+    served = {"field_lab/qa_member": many, "field_lab/lab_b": [B_GOAL]}
+    answer, _ = offer(
+        home, table, sessions, run_dir, ANY_SKILL, Symposium(served=served)
+    )
+    first = answer["page"]
+    assert first["next"] == f"{HOST_B}/field_lab/lab_b_principal_soil_goal_v1"
+    code, second = chooser(
+        [
+            "page",
+            "--skill",
+            SKILL,
+            "--call-site",
+            "review.goals",
+            "--at",
+            first["next"],
+        ],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 0, second
+    assert [i["host"] for i in second["items"]] == [HOST_B]
+    assert second["prev"] == f"{HOST_A}/field_lab/g10_v1"
+    assert second["display"] == (
+        f"- `{HOST_B}/field_lab` — `lab_b_principal_soil_goal_v1`: B\n"
+    )
+
+
+def provided(home, table, sessions, run_dir, user_provided, request=ANY_SKILL):
+    two_servers(home)
+    served = {
+        "field_lab/qa_member": [TITLED, B_GOAL],
+        "field_lab/lab_b": [B_GOAL],
+        "other_lab/reader": [UNTITLED_GOAL],
+    }
+    answer, _ = offer(
+        home,
+        table,
+        sessions,
+        run_dir,
+        {**request, "user_provided": user_provided},
+        Symposium(served=served),
+    )
+    return answer
+
+
+def test_a_community_named_on_two_servers_asks_the_user_which(
+    home, table, sessions, run_dir
+):
+    answer = provided(home, table, sessions, run_dir, {"communities": ["field_lab"]})
+    assert answer["problems"] == [
+        f"field_lab is on more than one data server ({HOST_A}, {HOST_B}): "
+        "ask the user which"
+    ]
+    [entry] = answer["user_provided"]["communities"]
+    assert "user_context" not in entry
+    candidates = entry["candidates"]
+    assert [(c["host"], c["user_context"]) for c in candidates] == [
+        (HOST_A, "field_lab/qa_member"),
+        (HOST_B, "field_lab/lab_b"),
+    ]
+    assert {i["host"] for i in candidates[0]["goals"]} == {HOST_A}
+    assert [i["goal"] for i in candidates[1]["goals"]] == [B_GOAL["artifact"]["name"]]
+
+
+def test_a_community_named_on_two_servers_lists_no_goals_where_none_are_asked(
+    home, table, sessions, run_dir
+):
+    answer = provided(
+        home, table, sessions, run_dir, {"communities": ["field_lab"]}, NO_GOALS
+    )
+    [entry] = answer["user_provided"]["communities"]
+    assert entry["candidates"] == [
+        {"host": HOST_A, "user_context": "field_lab/qa_member"},
+        {"host": HOST_B, "user_context": "field_lab/lab_b"},
+    ]
+
+
+def test_a_goal_named_on_two_servers_asks_the_user_which(
+    home, table, sessions, run_dir
+):
+    name = B_GOAL["artifact"]["name"]
+    answer = provided(
+        home,
+        table,
+        sessions,
+        run_dir,
+        {"goals": [{"community": "field_lab", "goal": name}]},
+    )
+    assert answer["problems"] == [
+        f"{name} in field_lab is on more than one data server ({HOST_A}, {HOST_B}): "
+        "ask the user which"
+    ]
+    [entry] = answer["user_provided"]["goals"]
+    assert entry["found"] is True
+    assert entry["candidates"] == [
+        {
+            "host": HOST_A,
+            "user_context": "field_lab/qa_member",
+            "key": f"{HOST_A}/field_lab/{name}",
+        },
+        {
+            "host": HOST_B,
+            "user_context": "field_lab/lab_b",
+            "key": f"{HOST_B}/field_lab/{name}",
+        },
+    ]
+
+
+def test_a_goal_on_one_server_only_is_matched(home, table, sessions, run_dir):
+    name = TITLED["artifact"]["name"]
+    answer = provided(
+        home,
+        table,
+        sessions,
+        run_dir,
+        {"goals": [{"community": "field_lab", "goal": name}]},
+    )
+    assert answer["problems"] == []
+    assert answer["user_provided"]["goals"] == [
+        {"community": "field_lab", "goal": name, "found": True}
+    ]
+
+
+def test_a_community_on_one_server_is_matched_ignoring_case(
+    home, table, sessions, run_dir
+):
+    answer = provided(home, table, sessions, run_dir, {"communities": ["Other_Lab"]})
+    assert answer["problems"] == []
+    [entry] = answer["user_provided"]["communities"]
+    assert entry["eligible"] is True and entry["user_context"] == "other_lab/reader"
+    assert [i["goal"] for i in entry["goals"]] == [UNTITLED_GOAL["artifact"]["name"]]
+
+
+def test_a_community_on_no_server_is_not_live(home, table, sessions, run_dir):
+    answer = provided(home, table, sessions, run_dir, {"communities": ["nowhere"]})
+    assert answer["problems"] == [
+        "nowhere is not a live community where this machine holds a session with read "
+        "access"
+    ]
+    assert answer["user_provided"]["communities"] == [
+        {"community": "nowhere", "eligible": False}
+    ]

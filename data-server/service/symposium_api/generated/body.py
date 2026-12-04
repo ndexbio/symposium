@@ -5,7 +5,8 @@
 
 The request body exactly as the client sent it. A route with a body hands it to the service
 beside the generated model, so the rules judge the JSON that was sent; the model checks its
-shape."""
+shape. A body that is missing or is not JSON reads as `{}` here: the model's own check then
+refuses the request with 400, as the contract states."""
 
 from __future__ import annotations
 
@@ -13,5 +14,8 @@ from fastapi import Request
 
 
 async def raw_json(request: Request) -> dict:
-    value = await request.json()
+    try:
+        value = await request.json()
+    except ValueError:
+        return {}
     return value if isinstance(value, dict) else {}

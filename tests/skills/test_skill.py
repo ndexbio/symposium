@@ -150,6 +150,52 @@ def test_a_servers_status_takes_no_session(server, skill, suite, tmp_path):
     )
 
 
+def test_eligible_takes_no_session(server, skill, suite, tmp_path):
+    """`data eligible` reads a server for the sessions a file names, with no session chosen."""
+    symposium = suite.home / ".symposium"
+    for community in ("demo", "second"):
+        skill.ok(
+            tmp_path,
+            "bootstrap",
+            "--community-file",
+            community_file(tmp_path, server, community),
+        )
+    shutil.rmtree(symposium / "current")
+    held = [
+        json.loads(p.read_text())
+        for p in sorted(symposium.glob("admin/*/*/.symposium/context.json"))
+    ]
+    held = [h for h in held if h.get("community")]
+    listed = tmp_path / "sessions.json"
+    listed.write_text(
+        json.dumps(
+            [
+                {"community": h["community"], "handle": h["handle"], "home": None}
+                for h in held
+            ]
+        )
+    )
+    out = skill.ok(
+        tmp_path,
+        "data",
+        "eligible",
+        "--data-server-url",
+        server.url,
+        "--server-id",
+        held[0]["server_id"],
+        "--sessions",
+        listed,
+        "--access",
+        "read",
+        "--depth",
+        "community",
+    )
+    assert [c["community"] for c in out["communities"]] == ["demo", "second"]
+    assert not (
+        tmp_path / ".symposium"
+    ).exists()  # no runtime left in the caller's folder
+
+
 def test_a_server_that_does_not_answer_is_said_so(skill, tmp_path):
     with socket.socket() as unused:
         unused.bind(("127.0.0.1", 0))

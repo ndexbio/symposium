@@ -4,7 +4,7 @@
 """Generated from api/openapi.yaml by codegen/generate.py. Never edit by hand: change the
 contract or the templates in codegen/templates, then regenerate."""
 
-from .routers import contract, members, publishing, record, streams
+from .routers import contract, members, publishing, record, sessions, streams
 
 # the streams first: a route is matched in the order it is registered, and their literal
 # `…/events` paths share a parent with `…/{submission}`
@@ -14,4 +14,5 @@ ROUTERS = [
     members.router,
     publishing.router,
     record.router,
+    sessions.router,
 ]

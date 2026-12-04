@@ -61,6 +61,7 @@ SERVER_WIDE = (
     "challenges",
     "sessions",
     "registrations",
+    "memberships",
     "me",
     "roles",
     "users",

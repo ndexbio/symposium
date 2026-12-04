@@ -59,6 +59,9 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            each carrying access roles (`--access`)
     data <symposium-data command …>        direct data work: put, get, collection, find, …
     data status --data-server-url <url>    a server's status, in either mode: it takes no session
+    data eligible --data-server-url <url> --server-id <id> --sessions <file> …
+                                           the communities a server answers for the sessions
+                                           a file names, in one call: it takes no session
 
 `publish`, `validate`, `sync`, `gate` and `serve` print a free-text report, and their exit
 code is the result (0 = done); every other command prints one JSON object. Any command that
@@ -85,6 +88,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -260,6 +264,21 @@ def server_status(rest: list) -> tuple | None:
     return 1, {"error": f"the data server at {url} does not answer: {reason}"}
 
 
+def server_eligible(rest: list) -> int | None:
+    """`data eligible …`, which reads a data server for the sessions a file names rather than as
+    one session: runs the CLI with no session and returns its exit code, its output printed as
+    it is. None for any other command."""
+    if rest[:1] != ["eligible"]:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            cli = Runtime(SKILL, CLI, session=Path(folder)).command()
+        except RuntimeUnavailable as e:
+            print(json.dumps(e.report))
+            return 1
+        return subprocess.run([*cli, *rest], cwd=folder).returncode
+
+
 def command_line(command: str, rest: list, cli: list) -> list | None:
     """The process a /symposium command runs, or None for an unknown command."""
     if command == "setup":
@@ -318,6 +337,8 @@ def main(argv=None) -> int:
     if argv[0] == "data" and (answer := server_status(argv[1:])) is not None:
         print(json.dumps(answer[1]))
         return answer[0]
+    if argv[0] == "data" and (code := server_eligible(argv[1:])) is not None:
+        return code
     command, sessions = argv[0], Sessions()
     sessions.settle()
     if command in ("run", "goal-chooser", "goal-supersede", "publishing"):

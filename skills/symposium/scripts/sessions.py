@@ -141,6 +141,8 @@ class Session:
     handle: str
     home: str  # "" for a server-level user
     access: dict
+    data_server_url: str = ""  # the data server the session was made on
+    server_id: str = ""  # that server's id
 
     def label(self) -> str:
         return f"{self.community or 'server'}/{self.handle}"
@@ -259,6 +261,8 @@ class Sessions:
             held.get("handle", ""),
             home or "",
             held.get("access") or {},
+            str(held.get("data-server-url") or "").rstrip("/"),
+            str(held.get("server_id") or ""),
         )
 
     def server_session(self, handle: str) -> Path:

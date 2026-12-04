@@ -10,6 +10,16 @@ the data server's status, in either mode
 symposium-data status [-h] [--data-server-url DATA_SERVER_URL]
 ```
 
+## `eligible`
+
+the communities this machine's sessions on one data server reach with --access, in one call and with no context: each with the user context to use there, and at goal depth its current research goals
+
+```
+symposium-data eligible [-h] --data-server-url DATA_SERVER_URL --server-id SERVER_ID
+                               --sessions SESSIONS --access {read,publish} --depth {community,goal}
+                               [--where WHERE]
+```
+
 ## `context set`
 
 set the context from a file

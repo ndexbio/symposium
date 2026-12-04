@@ -41,12 +41,11 @@
   "goal": {
    "type": "object",
    "additionalProperties": false,
-   "required": ["name", "title", "created", "current"],
+   "required": ["name", "title", "created"],
    "properties": {
     "name": {"type": "string", "minLength": 1},
     "title": {"type": "string"},
-    "created": {"type": "string"},
-    "current": {"type": "boolean"}
+    "created": {"type": "string"}
    }
   }
  }

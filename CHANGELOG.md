@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Symposium Skill 0.4.3] - 2026-12-03
+
+Works with Data Server 0.2.2.
+
+### Added
+
+- **`symposium-data eligible`.** For the sessions a file names on one data server, the
+  communities they reach with an access, each with the session to use there, and at goal depth
+  each community's current research goals: one call per data server, needing no session.
+
+### Changed
+
+- **`goal-chooser capture` reads each data server with one call.** Each item carries the `host`
+  of its data server, and its key is `<host>/<community>`, with `/<goal>` for a pair, so the same
+  community name on two servers is two items; the page shows `<host>/<community>`. A community
+  or goal the prompt names that is on more than one server is a problem listing each server's
+  candidate, for the user to choose. A server that does not answer, or answers as a different
+  server, is left out; one older than Data Server 0.2.2, or one that refuses the call, is named
+  in `problems`.
+- **A chosen goal in the response is `{name, title, created}`.**
+
+## [Symposium Helm 0.1.4] - 2026-12-03
+
+### Changed
+
+- **Deploys Data Server 0.2.2.**
+
+## [Data Server 0.2.2] - 2026-12-03
+
+API version 1; skills built for Data Server 0.2 work against it.
+
+### Added
+
+- **`POST /v1/memberships`.** In one call, for signed entries `{community, handle, signature}`,
+  the communities whose entries verify and hold the `access` asked (`read` or `publish`), each
+  with the `user_context` to use there, and at goal depth with its current research goals
+  matching `where`; and the server's `server_id`. It needs no key and takes at most 500 entries.
+  An entry that does not verify, or lacks the access, is left out without failing the others.
+
+### Changed
+
+- **Research-goal resolution is shared.** The latest version, withdrawal and the property match
+  are in `symposium_rules`, used by the data server and by the `goals` command.
+
 ## [Symposium Skill 0.4.2] - 2026-12-02
 
 Works with Data Server 0.2.1.

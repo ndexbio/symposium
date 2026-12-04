@@ -215,7 +215,7 @@ The Control API administers the data server and its communities, and decides who
 
 #### Communities
 
-One server hosts many communities. Each has its own users and data, under `/v1/communities/{community}/…`; the server's own resources (`/v1/status`, `/v1/challenges`, `/v1/sessions`, `/v1/registrations`, `/v1/me`, `/v1/roles`, `/v1/users`, `/v1/invites`) sit beside `/v1/communities`, so any slug names a community. A community name is 1–20 letters, digits or underscores; it keeps the case it was created with and is unique and matched ignoring case. An unknown community, or a name that is not a slug, answers `404`.
+One server hosts many communities. Each has its own users and data, under `/v1/communities/{community}/…`; the server's own resources (`/v1/status`, `/v1/challenges`, `/v1/sessions`, `/v1/registrations`, `/v1/memberships`, `/v1/me`, `/v1/roles`, `/v1/users`, `/v1/invites`) sit beside `/v1/communities`, so any slug names a community. A community name is 1–20 letters, digits or underscores; it keeps the case it was created with and is unique and matched ignoring case. An unknown community, or a name that is not a slug, answers `404`.
 
 | Route | Does | Grants | Authentication |
 |---|---|---|---|
@@ -233,6 +233,7 @@ A user is a handle in its home community, or a server-level user with no home. A
 |---|---|---|---|
 | `POST /v1/challenges {handle, community}`, `POST /v1/sessions {handle, community, nonce, signature}` | Issues a user's session key ([Session key](#session-key)). A removed user answers `401`, naming the removal | — | no key required |
 | `POST /v1/registrations {handle, public_jwk, nonce, signature, invite}` | Joins with an invite: creates the user with the invite's stored roles and registers its public key; `201` with the user's `Location`. `403` for an invite that is unknown, used, expired or for another handle; `400` for a request naming roles or a home; `401` when the signature fails proof of possession | — | no key required |
+| `POST /v1/memberships {access, depth, where?, entries: [{community, handle, signature}]}` | For signed entries, each the user's Ed25519 signature over `<community>|<handle>`, the communities whose entries verify and hold `access` (`read` or `publish`), each with the `user_context` to use there (its own member's before a server-level user's), and at `depth: goal` its current research goals matching `where`; and the server's `server_id`. At most 500 entries; an entry that does not verify, names an unknown community or lacks the access is left out | — | no key required |
 | `POST /v1/me/keys {public_jwk, nonce, signature}` | Replaces the caller's private key file with a new one, proven by the new key. The old key is retired and keeps its attribution, and the session keys obtained with it end | — | session key |
 | `GET /v1/communities/{community}/users`, `GET …/users/{handle}` | The community's users, removed ones marked, each with its roles, and the server-level users' handles; one user, its tombstone too once removed | — | issued key, session key |
 | `PATCH /v1/communities/{community}/users/{handle} {suspect_after}` | Flags every version the user writes after the instant (ISO 8601, with a timezone): its metadata reports `"suspect": true`, and `GET /v1/me` reports the instant | `members` | session key |

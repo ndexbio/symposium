@@ -170,7 +170,7 @@ at `http://127.0.0.1:8790` does not answer), follow these steps in order, runnin
 exactly as written. Each is one line, the same in bash, zsh and PowerShell.
 
 1. **Get the image.** Run `/symposium --help`. Its `data_server_image` value is the complete
-   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.1`.
+   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.2`.
    Call it `<IMAGE>`. Its tag is the data server version this skill was built for. Use the
    value exactly as printed.
 2. **Look for the container, and only that one:**

@@ -10,6 +10,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from skills.test_gate_loop import artifact, gate
 from skills.test_workflow import TOOLS, tool
@@ -18,7 +19,7 @@ from suite import REPO, enroll
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(REPO / "skills" / "symposium" / "scripts"))
 import goals  # noqa: E402
-from goal_chooser import REFERENCE, command, run_symposium  # noqa: E402
+from goal_chooser import REFERENCE, command  # noqa: E402
 from sessions import Sessions  # noqa: E402
 
 ONE = "lyra_principal_bile_goal_v1"
@@ -67,26 +68,29 @@ def read(record: Path, *argv) -> dict:
     return json.loads(out.getvalue())
 
 
-def sessions_in(home: Path):
-    """This machine's sessions, as Symposium lists them: one, `lab/lyra`, in the community the
-    goals were published to."""
-    folder = home / ".symposium" / "member" / "lab" / "lyra" / ".symposium"
+def sessions_in(home: Path, member: Path):
+    """This machine's sessions, as Symposium lists them: one, `demo/lyra`, the member's own, in
+    the community the goals were published to, on the data server it was made on."""
+    held = json.loads((member / ".symposium" / "context.json").read_text())
+    folder = home / ".symposium" / "member" / "demo" / "lyra" / ".symposium"
     folder.mkdir(parents=True)
     (folder / "context.json").write_text(
         json.dumps(
             {
-                "community": "lab",
+                "community": "demo",
                 "handle": "lyra",
-                "home": "lab",
+                "home": "demo",
+                "data-server-url": held["data-server-url"],
+                "server_id": held["server_id"],
                 "access": {"roles": [], "context": {"grants": {"read": ["*"]}}},
             }
         )
     )
-    return Sessions(home / ".symposium", home)
+    return Sessions(home / ".symposium", home), urlsplit(held["data-server-url"]).netloc
 
 
 def test_asking_the_record_lists_every_skills_goals_and_reads_the_chosen_graph(
-    suite, root_dir, cli, tmp_path, monkeypatch
+    suite, root_dir, cli, tmp_path
 ):
     lyra = enroll(cli, root_dir, "lyra")
     publish(
@@ -101,26 +105,18 @@ def test_asking_the_record_lists_every_skills_goals_and_reads_the_chosen_graph(
     shutil.rmtree(lyra / "record", ignore_errors=True)
 
     def symposium(argv):
-        """`/symposium data …` as lyra, through the CLI against the data server; `goals --record`
-        through the real `/symposium`; every other command succeeds."""
-        if argv[0] == "data":
-            at = argv.index("--user-context")
-            return cli(lyra, *argv[1:at], *argv[at + 2 :])
-        if argv[0] == "goals":
-            return run_symposium(
-                argv
-            )  # the real `/symposium`, as the session `lab/lyra`
+        """`/symposium data eligible …` through the CLI against the data server, with the
+        keystore lyra's key is in; every other command succeeds."""
+        if argv[:2] == ["data", "eligible"]:
+            return cli(lyra, *argv[1:])
         return 0, {}
 
-    sessions = sessions_in(tmp_path / "home")
-    # `/symposium` finds this machine's sessions, `lab/lyra` among them, under this home
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    sessions, host = sessions_in(tmp_path / "home", lyra)
     run = tmp_path / "ask_run"
     run.mkdir()
     doc = (REFERENCE / "ASK_THE_RECORD.md").read_text()
     request = json.loads(doc.split("```json\n", 1)[1].split("```", 1)[0])
-    request["user_provided"] = {"communities": ["lab"]}
+    request["user_provided"] = {"communities": ["demo"]}
     (run / "goal_chooser.symposium.ask.request.json").write_text(json.dumps(request))
     argv = [
         "--skill",
@@ -137,7 +133,9 @@ def test_asking_the_record_lists_every_skills_goals_and_reads_the_chosen_graph(
         (ONE, "Bile acids"),
         (TWO, ""),
     ]
-    assert first["display"] == f"- `lab` — `{ONE}`: Bile acids\n- `lab` — `{TWO}`\n"
+    assert first["display"] == (
+        f"- `{host}/demo` — `{ONE}`: Bile acids\n- `{host}/demo` — `{TWO}`\n"
+    )
     assert first["next"] is None and first["prev"] is None
     assert not (lyra / "record").exists()
 
@@ -146,14 +144,13 @@ def test_asking_the_record_lists_every_skills_goals_and_reads_the_chosen_graph(
         "name": item["goal"],
         "title": item["title"],
         "created": item["created"],
-        "current": item["current"],
     }
     response = {
         "call_site": "symposium.ask",
         "status": "captured",
         "communities": [
             {
-                "community": "lab",
+                "community": "demo",
                 "user_context": item["user_context"],
                 "new": False,
                 "goals_scope": "chosen",

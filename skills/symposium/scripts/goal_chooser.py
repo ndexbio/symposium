@@ -16,8 +16,8 @@ request is `goal_chooser.<call site>.request.json` in it, the response
 `reference/` by the small checker below, which knows the keywords those schemas use. `capture`
 records that it ran, in `goal_chooser.<call site>.capture.json`: when, the request it captured, and
 the whole list of items it offers, from which every page is cut. Communities and their goals come
-from the data server, through `/symposium data`, never from a session's copy of the record; a
-community that does not answer is left out.
+from the data servers, each read once with `/symposium data eligible`, never from a session's copy
+of the record; a server that does not answer is left out.
 `response` reads a response only where its capture ran first, on the request as it stands.
 
 Standard library only, Python 3.9+.
@@ -31,7 +31,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from runs import RunError, Runs, option
 
@@ -44,6 +46,8 @@ USAGE = (
     "[--at <key>] [--run-dir <folder>]"
 )
 PAGE_SIZE = 10
+#: The most data servers `capture` reads at once.
+MAX_PARALLEL = 16
 COUNT_LIMIT = {
     "exactly_one": 1,
     "zero_or_one": 1,
@@ -144,9 +148,7 @@ def run_symposium(argv: list):
 def carrying(request: dict) -> str:
     """What a listed goal carries, in words: the request's `skill`, where it names one, and its
     goal filter."""
-    props = ([f"skill={request['skill']}"] if request.get("skill") else []) + [
-        f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
-    ]
+    props = where(request)
     return " and ".join(props) if props else "any properties (every research goal)"
 
 
@@ -159,11 +161,13 @@ def page(items: list, at: str | None = None) -> dict:
     lines = []
     for i in shown:
         if "goal" not in i:
-            lines.append(f"- `{i['community']}`")
+            lines.append(f"- `{i['host']}/{i['community']}`")
         elif i["title"]:
-            lines.append(f"- `{i['community']}` — `{i['goal']}`: {i['title']}")
+            lines.append(
+                f"- `{i['host']}/{i['community']}` — `{i['goal']}`: {i['title']}"
+            )
         else:
-            lines.append(f"- `{i['community']}` — `{i['goal']}`")
+            lines.append(f"- `{i['host']}/{i['community']}` — `{i['goal']}`")
     return {
         "items": shown,
         "display": "".join(f"{line}\n" for line in lines),
@@ -172,6 +176,119 @@ def page(items: list, at: str | None = None) -> dict:
         else None,
         "prev": items[max(start - PAGE_SIZE, 0)]["key"] if start > 0 else None,
     }
+
+
+def where(request: dict) -> list:
+    """The request's `skill` and goal filter as `<property>=<value>` clauses."""
+    return ([f"skill={request['skill']}"] if request.get("skill") else []) + [
+        f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
+    ]
+
+
+def flatten(model: list, request: dict) -> list:
+    """The items `capture` offers, in order, from the communities the data servers answered:
+    where the request asks for goals, a community and goal pair per goal (titled pairs first,
+    then the rest, each group newest first, then by community, goal name and host); where it
+    asks for none, a community per community, by name, then host. Each item's `key` is
+    `<host>/<community>`, with `/<goal>` for a pair."""
+    if request["goals_per_community"] == "none":
+        items = [
+            {
+                "key": f"{c['host']}/{c['community']}",
+                "host": c["host"],
+                "community": c["community"],
+                "user_context": c["user_context"],
+            }
+            for c in model
+        ]
+        return sorted(items, key=lambda i: (i["community"], i["host"]))
+    pairs = [
+        {
+            "key": f"{c['host']}/{c['community']}/{g['name']}",
+            "host": c["host"],
+            "community": c["community"],
+            "user_context": c["user_context"],
+            "goal": g["name"],
+            "title": g.get("title") or "",
+            "created": g.get("created") or "",
+        }
+        for c in model
+        for g in c.get("goals", [])
+    ]
+    pairs.sort(key=lambda i: (i["community"], i["goal"], i["host"]))
+    pairs.sort(key=lambda i: i["created"], reverse=True)
+    pairs.sort(key=lambda i: not i["title"])
+    return pairs
+
+
+def hosts(found: list) -> str:
+    return ", ".join(sorted({i["host"] for i in found}))
+
+
+def matched(items: list, request: dict, problems: list) -> tuple:
+    """The communities and goals the prompt named, each matched, ignoring case, against the
+    items of every host -> (communities, goals); what does not match once adds to `problems`.
+    A name on more than one host lists each host's candidate for the user to choose from."""
+    asks_goals = request["goals_per_community"] != "none"
+    provided = request.get("user_provided", {})
+    communities = []
+    for name in provided.get("communities", []):
+        on = [i for i in items if i["community"].lower() == name.lower()]
+        by_host: dict = {}
+        for i in on:
+            by_host.setdefault(i["host"], []).append(i)
+        entry = {"community": name, "eligible": bool(by_host)}
+        if not by_host:
+            problems.append(
+                f"{name} is not a live community where this machine holds a session with "
+                f"{request['access']} access"
+            )
+        elif len(by_host) == 1:
+            entry["user_context"] = on[0]["user_context"]
+            if asks_goals:
+                entry["goals"] = on
+        else:
+            problems.append(
+                f"{name} is on more than one data server ({hosts(on)}): ask the user which"
+            )
+            entry["candidates"] = [
+                {"host": host, "user_context": held[0]["user_context"]}
+                | ({"goals": held} if asks_goals else {})
+                for host, held in sorted(by_host.items())
+            ]
+        communities.append(entry)
+    limit = COUNT_LIMIT[request["communities"]]
+    if limit is not None and len(provided.get("communities", [])) > limit:
+        problems.append(
+            f"the prompt names {len(provided['communities'])} communities; this call site "
+            f"captures {request['communities'].replace('_', ' ')}: ask the user which"
+        )
+    goals = []
+    for pair in provided.get("goals", []):
+        on = [
+            i
+            for i in items
+            if "goal" in i
+            and i["community"].lower() == pair["community"].lower()
+            and i["goal"].lower() == pair["goal"].lower()
+        ]
+        entry = {**pair, "found": bool(on)}
+        if not on:
+            problems.append(
+                f"{pair['goal']} is not a goal in {pair['community']} carrying "
+                f"{carrying(request)}"
+            )
+        elif len(on) > 1:
+            problems.append(
+                f"{pair['goal']} in {pair['community']} is on more than one data server "
+                f"({hosts(on)}): ask the user which"
+            )
+            entry["candidates"] = [
+                {"host": i["host"], "user_context": i["user_context"], "key": i["key"]}
+                for i in sorted(on, key=lambda i: i["host"])
+            ]
+        goals.append(entry)
+    return communities, goals
 
 
 class GoalChooser:
@@ -227,107 +344,56 @@ class GoalChooser:
         return data, found
 
     # capture ------------------------------------------------------------------------------
-    def eligible(self, access: str) -> list:
-        """The community sessions this machine holds with the access asked, roles refreshed: the
-        community's own sessions first, then server-level ones, so a community is read as one of
-        its members wherever this machine holds one."""
-        out = []
+    def reachable(self, request: dict) -> tuple:
+        """Every data server this machine holds community sessions on, each read once with
+        `data eligible` and all of them at once -> (the communities they answer, each tagged with
+        its server's `host`; the problems to report). A server that does not answer, or answers
+        as another server, is left out silently; one that refuses the call is a problem."""
+        groups: dict = {}
         for session in self.sessions.all():
-            if not session.community:
-                continue
-            self.symposium(["access", "--user-context", session.user_context()])
-            fresh = self.sessions.at(session.directory) or session
-            if access == "read" or fresh.holds(("publish",)) is True:
-                out.append(fresh)
-        return sorted(out, key=lambda s: not s.home)
+            if session.community and session.data_server_url and session.server_id:
+                key = (session.data_server_url, session.server_id)
+                groups.setdefault(key, []).append(session)
+        if not groups:
+            return [], []
+        depth = "community" if request["goals_per_community"] == "none" else "goal"
 
-    def community_goals(self, request: dict, user_context: str) -> list | None:
-        """A community as `user_context` reads it on the data server: None where its listing of
-        research goals does not answer, so it is not live; otherwise, where the request asks for
-        goals, its current goals (each listed goal fetched whole into a temporary folder, then
-        Symposium's own `goals` over that folder, as `user_context`, with `skill` where the request
-        names one and every `goal_filter` property, so versions, withdrawal and the filter are
-        `goals`' own), each by its name with its `title` apart, empty where it carries none; and
-        where it asks for none, no goals."""
-        code, listed = self.symposium(
-            ["data", "artifacts", "--type", "ResearchGoal", "--all"]
-            + ["--user-context", user_context]
-        )
-        if code != 0 or not isinstance(listed, dict):
-            return None
-        if request["goals_per_community"] == "none":
-            return []
-        where = ([f"skill={request['skill']}"] if request.get("skill") else []) + [
-            f"{k}={v}" for k, v in sorted(request.get("goal_filter", {}).items())
-        ]
-        with tempfile.TemporaryDirectory() as folder:
-            for item in listed.get("items", []):
-                code, doc = self.symposium(
-                    ["data", "artifact", item["name"], "--user-context", user_context]
+        def read(group: tuple):
+            (url, server_id), held = group
+            with tempfile.TemporaryDirectory() as folder:
+                listed = Path(folder) / "sessions.json"
+                listed.write_text(
+                    json.dumps(
+                        [
+                            {
+                                "community": s.community,
+                                "handle": s.handle,
+                                "home": s.home or None,
+                            }
+                            for s in held
+                        ]
+                    )
                 )
-                if code != 0 or not isinstance(doc, dict):
-                    return None
-                (Path(folder) / f"{item['name']}.json").write_text(json.dumps(doc))
-            argv = ["goals"]
-            for clause in where:
-                argv += ["--where", clause]
-            # `/symposium` names the session a command runs as, even where `--record` names the
-            # copy it reads; this community's own session, as for the listing
-            code, answer = self.symposium(
-                [*argv, "--record", folder, "--user-context", user_context]
-            )
-        if code != 0 or not isinstance(answer, dict):
-            return None
-        return [
-            {
-                "name": g["name"],
-                "title": g.get("properties", {}).get("title") or "",
-                "created": g.get("created") or "",
-                "current": g.get("current", True),
-            }
-            for g in answer.get("goals", [])
-        ]
+                argv = ["data", "eligible", "--data-server-url", url]
+                argv += ["--server-id", server_id, "--sessions", str(listed)]
+                argv += ["--access", request["access"], "--depth", depth]
+                for clause in where(request):
+                    argv += ["--where", clause]
+                return self.symposium(argv)
 
-    def items(self, request: dict, eligible: list) -> list:
-        """The items `capture` offers, in order, each live community read once: where the request
-        asks for goals, a community and goal pair per goal (titled pairs first, then the rest, each
-        group newest first, then by community and goal name); where it asks for none, a community
-        per live community, by name."""
-        pairs, communities, seen = [], [], set()
-        for session in eligible:
-            if session.community.lower() in seen:
+        with ThreadPoolExecutor(max_workers=min(len(groups), MAX_PARALLEL)) as pool:
+            answers = list(pool.map(read, groups.items()))
+        model, problems = [], []
+        for (url, _), (code, answer) in zip(groups, answers):
+            if code == 0 and isinstance(answer, dict):
+                host = urlsplit(url).netloc
+                model += [{"host": host, **c} for c in answer.get("communities", [])]
                 continue
-            seen.add(session.community.lower())
-            context = session.user_context()
-            goals = self.community_goals(request, context)
-            if goals is None:
-                continue  # not live: it does not answer on its data server
-            if request["goals_per_community"] == "none":
-                communities.append(
-                    {
-                        "key": session.community,
-                        "community": session.community,
-                        "user_context": context,
-                    }
-                )
-            for g in goals:
-                pairs.append(
-                    {
-                        "key": f"{session.community}/{g['name']}",
-                        "community": session.community,
-                        "user_context": context,
-                        "goal": g["name"],
-                        "title": g["title"],
-                        "created": g["created"],
-                        "current": g["current"],
-                    }
-                )
-        if request["goals_per_community"] == "none":
-            return sorted(communities, key=lambda i: i["community"])
-        pairs.sort(key=lambda i: (i["community"], i["goal"]))
-        pairs.sort(key=lambda i: i["created"], reverse=True)
-        pairs.sort(key=lambda i: not i["title"])
-        return pairs
+            report = answer if isinstance(answer, dict) else {}
+            if report.get("kind") in ("unreachable", "server_id_mismatch"):
+                continue
+            problems.append(f"{url}: {report.get('error') or str(answer).strip()}")
+        return model, problems
 
     def capture(self, call_site: str, run_dir: str | None) -> dict:
         folder = self.run_dir(run_dir)
@@ -344,56 +410,13 @@ class GoalChooser:
             raise RunError(
                 {"error": f"the request at {path} is invalid", "faults": found}
             )
-        eligible = self.eligible(request["access"])
-        items = self.items(request, eligible)
+        model, problems = self.reachable(request)
+        items = flatten(model, request)
         self.record_capture(folder, call_site, path, items)
-        live = {i["community"].lower(): i["user_context"] for i in items}
-        asks_goals = request["goals_per_community"] != "none"
-        provided = request.get("user_provided", {})
-        problems = []
-        communities = []
-        for name in provided.get("communities", []):
-            context = live.get(name.lower())
-            entry = {"community": name, "eligible": context is not None}
-            if context is not None:
-                entry["user_context"] = context
-                if asks_goals:
-                    entry["goals"] = [
-                        i for i in items if i["community"].lower() == name.lower()
-                    ]
-            else:
-                problems.append(
-                    f"{name} is not a live community where this machine holds a session with "
-                    f"{request['access']} access"
-                )
-            communities.append(entry)
-        limit = COUNT_LIMIT[request["communities"]]
-        if limit is not None and len(provided.get("communities", [])) > limit:
-            problems.append(
-                f"the prompt names {len(provided['communities'])} communities; this call site "
-                f"captures {request['communities'].replace('_', ' ')}: ask the user which"
-            )
-        goals = []
-        for pair in provided.get("goals", []):
-            key = f"{pair['community']}/{pair['goal']}".lower()
-            found = any(i["key"].lower() == key for i in items)
-            goals.append({**pair, "found": found})
-            if not found:
-                problems.append(
-                    f"{pair['goal']} is not a goal in {pair['community']} carrying "
-                    f"{carrying(request)}"
-                )
+        communities, goals = matched(items, request, problems)
         return {
             "run_dir": str(folder),
             "request": request,
-            "eligible_sessions": [
-                {
-                    "community": s.community,
-                    "user_context": s.user_context(),
-                    "roles": s.view()["roles"],
-                }
-                for s in eligible
-            ],
             "page": page(items),
             "user_provided": {"communities": communities, "goals": goals},
             "problems": problems,

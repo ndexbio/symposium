@@ -7,27 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
-## [Symposium Skill 0.4.3] - 2026-12-03
-
-Works with Data Server 0.2.2.
-
-### Added
-
-- **`symposium-data eligible`.** For the sessions a file names on one data server, the
-  communities they reach with an access, each with the session to use there, and at goal depth
-  each community's current research goals: one call per data server, needing no session.
-
-### Changed
-
-- **`goal-chooser capture` reads each data server with one call.** Each item carries the `host`
-  of its data server, and its key is `<host>/<community>`, with `/<goal>` for a pair, so the same
-  community name on two servers is two items; the page shows `<host>/<community>`. A community
-  or goal the prompt names that is on more than one server is a problem listing each server's
-  candidate, for the user to choose. A server that does not answer, or answers as a different
-  server, is left out; one older than Data Server 0.2.2, or one that refuses the call, is named
-  in `problems`.
-- **A chosen goal in the response is `{name, title, created}`.**
-
 ## [Symposium Helm 0.1.4] - 2026-12-03
 
 ### Changed
@@ -53,7 +32,7 @@ API version 1; skills built for Data Server 0.2 work against it.
 
 ## [Symposium Skill 0.4.2] - 2026-12-02
 
-Works with Data Server 0.2.1.
+Works with Data Server 0.2.2.
 
 ### Added
 
@@ -77,7 +56,17 @@ Works with Data Server 0.2.1.
 - **The goal chooser.** `reference/GOAL_CHOOSER.md`, its request and response schemas, and the
   `goal-chooser capture|response` commands: a dialog that captures, for one call site of a skill
   run, the names of the communities and goals the call site needs, each community existing or to
-  be created; the request and the response are files in the run's folder.
+  be created; the request and the response are files in the run's folder. A chosen goal in the
+  response is `{name, title, created}`. `capture` reads each data server this machine holds
+  sessions on with one call. Each item carries the `host` of its data server, and its key is
+  `<host>/<community>`, with `/<goal>` for a pair, so the same community name on two servers is
+  two items; the page shows `<host>/<community>`. A community or goal the prompt names that is
+  on more than one server is a problem listing each server's candidate, for the user to choose.
+  A server that does not answer, or answers as a different server, is left out; one older than
+  Data Server 0.2.2, or one that refuses the call, is named in `problems`.
+- **`symposium-data eligible`.** For the sessions a file names on one data server, the
+  communities they reach with an access, each with the session to use there, and at goal depth
+  each community's current research goals: one call per data server, needing no session.
 - **How a figure is held.** The embedding policy (`policy/embedding-and-size.md`) has a section
   on figures: the Data Artifact holding what the figure plots is what a reader grounds on, and
   the image is a file in `files`, cited beside it from a non-groundable `download` Content whose

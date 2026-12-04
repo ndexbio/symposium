@@ -1,0 +1,52 @@
+{
+ "artifact": {
+  "specification_version": "1.0",
+  "published_by": "@qa_member",
+  "authors": [
+   "qa_member"
+  ],
+  "name": "qa_member_researcher_bile_colon_arg_proliferation_v1",
+  "type": "Argument",
+  "title": "Higher secondary bile acids go with more crypt proliferation in this fixture",
+  "serves_goals": [
+   "@qa_member_principal_bile_colon_goal_v1"
+  ],
+  "primary_assertion": "a_proliferation",
+  "purpose": "To give a question about bile-acid signalling and colonic proliferation something in this fixture's record to answer from.",
+  "verdict": "Supported within the fixture: both tables move together under the high-fat diet.",
+  "description": "Rehearsal fixture for asking the record; illustrative values, not a result.",
+  "rationale": "The high-fat diet raises faecal deoxycholic acid and the crypt proliferation index together, while the FXR target SHP falls; the two tables come from the same fixture animals."
+ },
+ "objects": [
+  {
+   "name": "a_proliferation",
+   "type": "Assertion",
+   "claim": "In this fixture, a high-fat diet raises faecal secondary bile acids and colonic crypt proliferation together, with lower FXR target expression.",
+   "scope": "The fixture's two diet groups only; illustrative values."
+  },
+  {
+   "name": "g_bile",
+   "type": "Ground",
+   "citation": "@qa_member_analyst_bile_colon_data_bile_acids_v1.values#csv.row=high_fat&col=deoxycholic_acid_umol_g",
+   "rationale": "Deoxycholic acid under the high-fat diet."
+  },
+  {
+   "name": "g_ki67",
+   "type": "Ground",
+   "citation": "@qa_member_analyst_bile_colon_data_proliferation_v1.values#csv.row=high_fat&col=ki67_positive_percent",
+   "rationale": "The proliferation index under the high-fat diet."
+  }
+ ],
+ "relationships": [
+  {
+   "rel": "grounded_by",
+   "source": "a_proliferation",
+   "target": "g_bile"
+  },
+  {
+   "rel": "grounded_by",
+   "source": "a_proliferation",
+   "target": "g_ki67"
+  }
+ ]
+}

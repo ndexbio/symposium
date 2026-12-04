@@ -57,8 +57,14 @@ from collections import defaultdict
 
 import figures as F  # noqa: E402
 import templates as T
+from record_links import (  # noqa: E402,F401  (load_record and the link names are browse's API too)
+    _LINK_MANY,
+    _LINK_ONE,
+    cited_addresses,
+    derived_links,
+    load_record,
+)
 from validate import (  # noqa: E402
-    CITATION_RE,
     build_index,
     method_of,
     parse_address,
@@ -148,34 +154,6 @@ def sentences(text):
     return out
 
 
-def load_record(record_dir):
-    """Every canonical artifact in a directory, oldest first.
-
-    Filters on STRUCTURE, not on filename: a mirror also holds manifest.json and
-    dotfiles, and `Path.glob('*.json')` matches those too. Globbing blindly crashed a
-    member agent's session during a live test.
-    """
-    arts = []
-    for path in sorted(pathlib.Path(record_dir).glob("*.json")):
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            # Same reasoning as validate_record.load: a dotfile here is state or a saved
-            # layout, never an Artifact, and a hand-edited one must not break the build.
-            if path.name.startswith("."):
-                continue
-            raise SystemExit(f"ERROR: {path} is not valid JSON: {exc}") from exc
-        if (
-            isinstance(doc, dict)
-            and isinstance(doc.get("artifact"), dict)
-            and doc["artifact"].get("name")
-            and doc["artifact"].get("type")
-        ):
-            arts.append(doc)
-    arts.sort(key=lambda a: (a["artifact"].get("created") or "", a["artifact"]["name"]))
-    return arts
-
-
 def member_colors(artifacts):
     members = sorted(
         {a["artifact"].get("published_by", "").lstrip("@") for a in artifacts} - {""}
@@ -256,103 +234,6 @@ def pretty_address(addr, index):
     if segs:
         return f"{short} · {'.'.join(segs)}"
     return short
-
-
-def cited_addresses(doc):
-    """Addresses cited in prose, in the profile's markdown-link form (CANONICAL.md 3.1).
-
-    Bare `@name` in prose is deliberately NOT collected: the validator reports it as a
-    REVIEW because it cannot be told apart from an email address, and a browser that
-    guessed would be asserting something the gate refused to assert.
-    """
-    out = []
-    h = doc["artifact"]
-    scopes = [h] + [o for o in doc.get("objects", [])]
-    for d in scopes:
-        for k, v in d.items():
-            if not isinstance(v, str) or k in (
-                "citation",
-                "published_by",
-                "produced_by",
-                "extracted_from",
-            ):
-                continue
-            for m in CITATION_RE.finditer(v):
-                out.append(m.group(1) or m.group(2))
-    return out
-
-
-# --------------------------------------------------------------------------- #
-# Derived links: what each artifact points at, and the reverse, who points at it
-# --------------------------------------------------------------------------- #
-
-#: Header properties whose value is an address (or a list of them) that names another
-#: artifact. The overview draws all of these but `serves_goals`: a goal is named by most of a
-#: round, and drawn it would bury the evidence the way `cites` did. The reverse index and the
-#: Rounds page read it.
-_LINK_ONE = ("produced_by", "extracted_from")
-_LINK_MANY = (
-    "inputs",
-    "used_models",
-    "outputs",
-    "supersedes",
-    "recipients",
-    "serves_goals",
-)
-
-
-def derived_links(doc, index):
-    """Every link from one artifact to another. -> [{source, target, rel, address, ...}]
-
-    Each comes from an address the artifact holds and resolves against the record (N4), never
-    from what an artifact is called: a header property above, a Ground's `citation`, or a
-    markdown link in prose. A Ground's link carries `ground` (its name) and `test` (whether it
-    has a `criterion`); `rel` is `testimony` when it lands on another Argument's Assertion,
-    else `grounded_by`. One per address held, so a table cited by three Grounds is three, and
-    the overview counts them as it always has."""
-    h = doc["artifact"]
-    src = h["name"]
-    out = []
-
-    def add(addr, rel, **extra):
-        p = parse_address(addr) if isinstance(addr, str) else None
-        if p and p["root"] in index and p["root"] != src:
-            out.append(
-                {
-                    "source": src,
-                    "target": p["root"],
-                    "rel": rel,
-                    "address": addr,
-                    **extra,
-                }
-            )
-
-    for k in _LINK_ONE:
-        add(h.get(k), k)
-    for k in _LINK_MANY:
-        v = h.get(k)
-        for x in v if isinstance(v, list) else [v] if v else []:
-            add(x, k)
-    for o in doc.get("objects", []):
-        if o.get("type") != "Ground":
-            continue
-        addr = o.get("citation", "")
-        p = parse_address(addr)
-        tgt = index.get(p["root"]) if p else None
-        testimony = bool(
-            tgt
-            and p["segs"]
-            and (tgt["objects"].get(p["segs"][0], {}) or {}).get("type") == "Assertion"
-        )
-        add(
-            addr,
-            "testimony" if testimony else "grounded_by",
-            ground=o.get("name", ""),
-            test=bool(o.get("criterion")),
-        )
-    for addr in cited_addresses(doc):
-        add(addr, "cites")
-    return out
 
 
 def reverse_index(artifacts, links_by_source):
@@ -2340,25 +2221,56 @@ def contents_entries(artifacts, colors, pages, findings_by):
 
 
 def goal_membership(artifacts, links_by_source):
-    """-> (goals oldest first, artifact name -> the goals it serves, in the order it names them).
+    """-> (each goal by its latest version, oldest first; artifact name -> the goals it serves, each
+    by its latest version, in the order it names them; latest version -> every version of the goal,
+    oldest first).
 
+    A goal's versions are the goals linked to it by `supersedes`, forwards and backwards
+    (GOAL_GRAPH.md); serving any version of a goal is serving the goal, so its work is one round.
     Membership comes only from `serves_goals` addresses that resolve to a ResearchGoal in the
     record (N4). An address to anything else, or to nothing, places the artifact nowhere, so it
     falls into the unassigned column rather than into a round it does not name."""
-    goals = [a for a in artifacts if a["artifact"]["type"] == "ResearchGoal"]
-    names = {g["artifact"]["name"] for g in goals}
+    by_name = {
+        a["artifact"]["name"]: a for a in artifacts if a["artifact"]["type"] == "ResearchGoal"
+    }
+    edges = {n: set() for n in by_name}
+    superseded = set()  # goals another goal supersedes
+    for n in by_name:
+        for link in links_by_source.get(n, []):
+            if link["rel"] == "supersedes" and link["target"] in by_name:
+                edges[n].add(link["target"])
+                edges[link["target"]].add(n)
+                superseded.add(link["target"])
+
+    def created(n):
+        return (str(by_name[n]["artifact"].get("created") or ""), n)
+
+    head_of, versions_of = {}, {}
+    for n in sorted(by_name, key=created):
+        if n in head_of:
+            continue
+        group, todo = {n}, [n]
+        while todo:
+            for m in edges[todo.pop()]:
+                if m not in group:
+                    group.add(m)
+                    todo.append(m)
+        ordered = sorted(group, key=created)
+        tips = [v for v in ordered if v not in superseded]
+        head = (tips or ordered)[-1]
+        versions_of[head] = ordered
+        for v in ordered:
+            head_of[v] = head
+    goals = [by_name[h] for h in sorted(versions_of, key=lambda h: created(versions_of[h][0]))]
     serves = {}
     for a in artifacts:
         mine = []
         for link in links_by_source.get(a["artifact"]["name"], []):
-            if (
-                link["rel"] == "serves_goals"
-                and link["target"] in names
-                and link["target"] not in mine
-            ):
-                mine.append(link["target"])
+            head = head_of.get(link["target"]) if link["rel"] == "serves_goals" else None
+            if head is not None and head not in mine:
+                mine.append(head)
         serves[a["artifact"]["name"]] = mine
-    return goals, serves
+    return goals, serves, versions_of
 
 
 def round_entry(doc, colors, pages, serves, goal_label, this_goal=None):
@@ -2424,20 +2336,30 @@ def rounds_columns(artifacts, colors, pages, goals, serves):
     return cols
 
 
-def serving_section(goal, artifacts, colors, pages, goals, serves):
-    """A ResearchGoal page's "Serving this goal" (R4), grouped as its Rounds column is."""
+def serving_section(goal, artifacts, colors, pages, goals, serves, versions_of):
+    """A ResearchGoal page's "Serving this goal" (R4), grouped as its Rounds column is: the work
+    of every version of the goal, and links to its other versions."""
     label = {g["artifact"]["name"]: f"goal {i}" for i, g in enumerate(goals, 1)}
-    gname = goal["artifact"]["name"]
+    this = goal["artifact"]["name"]
+    gname = next(h for h, vs in versions_of.items() if this in vs)
     entries = [
         round_entry(a, colors, pages, serves, label, gname)
         for a in artifacts
         if gname in serves.get(a["artifact"]["name"], [])
     ]
+    others = [v for v in versions_of[gname] if v != this]
+    versions = (
+        '<p class="hint">Other versions of this goal: '
+        + ", ".join(f'<a href="{html.escape(pages[v])}">{html.escape(v)}</a>' for v in others)
+        + "</p>"
+        if others
+        else ""
+    )
     return (
         f'<h2 id="serving">Serving this goal ({len(entries)})</h2>'
-        '<p class="hint">Every artifact whose <code>serves_goals</code> names this goal, '
-        "grouped by type. It is <b>" + html.escape(label[gname]) + "</b> on the "
-        '<a href="rounds.html">Rounds page</a>.</p>' + T.grouped_entries_html(entries)
+        '<p class="hint">Every artifact whose <code>serves_goals</code> names a version of this '
+        "goal, grouped by type. It is <b>" + html.escape(label[gname]) + "</b> on the "
+        '<a href="rounds.html">Rounds page</a>.</p>' + versions + T.grouped_entries_html(entries)
     )
 
 
@@ -2639,7 +2561,7 @@ def compile_record(
         a["artifact"]["name"]: derived_links(a, index) for a in artifacts
     }
     cited = reverse_index(artifacts, links_by_source)
-    goals, serves = goal_membership(artifacts, links_by_source)
+    goals, serves, versions_of = goal_membership(artifacts, links_by_source)
     lines = lineage(artifacts, links_by_source)
     has_lineage = bool(lines["args"])
 
@@ -2700,7 +2622,7 @@ def compile_record(
                 )
         else:
             serving = (
-                serving_section(a, artifacts, colors, pages, goals, serves)
+                serving_section(a, artifacts, colors, pages, goals, serves, versions_of)
                 if a["artifact"]["type"] == "ResearchGoal"
                 else ""
             )

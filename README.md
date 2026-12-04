@@ -36,6 +36,8 @@ The Symposium skill ships as a zip file attached on a Github release. Download
 
 Requirements - **Python 3.9+** the skill will run Python
 
+Python 3.15 or later is suggested, on Windows especially: from 3.15 Python reads and writes files as UTF-8 by default, so non-ASCII text in the files an agent writes (a goal's title, a question) is read as written. On earlier versions Windows reads them in its own code page; Python 3.9 and later run the skill all the same.
+
 **Machine wide install** - Every agent running in any directory will load the skill. Unzip the skill zip file into the conventional agent sub path under your home directory - `<USER_HOME>/.agents/skills`. If using Claude, then do `<USER_HOME>/.claude/skills` instead.
 
 **Folder only install** - only agents running in this folder will load the skill. Unzip the skill zip file into the conventional agent sub path under that folder - `<FOLDER>/.agents/skills`. If using Claude, then do `<FOLDER>/.claude/skills` instead.

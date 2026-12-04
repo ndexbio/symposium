@@ -183,6 +183,7 @@ def test_the_api_takes_api_keys_alone(spec):
         "communities",
         "invites",
         "me",
+        "memberships",
         "openapi.json",
         "openapi.yaml",
         "registrations",

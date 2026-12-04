@@ -122,8 +122,9 @@ publicUrl: https://data.example.org
 trustedProxy: <the network the controller's pods run in>
 ```
 
-The controller must stream responses unbuffered, with a read timeout well past the streams' heartbeat, and accept request bodies as large as the files members upload:
-- **NGINX Ingress Controller (F5):** `nginx.org/proxy-buffering: "false"`, `nginx.org/proxy-read-timeout: "3600s"` and `nginx.org/client-max-body-size: "0"` (its default limit is 1 MB; `"0"` lifts it, and the community's quota bounds uploads).
+The controller must stream responses unbuffered, with a read timeout well past the streams' heartbeat, and accept request bodies as large as the files members upload. The chart sets the body limit to 10 MB for both NGINX controllers; raise it to the largest file members upload, or set `"0"` to lift it, so the community's quota alone bounds uploads:
+- **NGINX Ingress Controller (F5):** `nginx.org/proxy-buffering: "false"`, `nginx.org/proxy-read-timeout: "3600s"` and `nginx.org/client-max-body-size` (its own default limit is 1 MB; the chart sets `"10m"`).
+- **ingress-nginx (Kubernetes):** `nginx.ingress.kubernetes.io/proxy-buffering: "off"`, `nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"` and `nginx.ingress.kubernetes.io/proxy-body-size` (its own default limit is 1 MB; the chart sets `"10m"`).
 - **Traefik:** it streams and accepts any body size by default.
 - **Any other controller:** find its equivalents in its own documentation.
 

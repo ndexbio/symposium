@@ -7,6 +7,154 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Symposium Helm 0.1.4] - 2026-12-03
+
+### Changed
+
+- **Deploys Data Server 0.2.2.**
+
+## [Data Server 0.2.2] - 2026-12-03
+
+API version 1; skills built for Data Server 0.2 work against it.
+
+### Added
+
+- **`POST /v1/memberships`.** In one call, for signed entries `{community, handle, signature}`,
+  the communities whose entries verify and hold the `access` asked (`read` or `publish`), each
+  with the `user_context` to use there, and at goal depth with its current research goals
+  matching `where`; and the server's `server_id`. It needs no key and takes at most 500 entries.
+  An entry that does not verify, or lacks the access, is left out without failing the others.
+
+### Changed
+
+- **Research-goal resolution is shared.** The latest version, withdrawal and the property match
+  are in `symposium_rules`, used by the data server and by the `goals` command.
+
+## [Symposium Skill 0.4.2] - 2026-12-02
+
+Works with Data Server 0.2.2.
+
+### Added
+
+- **How a skill built on this one keeps a run.** `reference/RUNS.md` and the `run` commands
+  (`run start|current|list|resume|finish|remove|prune --skill <skill>`): a run is one piece of a
+  skill's work on this machine, in its own folder `~/.symposium-<skill>/runs/<short_name>_<created>/`
+  with its working file `run.json`; `run start` creates a run, continues this agent process's
+  run, or takes over a free run of the same short name left by an earlier process; a pointer per
+  agent process says which process holds a run; runs expire after 7 days unfinished and 7 days
+  finished unless the skill states its own retention. SKILL.md routes to it and lists the
+  commands.
+- **Publishing from a run.** `reference/PUBLISHING_RUNS.md`, its state schema and the
+  `publishing start|publish|status|finish --skill <skill>` commands: one community and one goal
+  per run (everything the run publishes serves its goal alone, it supersedes only what it
+  published, it reuses other goals' work by citing it), a goal short name unique in the community
+  and carried in every artifact name, the gate settled at `start`, every submission naming its
+  publisher and checked against the one-goal rule before it is submitted, the goal's acceptance
+  awaited before the rest, `check-goal` at `finish`, and the state in `publishing.json` across
+  sittings. `check-goal`'s rule is now a function over one artifact, which `publishing publish`
+  shares.
+- **The goal chooser.** `reference/GOAL_CHOOSER.md`, its request and response schemas, and the
+  `goal-chooser capture|response` commands: a dialog that captures, for one call site of a skill
+  run, the names of the communities and goals the call site needs, each community existing or to
+  be created; the request and the response are files in the run's folder. A chosen goal in the
+  response is `{name, title, created}`. `capture` reads each data server this machine holds
+  sessions on with one call. Each item carries the `host` of its data server, and its key is
+  `<host>/<community>`, with `/<goal>` for a pair, so the same community name on two servers is
+  two items; the page shows `<host>/<community>`. A community or goal the prompt names that is
+  on more than one server is a problem listing each server's candidate, for the user to choose.
+  A server that does not answer, or answers as a different server, is left out; one older than
+  Data Server 0.2.2, or one that refuses the call, is named in `problems`.
+- **`symposium-data eligible`.** For the sessions a file names on one data server, the
+  communities they reach with an access, each with the session to use there, and at goal depth
+  each community's current research goals: one call per data server, needing no session.
+- **How a figure is held.** The embedding policy (`policy/embedding-and-size.md`) has a section
+  on figures: the Data Artifact holding what the figure plots is what a reader grounds on, and
+  the image is a file in `files`, cited beside it from a non-groundable `download` Content whose
+  description says how to read the figure and states no result. A diagram that plots no
+  values is held the same way, cited from the Argument or report it illustrates, and is never
+  what a Ground cites.
+- **Goals and their graphs.** `reference/GOAL_GRAPH.md` defines a goal's graph — the artifacts
+  whose `serves_goals` names it, and those they cite through `inputs`, `produced_by`,
+  `used_models`, `extracted_from` or a Ground, and nothing further — and documents four commands
+  that read it from the session's copy of the record: `goals` (filtered by property), `graph`
+  (one or more goals, optionally one artifact type; links into another community reported, not
+  followed), `provenance` (how one artifact was made) and `check-goal`. They share the record
+  browser's link resolver, now in `tools/record_links.py`. SKILL.md routes to the document and
+  lists the commands.
+- **`skill` on a goal.** `tools/CANONICAL.md` adds the `skill` property on a `ResearchGoal`: the
+  name of the skill whose run opened it.
+- **Imported material links its publication.** A REVIEW finding (`SOURCE`) for a Data artifact
+  whose `import_method` names a publication the record holds, by a hash one of its Contents
+  records or by its identifier, without linking it.
+- **A link a reader cannot follow is reviewed.** A REVIEW finding (`CITATION`) for a Markdown link
+  in prose whose target is neither an address nor a URL: an unfilled template such as `(%s)`, an
+  empty target, a local path.
+- **A skill's own artifact types, per run.** `publishing start --role-types <file>` registers
+  types of a skill's own for chartered publishing roles, recorded as `role_types`; each
+  `publishing publish --role <role>` passes them to `publish` as `--allow-types`, which widens that
+  role's `may_publish` for that submission alone. `tools/roles/README.md`, "A skill's own types",
+  and `tools/CANONICAL.md`, "Beyond this profile", say what registering a type does and does not
+  change, groundability included.
+- **The goal chooser lists goals of any skill.** A request's `skill` is optional: without it,
+  `goal-chooser capture` lists every `ResearchGoal` matching `goal_filter`.
+- **The schema checker** reads `minItems` and `minProperties`.
+- **A response follows its capture.** `goal-chooser capture` records that it ran, and the request it
+  captured; `goal-chooser response` refuses a response written without a capture, before it, or
+  after its request changed.
+- **The goal chooser reads a community as one of its members.** `goal-chooser capture` reads each
+  community as a session of the community's own user where this machine holds one, a server-level
+  session otherwise.
+- **`goal-supersede` revises or withdraws a goal** by publishing its next version through the gate
+  (`reference/GOAL_GRAPH.md`, "Superseding a goal"). A withdrawal's `supersedes_rationale` begins
+  `Withdrawn by @<handle>: ` (`tools/CANONICAL.md`); nothing is removed from the record.
+- **The `GOAL` rule:** a goal's next version keeps the `skill` of the version it supersedes.
+- **`--help --check-min-version <version>`** compares this skill's version with the minimum a
+  skill built on it declares and prints `version_check`, whose `statement` says what to do: a
+  success, or a mismatch to pass on as a warning. Only plain `MAJOR.MINOR.PATCH` versions are
+  compared; every other case is a success, and every case exits 0.
+- **Ask the record.** A question asked "from my Symposium data" is answered from the research
+  goals the user chooses, of any skill, with the goal chooser at Symposium's own call site,
+  `symposium.ask`: only those goals' graphs are read, from the session's copy of the record, the
+  answer cites what it uses by address, and nothing is published
+  (`reference/ASK_THE_RECORD.md`). Symposium keeps these questions in a run of its own,
+  `~/.symposium-symposium/runs/ask_<created>/`, kept a day after the last question.
+- **`run start --pool`**, for scratch runs: it takes over the most recently active free run of
+  the short name, or creates one where every run of it is held, and never stops to ask
+  (`reference/RUNS.md`, "Pooled runs").
+- **`symposium-data artifacts` and `symposium-data artifact`**: the record's artifacts, as
+  summaries, by type and by page (`--all` for every page), and one artifact's document.
+- **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
+  asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
+  run.
+
+### Changed
+
+- **`run start` takes its turn.** It holds an exclusive lock on
+  `~/.symposium-<skill>/start.lock` while it runs, so two processes starting at the same moment
+  never take the same free run.
+- **The goal chooser lists each goal by its name, with its `title` where it carries one**, the
+  profile's optional property of any artifact; a goal without one is listed with an empty title.
+- **The goal chooser reads the data server and offers pages.** `goal-chooser capture` reads no
+  session's copy of the record and runs no `sync`: it reads each community from the data server,
+  leaves out a community that does not answer, and offers one list, community and goal pairs (titled
+  first, newest first) or, where a call site asks no goals, communities. It prints the first page
+  (`items`, `display`, `next`, `prev`, at most 10 items); `goal-chooser page --at <key>` prints any
+  other. Its capture record holds the whole list.
+- **Goals and graphs are read by versions.** `goals` lists each goal once, by its latest version,
+  withdrawn goals left out; `graph` lists each owned artifact once, by its latest version that
+  serves the goal; both list every version with `--versions`. A goal's graph spans every version
+  of the goal, and `check-goal` and `publishing publish` read "serves this goal alone" over its
+  versions. The goal chooser offers goals by their latest versions; `publishing start` finds a
+  taken short name in any version; `publishing finish` names a withdrawal of the run's goal.
+- **`SUPERSEDED` and `serves_goals`:** serving an earlier version of a goal draws no `SUPERSEDED`
+  finding.
+- **The record browser** groups a goal's versions: its page lists the work of every version.
+
+- **`serves_goals` is a convention**, no longer experimental (`tools/CANONICAL.md`). It stays a
+  list; runs of a skill built on Symposium serve one goal alone.
+- **The extraction procedure's `import_method` says six things** (`tools/sop/extraction.md`):
+  first, the source publication, linked by address.
+
 ## [Symposium Skill 0.4.1] - 2026-11-16
 
 Works with Data Server 0.2.1.

@@ -150,6 +150,52 @@ def test_a_servers_status_takes_no_session(server, skill, suite, tmp_path):
     )
 
 
+def test_eligible_takes_no_session(server, skill, suite, tmp_path):
+    """`data eligible` reads a server for the sessions a file names, with no session chosen."""
+    symposium = suite.home / ".symposium"
+    for community in ("demo", "second"):
+        skill.ok(
+            tmp_path,
+            "bootstrap",
+            "--community-file",
+            community_file(tmp_path, server, community),
+        )
+    shutil.rmtree(symposium / "current")
+    held = [
+        json.loads(p.read_text())
+        for p in sorted(symposium.glob("admin/*/*/.symposium/context.json"))
+    ]
+    held = [h for h in held if h.get("community")]
+    listed = tmp_path / "sessions.json"
+    listed.write_text(
+        json.dumps(
+            [
+                {"community": h["community"], "handle": h["handle"], "home": None}
+                for h in held
+            ]
+        )
+    )
+    out = skill.ok(
+        tmp_path,
+        "data",
+        "eligible",
+        "--data-server-url",
+        server.url,
+        "--server-id",
+        held[0]["server_id"],
+        "--sessions",
+        listed,
+        "--access",
+        "read",
+        "--depth",
+        "community",
+    )
+    assert [c["community"] for c in out["communities"]] == ["demo", "second"]
+    assert not (
+        tmp_path / ".symposium"
+    ).exists()  # no runtime left in the caller's folder
+
+
 def test_a_server_that_does_not_answer_is_said_so(skill, tmp_path):
     with socket.socket() as unused:
         unused.bind(("127.0.0.1", 0))
@@ -162,11 +208,50 @@ def test_a_server_that_does_not_answer_is_said_so(skill, tmp_path):
 def test_usage_and_an_unknown_command(skill, tmp_path):
     usage = skill.ok(tmp_path, "--help")
     assert usage["usage"].startswith(
-        "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|access|"
+        "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|"
+        "goal-chooser|publishing|access|"
     )
     assert "[--user-context <user_context>]" in usage["usage"]
     code, out = skill(tmp_path, "frobnicate")
     assert code == 1 and "unknown command 'frobnicate'" in out["error"]
+
+
+def test_run_goal_chooser_and_publishing_work_with_no_session(skill, tmp_path):
+    """A skill's runs, its goal chooser and its publishing are machine-local: no current
+    community session is needed."""
+    started = skill.ok(
+        tmp_path, "run", "start", "--skill", "symposium-example", "--short-name", "x"
+    )
+    assert started["action"] == "created" and started["short_name"] == "x"
+    assert (
+        skill.ok(tmp_path, "run", "current", "--skill", "symposium-example")["run"]
+        == (started["run"])
+    )
+    absent = skill.ok(
+        tmp_path,
+        "goal-chooser",
+        "response",
+        "--skill",
+        "symposium-example",
+        "--call-site",
+        "a.b",
+    )
+    assert absent == {"call_site": "a.b", "status": "absent"}
+    code, out = skill(tmp_path, "publishing", "status", "--skill", "symposium-example")
+    assert code == 1 and "publishing start" in out["error"]
+    # goal-supersede finds the publisher's session itself: with none, it names that
+    code, out = skill(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        "g_v1",
+        "--reason",
+        "r",
+        "--publisher-handle",
+        "nobody",
+        "--withdraw",
+    )
+    assert code == 1 and "no session of nobody" in out["error"]
 
 
 def test_a_workflow_command_without_a_session_names_setup_and_admin_config(
@@ -214,6 +299,116 @@ def test_the_workflow_through_the_skill_from_any_directory(
     assert code == 0 and "+1: lyra_note_seed_v1" in out, out
     vega = suite.home / ".symposium" / "member" / "demo" / "vega"
     assert (vega / "record" / "lyra_note_seed_v1.json").exists()
+
+
+def test_goal_supersede_through_the_gate(server, skill, suite, tmp_path):
+    """`/symposium goal-supersede` end to end on a data server (reference/GOAL_GRAPH.md,
+    "Superseding a goal"): a goal revised, then withdrawn, each next version accepted by the gate;
+    `goals` follows the latest version; a withdrawn goal is refused another version."""
+    spec = community_file(tmp_path, server, "demo", ["lyra"])
+    invites = skill.ok(tmp_path, "bootstrap", "--community-file", spec)["invite_files"]
+    for invite in invites:
+        skill.ok(tmp_path, "setup", "--invite-file", invite)
+    v1 = "lyra_principal_panel_goal_v1"
+    goal = tmp_path / f"{v1}.json"
+    goal.write_text(
+        json.dumps(
+            {
+                "artifact": {
+                    "name": v1,
+                    "type": "ResearchGoal",
+                    "specification_version": "1.0",
+                    "published_by": "@lyra",
+                    "created": None,
+                    "groundable": False,
+                    "authors": ["lyra"],
+                    "title": "The panel",
+                    "text": "Does the panel replicate?",
+                    "skill": "example-skill",
+                    "short_name": "panel",
+                },
+                "objects": [],
+                "relationships": [],
+            }
+        )
+    )
+
+    def gate():
+        skill.ok(tmp_path, "use", "demo", "steward")
+        code, out = report(suite, tmp_path, "gate")
+        assert code == 0 and "ACCEPTED" in out, out
+        skill.ok(tmp_path, "use", "demo", "lyra")
+        assert report(suite, tmp_path, "sync")[0] == 0
+
+    skill.ok(tmp_path, "use", "demo", "lyra")
+    code, out = report(suite, tmp_path, "publish", goal, "--role", "principal")
+    assert code == 0, out
+    gate()
+
+    revision = tmp_path / "revision.json"
+    revision.write_text(
+        json.dumps({"text": "Does the panel replicate in the second cohort?"})
+    )
+    revised = skill.ok(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Names the cohort.",
+        "--publisher-handle",
+        "lyra",
+        "--goal-file",
+        revision,
+    )
+    assert revised["superseding"] == "lyra_principal_panel_goal_v2"
+    gate()
+    [listed] = skill.ok(tmp_path, "goals")["goals"]
+    assert listed["name"] == "lyra_principal_panel_goal_v2"
+    assert (
+        listed["properties"]["text"] == "Does the panel replicate in the second cohort?"
+    )
+    assert listed["properties"]["skill"] == "example-skill"
+    assert listed["properties"]["supersedes"] == [f"@{v1}"]
+
+    withdrawn = skill.ok(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Answered elsewhere.",
+        "--publisher-handle",
+        "lyra",
+        "--withdraw",
+    )
+    assert (
+        withdrawn["superseding"] == "lyra_principal_panel_goal_v3"
+        and withdrawn["withdrawn"]
+    )
+    gate()
+    assert skill.ok(tmp_path, "goals")["goals"] == []
+    every = skill.ok(tmp_path, "goals", "--versions")["goals"]
+    assert [g["name"] for g in every] == [
+        v1,
+        "lyra_principal_panel_goal_v2",
+        "lyra_principal_panel_goal_v3",
+    ]
+    assert (
+        every[-1]["supersedes_rationale"] == "Withdrawn by @lyra: Answered elsewhere."
+    )
+    code, out = skill(
+        tmp_path,
+        "goal-supersede",
+        "--goal",
+        v1,
+        "--reason",
+        "Again.",
+        "--publisher-handle",
+        "lyra",
+        "--withdraw",
+    )
+    assert code == 1 and "a withdrawal is final" in out["error"]
 
 
 def test_use_lists_switches_and_refuses_what_a_session_does_not_hold(

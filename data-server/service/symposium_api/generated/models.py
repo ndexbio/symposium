@@ -621,6 +621,35 @@ class SubmissionStreamEvent(RootModel[Union[SubmissionStreamEvent1, HeartbeatEve
     root: Union[SubmissionStreamEvent1, HeartbeatEvent]
 
 
+class Access(StrEnum):
+    read = "read"
+    publish = "publish"
+
+
+class Depth(StrEnum):
+    community = "community"
+    goal = "goal"
+
+
+class MembershipEntry(BaseModel):
+    community: str
+    handle: Handle
+    signature: Annotated[
+        str,
+        Field(
+            description="The Ed25519 signature, base64url, of the UTF-8 text `<community>|<handle>`."
+        ),
+    ]
+
+
+class MembershipGoal(BaseModel):
+    name: Annotated[str, Field(description="The goal's latest version.")]
+    title: Annotated[
+        str, Field(description="Its `title`, or empty where it carries none.")
+    ]
+    created: str
+
+
 class AssignedRole(BaseModel):
     role: str
     collections: Annotated[Optional[List[str]], Field(...)]
@@ -726,3 +755,41 @@ class SubmissionResource(BaseModel):
 
 class SubmissionPage(Page):
     items: List[SubmissionResource]
+
+
+class MembershipsIn(BaseModel):
+    access: Annotated[
+        Access,
+        Field(description="The grant each entry's user must hold in its community."),
+    ]
+    depth: Annotated[
+        Depth,
+        Field(description="`goal` also lists each community's current research goals."),
+    ]
+    where: Annotated[
+        Optional[Dict[str, str]],
+        Field(
+            description="Properties a goal's latest version carries, each with this value."
+        ),
+    ] = None
+    entries: Annotated[List[MembershipEntry], Field(max_length=500, min_length=1)]
+
+
+class MembershipCommunity(BaseModel):
+    community: Annotated[
+        str, Field(description="The community, as the entry named it.")
+    ]
+    user_context: Annotated[
+        str, Field(description="`<community>/<handle>` of the entry to use there.")
+    ]
+    goals: Annotated[
+        Optional[List[MembershipGoal]],
+        Field(description="Its current research goals; at `depth: goal` only."),
+    ] = None
+
+
+class Memberships(BaseModel):
+    server_id: Annotated[
+        str, Field(description="The server's id, as `/status` reports it.")
+    ]
+    communities: List[MembershipCommunity]

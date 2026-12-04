@@ -1,0 +1,213 @@
+"""`symposium-data eligible`, in-process against a small local server that answers
+`POST /v1/memberships` as a test sets it: one call, what it sends, and how every failure is
+reported."""
+
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from suite import load_cli
+from symposium_data.auth import PublicKeys
+
+main = load_cli()
+
+SERVER_ID = "srv-1"
+
+
+class Memberships:
+    """Answers `POST /v1/memberships` with `code` and `body` after `delay` seconds; records
+    every request it receives as (method, path, parsed body)."""
+
+    def __init__(self, code=200, body=None, delay=0.0):
+        self.requests = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length) if length else b""
+                fake.requests.append(
+                    (self.command, self.path, json.loads(raw) if raw else None)
+                )
+                time.sleep(delay)
+                payload = json.dumps(body if body is not None else {}).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            do_GET = do_POST = answer
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def close(self):
+        self.server.shutdown()
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A HOME of its own, whose keystore holds lyra's key in demo, vega's in other, and the
+    server-level root's."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "test-passphrase")
+    store = main.Keystore(SERVER_ID)
+    store.create("demo", "lyra")
+    store.create("other", "vega")
+    store.create(main.ADMIN_SCOPE, "root")
+    return tmp_path
+
+
+SESSIONS = [
+    {"community": "demo", "handle": "lyra", "home": "demo"},
+    {"community": "other", "handle": "vega", "home": "other"},
+    {"community": "demo", "handle": "root", "home": None},
+]
+
+
+def run(home: Path, url: str, capsys, sessions=SESSIONS, *extra) -> tuple[int, dict]:
+    path = home / "sessions.json"
+    path.write_text(json.dumps(sessions))
+    code = main.main(
+        [
+            "eligible",
+            "--data-server-url",
+            url,
+            "--server-id",
+            SERVER_ID,
+            "--sessions",
+            str(path),
+            "--access",
+            "read",
+            "--depth",
+            "goal",
+            *extra,
+        ]
+    )
+    return code, json.loads(capsys.readouterr().out)
+
+
+ANSWER = {
+    "server_id": SERVER_ID,
+    "communities": [
+        {
+            "community": "demo",
+            "user_context": "demo/lyra",
+            "goals": [{"name": "g_v2", "title": "T", "created": "2026-11-02"}],
+        }
+    ],
+}
+
+
+def test_one_post_carries_a_signed_entry_per_session_and_prints_the_answer(
+    home, capsys
+):
+    fake = Memberships(body=ANSWER)
+    try:
+        code, out = run(home, fake.url, capsys, SESSIONS, "--where", "skill=s")
+    finally:
+        fake.close()
+    assert code == 0 and out == ANSWER
+    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/memberships")]
+    body = fake.requests[0][2]
+    assert body["access"] == "read" and body["depth"] == "goal"
+    assert body["where"] == {"skill": "s"}
+    store, verifier = main.Keystore(SERVER_ID), PublicKeys()
+    assert [(e["community"], e["handle"]) for e in body["entries"]] == [
+        ("demo", "lyra"),
+        ("other", "vega"),
+        ("demo", "root"),
+    ]
+    for e, s in zip(body["entries"], SESSIONS):
+        jwk = store.public_jwk(s["home"] or main.ADMIN_SCOPE, s["handle"])
+        message = f"{e['community']}|{e['handle']}".encode()
+        assert verifier.verify(jwk, message, e["signature"])
+
+
+def test_a_session_whose_key_is_missing_is_skipped(home, capsys):
+    fake = Memberships(body=ANSWER)
+    sessions = [*SESSIONS, {"community": "demo", "handle": "ghost", "home": "demo"}]
+    try:
+        code, _ = run(home, fake.url, capsys, sessions)
+    finally:
+        fake.close()
+    assert code == 0
+    assert "ghost" not in [e["handle"] for e in fake.requests[0][2]["entries"]]
+
+
+def test_with_no_key_nothing_is_sent(home, capsys):
+    fake = Memberships(body=ANSWER)
+    try:
+        code, out = run(
+            home, fake.url, capsys, [{"community": "x", "handle": "ghost", "home": "x"}]
+        )
+    finally:
+        fake.close()
+    assert code == 0 and out == {"server_id": SERVER_ID, "communities": []}
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("status", [404, 405])
+def test_a_server_without_memberships_is_incompatible(home, capsys, status):
+    fake = Memberships(code=status, body={"detail": "Not Found"})
+    try:
+        code, out = run(home, fake.url, capsys)
+    finally:
+        fake.close()
+    assert code == 1 and out["kind"] == "incompatible" and out["status"] == status
+    assert (
+        out["error"] == f"incompatible data server: {fake.url} must be at least 0.2.2"
+    )
+
+
+def test_a_different_server_id_is_a_mismatch_and_its_answer_is_dropped(home, capsys):
+    fake = Memberships(body={**ANSWER, "server_id": "srv-2"})
+    try:
+        code, out = run(home, fake.url, capsys)
+    finally:
+        fake.close()
+    assert code == 1 and out["kind"] == "server_id_mismatch"
+    assert "srv-2" in out["error"] and SERVER_ID in out["error"]
+    assert "communities" not in out
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 422, 500, 503])
+def test_any_other_refusal_relays_the_server_s_detail(home, capsys, status):
+    fake = Memberships(code=status, body={"detail": f"refused {status}"})
+    try:
+        code, out = run(home, fake.url, capsys)
+    finally:
+        fake.close()
+    assert code == 1
+    assert out == {"error": f"refused {status}", "status": status, "kind": "refused"}
+
+
+def test_a_server_that_does_not_answer_is_unreachable(home, capsys):
+    fake = Memberships()
+    url = fake.url
+    fake.close()
+    fake.server.server_close()
+    code, out = run(home, url, capsys)
+    assert code == 1 and out["kind"] == "unreachable"
+    assert out["error"].startswith(f"the data server at {url} does not answer")
+
+
+def test_a_server_that_never_replies_times_out_as_unreachable(
+    home, capsys, monkeypatch
+):
+    monkeypatch.setattr(main, "ELIGIBLE_TIMEOUT_SECONDS", 0.5)
+    fake = Memberships(body=ANSWER, delay=3)
+    try:
+        code, out = run(home, fake.url, capsys)
+    finally:
+        fake.close()
+    assert code == 1 and out["kind"] == "unreachable"
+    assert "does not answer" in out["error"]

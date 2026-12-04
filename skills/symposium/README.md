@@ -12,7 +12,7 @@ shell on the server.
 `make deploy-local` from a clone of the repository. The skill's `toolchain/` holds the repository's Symposium base at its
 repository paths: the specification, the tools and their docs, roles, policies and SOPs, the
 worked examples and the conformance suite. The CLI ships inside it (`toolchain/tools/symposium-data/`), and
-the host needs only Python 3.9+: nothing goes on `PATH`. The first command of an agent session
+the host needs only Python 3.9+: nothing goes on `PATH`. Python 3.15 or later is suggested for the host, on Windows especially: from 3.15 Python reads and writes files as UTF-8 by default, so non-ASCII text in the files an agent writes (a goal's title, a question) is read as written. On earlier versions Windows reads them in its own code page; Python 3.9 and later run the skill all the same. The first command of an agent session
 prepares the skill's Python runtime: on the machine's first session it builds the skill's own
 environment, `.venv`, from PyPI (so that first command needs network access), and every later
 session reuses it.
@@ -76,6 +76,7 @@ the community's record.
 | `/symposium serve [<record dir>] [--port N]` | Browse the session's `record/` (or the record directory given) at `http://localhost:8760` (or `--port`), titled with the session's community (or `--title`) and rebuilt whenever it changes. It stops with an error when there is no the session's `record/`: run `sync` first. |
 | `/symposium data <command> …` | Direct data work through the CLI: `put`, `get`, `version`, `delete`, `stat`, `versions`, `changes`, `find name\|hash\|meta`, `verify`, `collection list\|create\|set-public`, `owner whoami\|rotate`. `/symposium data <command> --help` shows its options. |
 | `/symposium access` | Your access roles and grants in this session, and the six roles. |
+| `/symposium --help [--check-min-version <version>]` | The commands, the data server image and the local data server. With `--check-min-version`, the minimum Symposium skill version a skill built on this one declares: `version_check`, first, says whether this skill meets it and, in its `statement`, what to do; a mismatch is a warning, and versions other than plain `MAJOR.MINOR.PATCH` are not compared ([`SKILL.md`](SKILL.md), "Get Help"). |
 | `/symposium invite --handle <h> --access <role>[:<collections>] --out <file> [--hours N]` | `community-admin` (in its community) or a server admin: one invite file, carrying access roles the server applies when `<h>` joins; root invites server admins with `--access server-admin`. From a server-wide session, `--community <c>` names the community. `invite list --out-dir <dir>` writes every pending one. |
 | `/symposium assign\|unassign (--handle <h>\|--api-key <id>) --access <role>[:<collections>]` | Add or remove access roles, or some collections of one; who may change what is in [RBAC.md](toolchain/data-server/RBAC.md#who-may-change-access). A collection's owner shares it read-only this way. |
 | `/symposium users list` | Anyone in the community: its users, removed ones marked, each with its roles, and the server-level users; `--server`, root's view of the server-level users and their roles. |
@@ -211,3 +212,7 @@ The detailed guide is [`reference/PORT_NDEX.md`](reference/PORT_NDEX.md).
   already hold. What the
   exported root owned becomes the new server's root's.
 - Volume or PVC snapshots of the data server are the other backup.
+
+## Authors
+
+Original author: Dexter Pratt. Contributing author: Shawn Reuland.

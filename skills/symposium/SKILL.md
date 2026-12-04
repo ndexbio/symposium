@@ -1,8 +1,9 @@
 ---
 name: symposium
-description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, and port, export or import a community. Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
+description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, and answer a question from what the user's Symposium communities hold, from the research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
 license: MIT
 metadata:
+  author: "UC San Diego Trey Ideker Lab"
   version: "0.0.0-dev"
 ---
 
@@ -39,7 +40,7 @@ A command the session's roles do not allow is refused with the grant it takes an
 
 Read this before running commands side by side: from several agents, from sub-agents, or as several members.
 
-**Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values.
+**Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values. [`reference/RUNS.md`](reference/RUNS.md) sets out how a run is kept, by a skill built on this one or by Symposium itself, with the `run` commands.
 
 **User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one. `/symposium use` alone lists every user context on the machine, each with its roles, its folder, whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else.
 
@@ -100,11 +101,16 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `use-community <community> [--handle <h>]` | server-admin | a session for an existing community |
 | `use [[<community>] <handle>]` | anyone | make that session this agent session's current one; alone, list every session on the machine, each with its `user_context` |
 | `agent-session [<pid>]` | anyone | this agent session's `pid` and `started`; with a PID, that process's, and whether it is `running` |
+| `run <start\|current\|list\|resume\|finish\|remove\|prune> --skill <skill> …` | a skill built on this one, or Symposium itself for asking the record | that skill's runs on this machine: start or take up a run, `--pool` for a scratch run, which agent process holds it, how long it is kept ([`reference/RUNS.md`](reference/RUNS.md)) |
+| `goal-chooser <capture\|page\|response> --skill <skill> --call-site <call site>` | a skill built on this one, or Symposium itself for asking the record | check a call site's saved request and print the first page of what its dialog offers; print another page (`page --at <key>`); print the saved response ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
+| `publishing <start\|publish\|status\|finish> --skill <skill> …` | a skill built on this one | a run's publishing: its one community and one goal, the gate, each submission, its state across sittings ([`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md)) |
 | `access` | anyone | the six access roles, and the session's own roles and grants |
 | `publish [--role <role>] <artifact.json>` | community-member | sync (listing Messages to you, as `sync` does), validate against the record as it stands, then submit to the gate; `--roles` lists the publishing roles |
 | `validate [--role <role>] <artifact.json>` | community-member | the same checks as `publish`, submitting nothing (`publish --check`) |
 | `sync [--watch [--take-over]\|--messages\|--replies]` | anyone in the community | bring the session's `record/`, its copy of the record, up to date; list the gate's replies to you, and each Message whose `recipients` include you (`message for you from @<sender>: <title> (@<name>)`), once; `--messages` lists every Message to you again, and `--replies` every reply from the gate with the artifact it is about, newest first, new ones marked; `--watch` keeps running (see below) |
 | `gate [--dry-run\|--verify\|--rebuild\|--watch [--take-over]]` | community-admin, gate-keeper | accept or reject the submissions waiting in `inbox`; `--verify` compares the session's `record/` with the record, `--rebuild` rebuilds the gate's caches from the server, `--watch` runs a pass every `SYMPOSIUM_POLL` seconds (default 30) and keeps running (see below) |
+| `goals [--where <property>=<value> …] [--versions]`, `graph --goal <name> … [--type <type>] [--versions]`, `provenance --artifact <name>`, `check-goal --goal <name>` | anyone in the community | read goals and their graphs from the session's `record/`: the goals by their latest versions, filtered by property, withdrawn goals left out; the artifacts a goal owns and cites, over every version of the goal; how one artifact was made; whether a goal keeps the one-goal rule for runs; every version with `--versions`. Nothing is written ([`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md)) |
+| `goal-supersede --goal <g> --reason <text> --publisher-handle <h> (--goal-file <new.json> \| --withdraw)` | a member holding `publish` | revise a goal's wording, or withdraw it, by publishing its next version through the gate; nothing is removed ([`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal") |
 | `serve [<record dir>] [--port N]` | anyone | browse the session's `record/` (or the record directory given) at `http://localhost:8760`, titled with the session's community and rebuilt as it changes; keeps running (see below) |
 | `invite --handle <h> --access <role>[:<collections>] [--community <c>] --out <file>`, `invite list --out-dir <dir>` | community-admin, server-admin (root for `server-admin`) | an invite file; the server gives the roles stored with it when the person joins; every pending invite written again. From a server-wide session, `--community` names the community a community role invites into |
 | `assign`, `unassign` `(--handle <h> \| --api-key <id>) --access <role>[:<collections>]` | community-admin; an owner, for `community-observer` on its own collections | add or remove access roles, or some collections of one |
@@ -164,7 +170,7 @@ at `http://127.0.0.1:8790` does not answer), follow these steps in order, runnin
 exactly as written. Each is one line, the same in bash, zsh and PowerShell.
 
 1. **Get the image.** Run `/symposium --help`. Its `data_server_image` value is the complete
-   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.1`.
+   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.2`.
    Call it `<IMAGE>`. Its tag is the data server version this skill was built for. Use the
    value exactly as printed.
 2. **Look for the container, and only that one:**
@@ -263,7 +269,17 @@ above start it again on the same state.
 4. **Work:** `/symposium sync`, `/symposium validate`, `/symposium publish` and `/symposium serve` ([using the skill](README.md#1-using-the-skill)).
 
 ### Get Help
-`/symposium --help` 
+`/symposium --help [--check-min-version <version>]`
+
+`/symposium --help`, with any arguments after it, runs `scripts/main.py --help` with them. With
+`--check-min-version <version>` (or `--check-min-version=<version>`), the minimum Symposium skill version a skill built on this one
+declares, the output carries `version_check` first: `result` (`version success` or `version
+mismatch`), `installed` (this skill's version, `metadata.version` above), `required`, `compared`,
+and `statement`, one sentence saying what to do; relay the statement word for word. The versions
+are compared only where both are plain `MAJOR.MINOR.PATCH`, numerically; any other version (a
+`-dev` build, a prerelease, a missing value) gives `version success`, not compared. A mismatch is a
+warning: every case exits 0, and the run goes on. This compares the Symposium skill's version,
+apart from the data server's, which `data_server_image` names.
 
 
 ### Symposium Usage Examples
@@ -391,3 +407,10 @@ Read exactly one of these; they are long.
 | Check a record directory or artifacts against the specification | [`toolchain/tools/validate_record.py`](toolchain/tools/validate_record.py) (a record directory, in publication order) and [`toolchain/tools/check_refused.py`](toolchain/tools/check_refused.py) (artifacts that must be refused) |
 | Check that this toolchain behaves as specified | [`toolchain/tools/conformance.py`](toolchain/tools/conformance.py), run from `toolchain/tools/` |
 | Run or deploy a data server, port, export or import | [`README.md`](README.md) |
+| Keep a run, for a skill built on this one or for asking the record: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
+| Publish from a run: its one community and one goal, the gate, each submission (`publishing …`) | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
+| Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |
+| Ask a question of the record: what the research in my communities says about a topic, a finding or a verdict, from the goals I choose | [`reference/ASK_THE_RECORD.md`](reference/ASK_THE_RECORD.md) |
+| Find which artifacts belong to a goal — its graph — and read goals, graphs and provenance from the record | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md) |
+| Revise or supersede a research goal | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal" |
+| Withdraw, retire, stop, delete or remove a research goal | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal", `goal-supersede --withdraw` |

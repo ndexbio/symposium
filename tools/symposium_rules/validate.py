@@ -95,6 +95,10 @@ EMBED_REFUSE = 250 * 1024
 NAME_FORBIDDEN = re.compile(r"[.#]")
 CITATION_RE = re.compile(r"\]\(\s*(?:<(@[^>]+)>|(@[^)\s]+))\s*\)")
 CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
+# A Markdown link's target, and the targets a reader can follow: an address (`@name`, bare or in
+# angle brackets), a URL or other scheme (`https:`, `doi:`, `mailto:`), or an anchor (`#…`).
+LINK_RE = re.compile(r"\]\(([^)\n]*)\)")
+FOLLOWABLE_RE = re.compile(r"\s*<?\s*(?:@|#|[A-Za-z][A-Za-z0-9+.-]*:)")
 HEADER_REQUIRED = ("name", "type", "created", "published_by", "specification_version")
 
 
@@ -1015,7 +1019,10 @@ def check_corpus(a, index, members, record_names):
         # on the replacement's own `created`: an artifact published BEFORE its target was
         # superseded did nothing wrong and must not start emitting findings when a v2 appears.
         repl = replaced_by.get(info["artifact"])
-        if repl and repl.get("name") != name and repl.get("name") not in _mentions:
+        # Serving an earlier version of a goal is serving the goal (GOAL_GRAPH.md): a run that
+        # opened under `_v1` keeps naming it after `_v2`, and is not reaching for stale content.
+        serves_a_goal = ctx == "header serves_goals" and info["rec"]["type"] == "ResearchGoal"
+        if repl and not serves_a_goal and repl.get("name") != name and repl.get("name") not in _mentions:
             r_when = parse_instant(repl.get("created"))
             if mine and r_when and r_when < mine:
                 f.append(
@@ -1127,6 +1134,25 @@ def check_corpus(a, index, members, record_names):
                 )
             )
 
+    # A goal's next version keeps the `skill` of the version it supersedes (tools/CANONICAL.md):
+    # `skill` says which skill's run opened the goal, and a version cannot change that. This is
+    # all the gate knows of goal supersession.
+    if h.get("type") == "ResearchGoal":
+        for s_ in h.get("supersedes") or []:
+            ok_, info_, _ = resolve(s_, index, members)
+            if not ok_ or info_.get("kind") == "member" or info_["rec"]["type"] != "ResearchGoal":
+                continue
+            prior = (info_["rec"].get("header") or {}).get("skill")
+            if prior is not None and h.get("skill") != prior:
+                f.append(
+                    finding(
+                        "GOAL",
+                        "FAIL",
+                        f"supersedes '{info_['artifact']}', a goal of the skill {prior!r}, and "
+                        f"carries `skill` {h.get('skill')!r}: a goal's next version keeps its skill",
+                    )
+                )
+
     for n, o in objs.items():
         if o["type"] == "Ground":
             check_addr(o.get("citation", ""), f"Ground '{n}'", True)
@@ -1148,6 +1174,17 @@ def check_corpus(a, index, members, record_names):
             v = CODE_SPAN_RE.sub(" ", v)
             for m in CITATION_RE.finditer(v):
                 check_addr(m.group(1) or m.group(2), f"{scope}.{k} citation", False)
+            # A link a reader cannot follow: its target is neither an address, a URL nor an
+            # anchor — an unfilled template (`%s`, `{}`), an empty target, a local path.
+            for target in sorted({t for t in LINK_RE.findall(v) if not FOLLOWABLE_RE.match(t)}):
+                f.append(
+                    finding(
+                        "CITATION",
+                        "REVIEW",
+                        f"{scope}.{k}: the link target '{target}' is neither an address nor a "
+                        f"URL — write [text](@name) or [text](https://…) (profile 3.1)",
+                    )
+                )
             bare = re.findall(r"(?<![\w(<])@[A-Za-z0-9_]+", CITATION_RE.sub("", v))
             for b in set(bare):
                 f.append(
@@ -1158,6 +1195,48 @@ def check_corpus(a, index, members, record_names):
                         f"validated — write [text]({b}) (profile 3.1)",
                     )
                 )
+    f += unlinked_publication(h, index)
+    return f
+
+
+def unlinked_publication(h, index):
+    """An imported Data artifact links the publication it was taken from: the first thing its
+    `import_method` says (tools/sop/extraction.md, "What `import_method` must say"). Where its
+    `import_method` names a publication the record holds — by a hash one of that publication's
+    Contents records, or by its identifier — and links no address of it, the edge a reader
+    follows from the material to its source is missing. REVIEW: surfaced before submission,
+    never gates."""
+    if h.get("type") != "Data" or not h.get("import_method") or h.get("inputs"):
+        return []
+    text = str(h["import_method"])
+    linked = set()
+    for m in re.finditer(r"(?<![\w(<])(@[A-Za-z0-9_]+)|" + CITATION_RE.pattern, text):
+        p = parse_address(m.group(1) or m.group(2) or m.group(3))
+        if p:
+            linked.add(p["root"])
+    low = text.lower()
+    f = []
+    for pname, rec in index.items():
+        if rec.get("type") != "ScientificPublication" or pname in linked:
+            continue
+        marks = [("hash", str(o["sha256"]).lower()) for o in rec["methods"].values()
+                 if len(str(o.get("sha256") or "")) == 64]
+        for k in ("identifier", "doi", "pmid"):
+            ident = str(rec["header"].get(k) or "").lower()
+            bare_ident = ident.split(":", 1)[1] if k == "identifier" and ":" in ident else ident
+            if len(bare_ident) >= 6:
+                marks.append(("identifier", bare_ident))
+        what = next((kind for kind, mark in marks if mark in low), None)
+        if what:
+            f.append(
+                finding(
+                    "SOURCE",
+                    "REVIEW",
+                    f"import_method names the publication '{pname}' by its {what} but does not "
+                    f"link it; cite it as [its publication](@{pname}) "
+                    f"(tools/sop/extraction.md, \"What `import_method` must say\")",
+                )
+            )
     return f
 
 

@@ -18,6 +18,14 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            `user_context` that names it
     agent-session [<pid>]                  this agent session: its agent process's PID and start
                                            time; with a PID, that process's, and whether it runs
+    run <start|current|list|resume|finish|remove|prune> --skill <skill> …
+                                           a skill's runs on this machine (reference/RUNS.md)
+    goal-chooser <capture|page|response> --skill <skill> --call-site <call site>
+                                           the goal chooser's request, pages and response for one
+                                           call site of a run (reference/GOAL_CHOOSER.md)
+    publishing <start|publish|status|finish> --skill <skill> …
+                                           a skill run's publishing: its community, its goal,
+                                           the gate, each submission (reference/PUBLISHING_RUNS.md)
     access                                 your access roles and grants, and the six roles
     publish [--role <role>] <artifact.json>
                                            community-member: submit an artifact to the gate
@@ -51,6 +59,9 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            each carrying access roles (`--access`)
     data <symposium-data command …>        direct data work: put, get, collection, find, …
     data status --data-server-url <url>    a server's status, in either mode: it takes no session
+    data eligible --data-server-url <url> --server-id <id> --sessions <file> …
+                                           the communities a server answers for the sessions
+                                           a file names, in one call: it takes no session
 
 `publish`, `validate`, `sync`, `gate` and `serve` print a free-text report, and their exit
 code is the result (0 = done); every other command prints one JSON object. Any command that
@@ -77,10 +88,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+import goal_chooser
+import goal_supersede
+import publishing
+import runs
 from long_running import LongRunning
 from runtime import Runtime, RuntimeUnavailable
 from sessions import SessionError, Sessions
@@ -116,13 +132,82 @@ WORKFLOW = {
     "gate": "gate.py",
     "serve": "serve.py",
 }
+# the goal commands: one tool, the command its first argument (reference/GOAL_GRAPH.md)
+GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
-    "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|access|publish|"
-    "validate|sync|gate|serve|invite|assign|unassign|users|rebind-key|suspect-after|purge|"
+    "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|goal-chooser|"
+    "publishing|access|publish|"
+    "validate|sync|gate|serve|goals|graph|provenance|check-goal|goal-supersede|invite|assign|unassign|users|"
+    "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
     "[--user-context <user_context>]    "
-    "e.g. /symposium setup --invite-file <file>"
+    "e.g. /symposium setup --invite-file <file>    "
+    "--help [--check-min-version <version>]: with the flag, `version_check` says whether this "
+    "skill meets a skill's minimum, and what to do"
 )
+#: a version that can be compared: plain MAJOR.MINOR.PATCH
+PLAIN_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+RELEASES = "https://github.com/ndexbio/symposium/releases"
+
+
+def installed_version(skill_md: Path) -> str | None:
+    """The Symposium skill's own version: `metadata.version` in its SKILL.md frontmatter, as the
+    build stamps it; None where the file or the value is missing."""
+    try:
+        text = skill_md.read_text()
+    except OSError:
+        return None
+    if not text.startswith("---\n"):
+        return None
+    front = text[4 : text.find("\n---", 4)]
+    inside = False
+    for line in front.splitlines():
+        if re.match(r"^metadata:\s*$", line):
+            inside = True
+        elif line and not line[0].isspace():
+            inside = False
+        elif inside and (m := re.match(r'^\s+version:\s*"?([^"\s]+)"?\s*$', line)):
+            return m.group(1)
+    return None
+
+
+def version_check(installed: str | None, required: str | None) -> dict:
+    """The Symposium skill's version against a skill's minimum, as SKILL.md, "Get Help", sets
+    out: compared only where both are plain MAJOR.MINOR.PATCH; a mismatch only where the
+    installed one is lower; every other case a success."""
+    compared = bool(
+        installed
+        and required
+        and PLAIN_VERSION.match(installed)
+        and PLAIN_VERSION.match(required)
+    )
+    if not compared:
+        statement = (
+            f"Version success: the installed Symposium skill reports version {installed} and "
+            f"this skill asks for {required}; one of them is not a plain MAJOR.MINOR.PATCH "
+            "version, so they are not compared. Go on."
+        )
+        result = "version success"
+    elif tuple(map(int, installed.split("."))) < tuple(map(int, required.split("."))):
+        statement = (
+            f"Version mismatch: this skill requires the Symposium skill version {required} or "
+            f"later, but the installed Symposium skill reports version {installed}. Tell the "
+            f"user this as a warning, with where to update it: {RELEASES}. Then go on."
+        )
+        result = "version mismatch"
+    else:
+        statement = (
+            f"Version success: the installed Symposium skill is version {installed}, which "
+            f"meets the minimum version {required} this skill requires. Go on."
+        )
+        result = "version success"
+    return {
+        "result": result,
+        "installed": installed,
+        "required": required,
+        "compared": compared,
+        "statement": statement,
+    }
 
 
 def data_server_image() -> str:
@@ -179,6 +264,21 @@ def server_status(rest: list) -> tuple | None:
     return 1, {"error": f"the data server at {url} does not answer: {reason}"}
 
 
+def server_eligible(rest: list) -> int | None:
+    """`data eligible …`, which reads a data server for the sessions a file names rather than as
+    one session: runs the CLI with no session and returns its exit code, its output printed as
+    it is. None for any other command."""
+    if rest[:1] != ["eligible"]:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            cli = Runtime(SKILL, CLI, session=Path(folder)).command()
+        except RuntimeUnavailable as e:
+            print(json.dumps(e.report))
+            return 1
+        return subprocess.run([*cli, *rest], cwd=folder).returncode
+
+
 def command_line(command: str, rest: list, cli: list) -> list | None:
     """The process a /symposium command runs, or None for an unknown command."""
     if command == "setup":
@@ -187,6 +287,8 @@ def command_line(command: str, rest: list, cli: list) -> list | None:
         return [sys.executable, str(TOOLCHAIN / "server" / "bootstrap.py"), *rest]
     if command in WORKFLOW:
         return [sys.executable, str(TOOLCHAIN / "tools" / WORKFLOW[command]), *rest]
+    if command in GOAL_COMMANDS:
+        return [sys.executable, str(TOOLCHAIN / "tools" / "goals.py"), command, *rest]
     if command == "validate":
         return [
             sys.executable,
@@ -208,22 +310,50 @@ def command_line(command: str, rest: list, cli: list) -> list | None:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(
-            json.dumps(
-                {
-                    "usage": USAGE,
-                    "instructions": str(SKILL / "README.md"),
-                    "data_server_image": data_server_image(),
-                    "data_server_local": data_server_local(),
-                }
-            )
-        )
+        answer = {
+            "usage": USAGE,
+            "instructions": str(SKILL / "README.md"),
+            "data_server_image": data_server_image(),
+            "data_server_local": data_server_local(),
+        }
+        flag = "--check-min-version"
+        given = [
+            i
+            for i, a in enumerate(argv[1:], 1)
+            if a == flag or a.startswith(flag + "=")
+        ]
+        if given:
+            # `--check-min-version <v>` or `--check-min-version=<v>`, read alike; first in the
+            # output, so a reader that keeps only its start still has it
+            at = given[0]
+            if argv[at] == flag:
+                required = argv[at + 1] if at + 1 < len(argv) else None
+            else:
+                required = argv[at].split("=", 1)[1]
+            check = version_check(installed_version(SKILL / "SKILL.md"), required)
+            answer = {"version_check": check, **answer}
+        print(json.dumps(answer))
         return 0
     if argv[0] == "data" and (answer := server_status(argv[1:])) is not None:
         print(json.dumps(answer[1]))
         return answer[0]
+    if argv[0] == "data" and (code := server_eligible(argv[1:])) is not None:
+        return code
     command, sessions = argv[0], Sessions()
     sessions.settle()
+    if command in ("run", "goal-chooser", "goal-supersede", "publishing"):
+        # machine-local: a skill's runs, its goal chooser, goal supersession and its publishing
+        # need no current community session; each names the session of every command it runs
+        if command == "run":
+            code, answer = runs.command(argv[1:])
+        elif command == "goal-chooser":
+            code, answer = goal_chooser.command(argv[1:], sessions=sessions)
+        elif command == "goal-supersede":
+            code, answer = goal_supersede.command(argv[1:], sessions=sessions)
+        else:
+            code, answer = publishing.command(argv[1:], sessions=sessions)
+        print(json.dumps(answer))
+        return code
     if command in ("use", "agent-session"):
         answer = sessions.use if command == "use" else sessions.agent_session
         try:

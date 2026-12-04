@@ -86,6 +86,10 @@ COMMUNITY_COMMANDS = {
     "sync",
     "gate",
     "serve",
+    "goals",
+    "graph",
+    "provenance",
+    "check-goal",
     "port",
     "purge",
     "export",
@@ -95,6 +99,7 @@ COMMUNITY_COMMANDS = {
 }
 # options whose value is a path the caller gave, relative to the caller's directory
 PATH_OPTIONS = {
+    "--record",
     "--invite-file",
     "--community-file",
     "--from",
@@ -136,6 +141,8 @@ class Session:
     handle: str
     home: str  # "" for a server-level user
     access: dict
+    data_server_url: str = ""  # the data server the session was made on
+    server_id: str = ""  # that server's id
 
     def label(self) -> str:
         return f"{self.community or 'server'}/{self.handle}"
@@ -254,6 +261,8 @@ class Sessions:
             held.get("handle", ""),
             home or "",
             held.get("access") or {},
+            str(held.get("data-server-url") or "").rstrip("/"),
+            str(held.get("server_id") or ""),
         )
 
     def server_session(self, handle: str) -> Path:

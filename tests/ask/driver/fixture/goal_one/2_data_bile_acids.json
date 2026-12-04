@@ -1,0 +1,27 @@
+{
+ "artifact": {
+  "specification_version": "1.0",
+  "published_by": "@qa_member",
+  "authors": [
+   "qa_member"
+  ],
+  "name": "qa_member_analyst_bile_colon_data_bile_acids_v1",
+  "type": "Data",
+  "title": "Faecal secondary bile acids by diet",
+  "serves_goals": [
+   "@qa_member_principal_bile_colon_goal_v1"
+  ],
+  "description": "Rehearsal fixture for asking the record; illustrative values, not a result.",
+  "values": "diet,deoxycholic_acid_umol_g,lithocholic_acid_umol_g\ncontrol,1.2,0.4\nhigh_fat,3.1,1.1\n"
+ },
+ "objects": [
+  {
+   "name": "csv",
+   "type": "Content",
+   "groundable": true,
+   "description": "The values, held in the `values` property.",
+   "addressing_method": "row=<value of the first column>&col=<column name>. Line 1 is the header."
+  }
+ ],
+ "relationships": []
+}

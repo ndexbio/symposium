@@ -124,10 +124,11 @@ There is no verdict vocabulary and no per-Assertion judgment Object. One `verdic
 
 All directed outward from an Assertion: `depends_on` → Assertion · `grounded_by` → Ground · `assumes` → Assumption.
 
-## 2.1 Community types and properties — this profile's two
+## 2.1 Community types and properties — this profile's three
 
 The specification does not forbid Artifact types it has not defined (§2), nor properties it has
-not defined, and names extensibility as a design principle (§1.2). This profile adds one of each.
+not defined, and names extensibility as a design principle (§1.2). This profile adds one type
+and two properties.
 Both are **community** vocabulary: an Artifact carrying them is conformant, and a Symposium
 running a different profile will not know them.
 
@@ -147,9 +148,17 @@ Declare a `text_span` Content, also non-groundable, so a Member can point at the
 serving rather than at the whole document.
 
 Revision is supersession: a `_v2` naming `_v1` in its `supersedes` list, with a
-`supersedes_rationale`. `supersedes`
-conveys no evidential support and retracts nothing (§1.9), so work published under the earlier
-goal stands, and what it was serving stays legible.
+`supersedes_rationale`, published with `/symposium goal-supersede` (the skill's
+`reference/GOAL_GRAPH.md`, "Superseding a goal"). `supersedes` conveys no evidential support and
+retracts nothing (§1.9), so work published under the earlier goal stands, and what it was serving
+stays legible. A goal's next version carries its `skill` unchanged, and the validator refuses one
+that drops or changes it.
+
+**Withdrawal is supersession too.** A goal is withdrawn when its latest version's
+`supersedes_rationale` begins with exactly `Withdrawn by @<handle>: ` — case-sensitive, a handle
+of a member who has published in the record, a colon and a space; the rest is the reason. Any
+other text is an ordinary rationale. A withdrawn goal is left out of the goals listed by default,
+and its versions and the work serving them stay in the record.
 
 Published by a Member holding [`principal`](roles/principal.md) — a human researcher directing
 the community, on an account that is not the community admin's. The party that sets what must be
@@ -174,12 +183,29 @@ is refused whatever `serves_goals` says. The validator resolves these addresses 
 caught, applies the ordering rule, and REVIEWs an address that names something other than a
 `ResearchGoal`. It does nothing else with them.
 
+**Serving any version of a goal is serving the goal.** A goal's graph holds the work of every
+version of it, and the validator raises no `SUPERSEDED` finding for a `serves_goals` address that
+names an earlier version of a goal.
+
 **It records intent at publication and can never be extended.** Artifacts are immutable. If work
 turns out to serve a goal declared afterwards, that connection is made by the later artifact —
 the goal itself, a Message, or a superseding version — and never by revising this one.
 
-**Status: experimental.** It is here to be tried. If it earns its place it becomes a convention;
-if it does not, it leaves no trace in the specification.
+**Status: convention.** It earned its place: a goal's graph — the artifacts that serve it and
+those they cite — is read from it, by the goal commands the skill's `reference/GOAL_GRAPH.md`
+documents. It stays a list, so an artifact may serve several goals; a run of a skill built on
+Symposium serves one goal alone, as the skill's `reference/PUBLISHING_RUNS.md`, "One community,
+one goal", sets out.
+
+### `skill` (string) — on a `ResearchGoal` a skill's run opened
+
+The name of the skill built on Symposium whose run opened the goal, for example
+`example-skill`. It is set when the goal is opened and carried unchanged by every
+superseding version of it. A skill finds its own goals with it (`goals --where skill=<name>`), and
+the goal chooser lists a skill's goals by it (the skill's `reference/GOAL_CHOOSER.md`). Any further
+property a skill marks its goals with is that skill's own, documented in the skill.
+
+**Status: convention.**
 
 ### `genre` (string) — on an Argument: `finding` or `assessment`
 
@@ -199,7 +225,8 @@ nothing on them said so, leaving a record whose findings a domain reader could n
 The property is bookkeeping, not evidence. It does not change what may be grounded on what, and
 the validator does nothing with it beyond noting a value it does not recognise.
 
-**Status: experimental**, on the same terms as `serves_goals`.
+**Status: experimental.** It is here to be tried. If it earns its place it becomes a convention;
+if it does not, it leaves no trace in the specification.
 
 ## 3. Standard Content methods
 
@@ -299,7 +326,7 @@ The rule above governs references *into the record*. Most documents also need to
 
 **Never invent a target to satisfy the link form.** A markdown link whose target is not a real address and not a real URL is worse than the plain prose it replaced, because it reads as a citation and resolves to nothing. A community briefing once rendered the instruction "read the import-fidelity policy" as a link to `https://example.invalid`, written to satisfy this section when the target was a filesystem path; the document the record held as authoritative then carried a dead pointer to the rule governing every import in the corpus.
 
-If a thing has no address and no URL, name it in backticks or in plain words. Neither the gate nor a reader is expecting a link there.
+If a thing has no address and no URL, name it in backticks or in plain words. Neither the gate nor a reader is expecting a link there. `validate` reviews a link whose target is neither an address, a URL nor an anchor (`#…`), such as an unfilled template `(%s)`, so it is seen before submission.
 
 ## 4. Worked skeleton
 
@@ -369,6 +396,8 @@ Run the whole thing yourself with `make lint`.
 **Content is the seam that makes this tractable.** A Content Object says how a reference is written and what it reaches. It does not say that reaching content means materialising it. A Ground such as `@lyra_ppi_v1#network_node.name=BST2` resolves by *query* against the network rather than by pulling the dataset into an agent's context, so a 500,000-edge interactome is groundable at single-node granularity without any Member ever holding it.
 
 **The consequence to design deliberately.** Query-resolved methods cannot verify offline, so such Grounds would pass locally and be checked only at the gate — and the local validator would stop being a complete preview of the gate's answer. That split is defensible, but it should be chosen rather than discovered.
+
+**A skill may define a type of its own.** The specification allows Artifact types it does not define (spec §2), and a skill built on Symposium may publish one, registering it for its run's publishing roles with `publishing start --role-types` (the skill's `reference/PUBLISHING_RUNS.md`, "A skill's own types"). The gate accepts it with a REVIEW finding that this profile does not define it. Registering a type never makes it groundable: `Analysis`, `NonGroundable` and `Message` are never groundable; a header declaring `groundable: false` makes the whole artifact non-groundable, whatever its type; each Content's `groundable` flag decides which parts may be cited. A type of a skill's own is in none of the fixed lists, so it is groundable unless its header declares `groundable: false`, and the skill states which where it defines the type.
 
 ## 7. Booleans
 

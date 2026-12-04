@@ -33,8 +33,12 @@ DOCKER ?= true
 # The one limit, in seconds, on any wait in any test suite (SYMPOSIUM_TEST_MAX_WAIT to them)
 MAX_PER_TEST_WAIT ?= 120
 NO_DOCKER_SUITES := tests/skills/test_agent_process.py tests/skills/test_sessions.py \
+	tests/skills/test_runs.py tests/skills/test_goal_chooser.py tests/skills/test_publishing.py \
+	tests/skills/test_goal_supersede.py tests/skills/test_help.py \
 	tests/skills/test_long_running.py tests/skills/test_watch_primitives.py \
-	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py tests/api
+	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py \
+	tests/skills/test_procedures.py tests/skills/test_ask_the_record.py tests/api \
+	tests/symposium-data/test_eligible.py
 # The OpenAPI linter for the API contract (api/openapi.yaml), pinned; it runs through npx.
 REDOCLY := 2.59.0
 # names the zip and is stamped into skills/symposium/SKILL.md's frontmatter by the build;

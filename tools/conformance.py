@@ -26,7 +26,8 @@ part of the publishing loop that can be wrong without any Artifact being wrong.
 
 **The browser** is checked for an address landing on the thing it names (`test_browser.py`),
 and **the sync** for the Messages a pass lists to the member they are addressed to
-(`test_sync.py`), each against a stand-in rather than a server.
+(`test_sync.py`), each against a stand-in rather than a server. **The goal commands** are checked
+for each clause of a goal's graph (`test_goals.py`), against records built in the test.
 
 Nothing here needs a network, a server, or credentials.
 """
@@ -223,6 +224,33 @@ EXTERNAL = {
     "relationships": [],
 }
 
+HELD_HASH = "3b1eb1b88621929a670fcc2914aa731fe92c6196ac726d9bc2b13e5c32c69582"
+
+HELD_PAPER = {
+    "artifact": {
+        "name": "agent_vega_okafor2024_v1",
+        "type": "ScientificPublication",
+        "specification_version": V,
+        "published_by": "@agent_vega",
+        "created": "2026-08-01T07:00:00Z",
+        "authors": ["Okafor, N."],
+        "doi": "10.1000/okafor.2024.17",
+        "import_method": "Located at its DOI; the article's XML fetched and hashed.",
+    },
+    "objects": [
+        {
+            "name": "download",
+            "type": "Content",
+            "groundable": False,
+            "description": "The article's XML as fetched.",
+            "addressing_method": "The whole file.",
+            "location": "https://doi.org/10.1000/okafor.2024.17",
+            "sha256": HELD_HASH,
+        }
+    ],
+    "relationships": [],
+}
+
 QUOTE = "ARID1A knockdown raised CHK1 levels"
 
 ARG = {
@@ -315,6 +343,55 @@ SURVEY_V2 = {
     "relationships": [],
 }
 
+GOAL_V1 = {
+    "artifact": {
+        "name": "agent_vega_principal_panel_goal_v1",
+        "type": "ResearchGoal",
+        "specification_version": V,
+        "published_by": "@agent_vega",
+        "created": "2026-08-01T07:40:00Z",
+        "groundable": False,
+        "title": "The panel",
+        "text": "Does the panel replicate?",
+        "skill": "example-skill",
+        "short_name": "panel",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+GOAL_V2 = {
+    "artifact": {
+        **GOAL_V1["artifact"],
+        "name": "agent_vega_principal_panel_goal_v2",
+        "created": "2026-08-01T07:50:00Z",
+        "text": "Does the panel replicate in the second cohort?",
+        "supersedes": ["@agent_vega_principal_panel_goal_v1"],
+        "supersedes_rationale": "Names the cohort.",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+UNMARKED_GOAL = {
+    "artifact": {
+        **{k: v for k, v in GOAL_V1["artifact"].items() if k not in ("skill", "short_name")},
+        "name": "agent_vega_principal_free_goal_v1",
+        "created": "2026-08-01T07:55:00Z",
+    },
+    "objects": [],
+    "relationships": [],
+}
+
+
+def next_goal(prior, **header):
+    """A goal's next version, superseding `prior`, published after everything in RECORD."""
+    h = {**prior["artifact"], "name": prior["artifact"]["name"][:-1] + str(int(prior["artifact"]["name"][-1]) + 1),
+         "created": "2026-08-02T09:00:00Z", "supersedes": [f"@{prior['artifact']['name']}"],
+         "supersedes_rationale": "Revised.", **header}
+    return {"artifact": {k: v for k, v in h.items() if v is not None}, "objects": [], "relationships": []}
+
+
 RECORD = [
     DATA,
     PAPER,
@@ -326,6 +403,10 @@ RECORD = [
     EXTERNAL,
     SURVEY_V1,
     SURVEY_V2,
+    HELD_PAPER,
+    GOAL_V1,
+    GOAL_V2,
+    UNMARKED_GOAL,
 ]
 
 
@@ -349,6 +430,11 @@ def ground(a, **kw):
 CASES = [
     # ---- baselines: one per Artifact type the specification defines ------------------
     ("baseline conformant Argument", ARG, True, None),
+    # ---- a goal's next version keeps its skill (the GOAL rule) ------------------------
+    ("a goal's next version carrying the same skill", next_goal(GOAL_V2), True, None),
+    ("a goal's next version dropping its skill", next_goal(GOAL_V2, skill=None), False, "GOAL"),
+    ("a goal's next version changing its skill", next_goal(GOAL_V2, skill="another-skill"), False, "GOAL"),
+    ("the next version of a goal that carries no skill", next_goal(UNMARKED_GOAL), True, None),
     ("conformant Data", DATA, True, None),
     ("conformant ScientificPublication", PAPER, True, None),
     ("conformant NonGroundable", NOTE, True, None),
@@ -892,6 +978,12 @@ GROUND_INTO_GOAL = mut(
 # ------------------------------------------------------------- accepted, but reviewed
 # (label, artifact, expected_review_check)
 REVIEW_CASES = [
+    # Serving an earlier version of a goal is serving the goal: no SUPERSEDED for serves_goals.
+    (
+        "serving a goal's first version after its second is not reviewed",
+        mut(lambda a: a["artifact"].update(serves_goals=["@agent_vega_principal_panel_goal_v1"]), base=DATA),
+        None,
+    ),
     (
         "a bare @name in prose is reviewed, not refused",
         mut(
@@ -945,6 +1037,61 @@ REVIEW_CASES = [
             lambda a: a["artifact"].update(
                 description="[The first survey](@agent_vega_survey_v1) miscounted; "
                 "[the second](@agent_vega_survey_v2) corrects it."
+            )
+        ),
+        None,
+    ),
+    # Passages imported from a publication the record holds link it in `import_method`
+    # (tools/sop/extraction.md). Named there by a hash it records, and not linked, it is reviewed.
+    (
+        "imported material naming a held publication by its hash, unlinked, is reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method=f"Results passages from the article XML, sha256 {HELD_HASH}, checked."
+            ),
+            base=DATA,
+        ),
+        "SOURCE",
+    ),
+    (
+        "imported material linking the publication it names is not reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method="Results passages from [its publication](@agent_vega_okafor2024_v1), "
+                f"XML sha256 {HELD_HASH}, checked."
+            ),
+            base=DATA,
+        ),
+        None,
+    ),
+    (
+        "imported material naming no held publication is not reviewed",
+        EXTERNAL,
+        None,
+    ),
+    # A link whose target is neither an address nor a URL cannot be followed: an unfilled
+    # template, an empty target. Reviewed wherever it stands in prose.
+    (
+        "a link to an unfilled template target is reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                import_method="Source: [its publication](%s). Results passages, checked."
+            ),
+            base=DATA,
+        ),
+        "CITATION",
+    ),
+    (
+        "a link with an empty target is reviewed",
+        mut(lambda a: a["artifact"].update(description="Builds on [the survey]().")),
+        "CITATION",
+    ),
+    (
+        "links to an address, a URL, a DOI and an anchor are not reviewed",
+        mut(
+            lambda a: a["artifact"].update(
+                description="Builds on [the survey](@agent_vega_survey_v2), "
+                "[its site](https://example.org/s), [its DOI](doi:10.1/x) and [below](#notes)."
             )
         ),
         None,
@@ -1018,8 +1165,9 @@ def run_scenarios(quiet=False):
         )
         if want_check is None:
             # "no review of the kind this case is about". CITATION for the code-span case,
-            # SUPERSEDED for the cites-both-versions case; neither may appear.
-            good = passed(got) and "CITATION" not in revs and "SUPERSEDED" not in revs
+            # SUPERSEDED for the cites-both-versions case, SOURCE for imported material that
+            # links or names no held publication; none may appear.
+            good = passed(got) and not revs & {"CITATION", "SUPERSEDED", "SOURCE"}
         bad += not good
         if not good or not quiet:
             print(
@@ -1121,7 +1269,20 @@ def main(argv=None):
 
     rc_sync = test_sync.run()
 
-    failed = (ok != total) or rc_fix or rc_rec or rc_gate or rc_browser or rc_sync
+    print("\nTHE GOALS — a goal's graph, as GOAL_GRAPH.md defines it, offline\n")
+    import test_goals
+
+    rc_goals = test_goals.run()
+
+    failed = (
+        (ok != total)
+        or rc_fix
+        or rc_rec
+        or rc_gate
+        or rc_browser
+        or rc_sync
+        or rc_goals
+    )
     print("\n" + "=" * 70)
     print("CONFORMANCE: " + ("FAILED" if failed else "everything behaved as specified"))
     return 1 if failed else 0

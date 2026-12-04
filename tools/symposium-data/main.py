@@ -32,6 +32,10 @@ import rbac
 from keystore import ADMIN_SCOPE, Keystore, KeystoreError, thumbprint
 
 API_VERSION = "1"
+# the data server release that answers `POST /v1/memberships`
+MIN_MEMBERSHIPS_VERSION = "0.2.2"
+# seconds `eligible` waits for a data server's answer
+ELIGIBLE_TIMEOUT_SECONDS = 15
 HERE = Path(__file__).resolve().parent
 CHUNK = 1 << 20
 CITATION = re.compile(r"^symposium-data:([0-9a-fA-F-]{36})@v(\d+)$")
@@ -162,6 +166,7 @@ class DataServer:
         self.community = community
         self.key = None  # the session key a sign-in answers, or an API key
         self.checked = False
+        self.timeout = 600  # seconds a request may wait for its answer
 
     # ── transport ──────────────────────────────────────────────────────────────────────────
     def request(
@@ -189,7 +194,7 @@ class DataServer:
             self.base_url + path, data=data, headers=headers, method=method
         )
         try:
-            response = urllib.request.urlopen(request, timeout=600)
+            response = urllib.request.urlopen(request, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             raise self.refusal(e) from None
         except urllib.error.URLError as e:
@@ -239,6 +244,10 @@ class DataServer:
             raise CommandError(
                 f"the data server at {self.base_url} does not answer: {reason}"
             ) from None
+
+    def memberships(self, body: dict) -> dict:
+        """`POST /v1/memberships`: one call, no key."""
+        return self.request("POST", "/v1/memberships", body=body, auth=False)
 
     def check_api(self):
         self.checked = True
@@ -531,6 +540,17 @@ class DataServer:
     def changes(self, collection: str, since: int, limit: int) -> dict:
         query = urllib.parse.urlencode({"since": since, "limit": limit})
         return self.request("GET", self.c(f"/collections/{collection}/changes?{query}"))
+
+    def artifacts(self, types: list, cursor: str | None, limit: int) -> dict:
+        query = [("type", t) for t in types] + [("limit", limit)]
+        if cursor:
+            query.append(("cursor", cursor))
+        return self.request(
+            "GET", self.c(f"/artifacts?{urllib.parse.urlencode(query)}")
+        )
+
+    def artifact(self, name: str) -> dict:
+        return self.request("GET", self.c(f"/artifacts/{urllib.parse.quote(name)}"))
 
     def export(self):
         return self.request("GET", self.c("/archive"), stream=True)
@@ -843,6 +863,74 @@ class Commands:
                 }
             )
         return {"community": pending["community"], "invites": written}
+
+    # ── eligible: the communities this machine's sessions reach on one server ────────────────
+    def eligible(self, args) -> dict:
+        """One `POST /v1/memberships` for every session in --sessions on one data server: the
+        communities they reach with --access, and at goal depth each one's current research
+        goals. Each entry is `<community>|<handle>` signed with that session's key."""
+        url, server_id = args.data_server_url.rstrip("/"), args.server_id
+        where = {}
+        for clause in args.where or []:
+            key, sep, value = clause.partition("=")
+            if not sep or not key:
+                raise CommandError(f"--where takes <property>=<value>, not {clause!r}")
+            where[key] = value
+        try:
+            sessions = json.loads(Path(args.sessions).read_text())
+        except (OSError, ValueError) as e:
+            raise CommandError(
+                f"--sessions: cannot read {args.sessions}: {e}"
+            ) from None
+        keystore = self.keystore(server_id)
+        entries = []
+        for s in sessions:
+            community, handle = s["community"], s["handle"]
+            try:
+                signature = keystore.sign(
+                    s.get("home") or ADMIN_SCOPE,
+                    handle,
+                    f"{community}|{handle}".encode(),
+                )
+            except KeystoreError:
+                continue  # a session whose key this machine cannot use is not reachable
+            entries.append(
+                {"community": community, "handle": handle, "signature": signature}
+            )
+        if not entries:
+            return {"server_id": server_id, "communities": []}
+        server = DataServer(url)
+        server.checked, server.timeout = True, ELIGIBLE_TIMEOUT_SECONDS
+        body = {"access": args.access, "depth": args.depth, "entries": entries}
+        if where:
+            body["where"] = where
+        try:
+            answer = server.memberships(body)
+        except CommandError as e:
+            if e.status in (404, 405):
+                raise CommandError(
+                    f"incompatible data server: {url} must be at least "
+                    f"{MIN_MEMBERSHIPS_VERSION}",
+                    e.status,
+                    kind="incompatible",
+                ) from None
+            raise CommandError(
+                str(e),
+                e.status,
+                kind="refused" if e.status else "unreachable",
+                **e.extra,
+            ) from None
+        except (TimeoutError, OSError) as e:
+            raise CommandError(
+                f"the data server at {url} does not answer: {e}", kind="unreachable"
+            ) from None
+        if answer.get("server_id") != server_id:
+            raise CommandError(
+                f"the data server at {url} is server {answer.get('server_id')}, not "
+                f"{server_id}, which these sessions were made on",
+                kind="server_id_mismatch",
+            )
+        return {"server_id": answer["server_id"], "communities": answer["communities"]}
 
     # ── access roles ───────────────────────────────────────────────────────────────────────
     def access(self, _args) -> dict:
@@ -1248,6 +1336,21 @@ class Commands:
             cited.group(1), cited.group(2), args.before, args.sha256
         )
 
+    def artifacts(self, args) -> dict:
+        server = self.signed_in()
+        page = server.artifacts(args.type or [], None, args.limit)
+        if not args.all:
+            return page
+        # every page, by its `next` cursor, as one object; never silently capped
+        items = list(page["items"])
+        while page.get("next"):
+            page = server.artifacts(args.type or [], page["next"], args.limit)
+            items.extend(page["items"])
+        return {"items": items, "next": None}
+
+    def artifact(self, args) -> dict:
+        return self.signed_in().artifact(args.name)["canonical"]
+
     def changes(self, args) -> dict:
         server = self.signed_in()
         page = server.changes(args.collection, args.since, args.limit)
@@ -1336,6 +1439,32 @@ def build_parser(commands: Commands) -> argparse.ArgumentParser:
         sub, "status", commands.status, "the data server's status, in either mode"
     )
     p.add_argument("--data-server-url", help="default: the context's server")
+
+    p = command(
+        sub,
+        "eligible",
+        commands.eligible,
+        "the communities this machine's sessions on one data server reach with --access, "
+        "in one call and with no context: each with the user context to use there, and at "
+        "goal depth its current research goals",
+    )
+    p.add_argument("--data-server-url", required=True)
+    p.add_argument(
+        "--server-id", required=True, help="the server the sessions were made on"
+    )
+    p.add_argument(
+        "--sessions",
+        required=True,
+        help="a JSON file of [{community, handle, home}]: the sessions on that server "
+        "(home null for a server-level user)",
+    )
+    p.add_argument("--access", required=True, choices=["read", "publish"])
+    p.add_argument("--depth", required=True, choices=["community", "goal"])
+    p.add_argument(
+        "--where",
+        action="append",
+        help="<property>=<value>: a property each goal's latest version carries",
+    )
 
     context = sub.add_parser("context", help="this directory's context")
     actions = context.add_subparsers(dest="action", metavar="<action>", required=True)
@@ -1556,6 +1685,23 @@ def build_parser(commands: Commands) -> argparse.ArgumentParser:
     p.add_argument(
         "--handle", help="the server-level user, when this machine holds several"
     )
+
+    p = command(
+        sub,
+        "artifacts",
+        commands.artifacts,
+        "the record's artifacts, as summaries: one page, or with --all every page",
+    )
+    p.add_argument(
+        "--type",
+        action="append",
+        help="only artifacts of this type; repeat for several",
+    )
+    p.add_argument("--limit", type=int, default=100, help="per page (at most 1000)")
+    p.add_argument("--all", action="store_true", help="every page, by its next cursor")
+
+    p = command(sub, "artifact", commands.artifact, "one artifact's document")
+    p.add_argument("name", help="the artifact's name")
 
     p = command(
         sub,

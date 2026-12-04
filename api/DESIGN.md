@@ -214,9 +214,20 @@ submission against `publish`, a reply against `gate`, anything else refused), an
 holds `gate`. Promotion is the only write into `record`, checked against `gate`.
 
 Anonymous access needs no key: an operation that answers without one says so in
-`x-anonymous`, and its `security` includes `{}`. `always` marks the contract, status and
-sign-in routes. `public` marks reads that answer anonymously while the collection they touch
+`x-anonymous`, and its `security` includes `{}`. `always` marks the contract, status,
+sign-in and memberships routes. `public` marks reads that answer anonymously while the collection they touch
 is public.
+
+`POST /v1/memberships` takes no key: each of its entries carries its own proof instead. An entry
+names a community and a handle and is signed with that user's private key over
+`<community>|<handle>`, so a machine holding many sessions on one server learns, in one call,
+which communities they reach. The handler verifies each entry against the active keys of the
+community's member of that handle, then of the server-level user of that handle, resolves the
+verified user's context as a session would, and keeps the entry only where that context holds
+the `access` asked in the community. It answers only names: the communities, the `user_context`
+to use in each, and at goal depth each community's current research goals' names, titles and
+`created`. The signature carries no nonce: a replayed entry tells its sender no more than the
+user who signed it already knew.
 
 An unknown community, collection or file answers 404; a refused check answers 403; a
 missing, unknown or expired key answers 401.
@@ -235,6 +246,7 @@ signed-in user's session key, so only a signed-in user invites, assigns, issues 
 | getStatus | GET /status | no key |  | always |
 | createChallenge | POST /challenges | no key |  | always |
 | createSession | POST /sessions | no key |  | always |
+| listMemberships | POST /memberships | no key |  | always |
 | getMe | GET /me | any key; the handler decides |  |  |
 | rotateKey | POST /me/keys | any key; the handler decides | ✓ |  |
 | register | POST /registrations | no key |  | always |

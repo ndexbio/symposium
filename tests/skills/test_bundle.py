@@ -152,11 +152,14 @@ def test_the_bundle_holds_the_skill_with_its_toolchain_and_the_stamped_cli(insta
         "description",
         "license",
         "metadata",
+        "  author",
         "  version",
     ]
     assert "\nlicense: MIT\n" in front
     # make deploy-local builds with no version of its own, so the install says so
-    assert front.endswith('\nmetadata:\n  version: "0.0.0-dev"')
+    assert front.endswith(
+        '\nmetadata:\n  author: "UC San Diego Trey Ideker Lab"\n  version: "0.0.0-dev"'
+    )
     version = re.search(
         r'^version = "([^"]+)"',
         (REPO / "data-server" / "service" / "pyproject.toml").read_text(),
@@ -175,7 +178,15 @@ def test_the_installed_skill_holds_the_repositorys_symposium_base_one_for_one(
         for f in files_under(toolchain)
         if "__pycache__" not in f  # what running the suite leaves behind
     } - {"tools/symposium-data/compat.json"}  # the bundle's stamp
-    assert shipped == expected
+    # the build reads the working tree; a release builds from a clean checkout, which holds
+    # only what git tracks
+    untracked = sorted(shipped - expected)
+    assert not untracked, (
+        "shipped from this working tree but not tracked by git, so a release built from a "
+        f"clean checkout would leave them out: `git add` them, or remove them: {untracked}"
+    )
+    missing = sorted(expected - shipped)
+    assert not missing, f"tracked by git but missing from the bundle: {missing}"
     for path in sorted(expected):
         assert (toolchain / path).read_bytes() == (REPO / path).read_bytes(), path
 
@@ -220,7 +231,10 @@ def test_the_build_stamps_its_version_into_the_skills_frontmatter(tmp_path):
     with zipfile.ZipFile(out) as zf:
         skill_md = zf.read("symposium/SKILL.md").decode()
     assert re.match(r"^---\nname: symposium\n", skill_md)
-    assert '\nmetadata:\n  version: "1.2.3"\n---\n' in skill_md
+    assert (
+        '\nmetadata:\n  author: "UC San Diego Trey Ideker Lab"\n  version: "1.2.3"\n---\n'
+        in skill_md
+    )
     source = (REPO / "skills" / "symposium" / "SKILL.md").read_text(encoding="utf-8")
     assert skill_md.split("\n---\n", 1)[1] == source.split("\n---\n", 1)[1]
 

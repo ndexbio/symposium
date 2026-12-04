@@ -535,6 +535,21 @@ def test_every_operation_answers_as_the_contract_says(world, suite, server):
     check("getRecord", "GET", "/communities/demo/record", None, status=401)
     check("getRecord", "GET", "/communities/elsewhere/record", status=404)
 
+    # a machine's sessions on this server, read in one call with no key
+    entry = member_entry(suite, world["sessions"]["lyra"])
+    reached = check(
+        "listMemberships",
+        "POST",
+        "/memberships",
+        None,
+        {"access": "publish", "depth": "goal", "entries": [entry]},
+        status=200,
+    ).json()
+    assert reached["server_id"] == status["server_id"]
+    [demo] = reached["communities"]
+    assert (demo["community"], demo["user_context"]) == ("demo", "demo/lyra")
+    check("listMemberships", "POST", "/memberships", None, {}, status=400)
+
     record = {name for name, (_, _, op) in OPERATIONS.items() if op.get("x-generated")}
     assert called == record, f"never called: {record - called}"
 
@@ -1527,6 +1542,31 @@ def root_signature(suite, root_dir: Path) -> dict:
     result = subprocess.run(
         [sys.executable, "-c", code],
         cwd=root_dir,
+        env=suite.env,
+        capture_output=True,
+        text=True,
+        timeout=MAX_WAIT,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def member_entry(suite, directory: Path) -> dict:
+    """A `POST /v1/memberships` entry for the member whose session is `directory`: its
+    community and handle, signed with its key from the keystore as the CLI signs one."""
+    code = (
+        f"import json, sys; sys.path.insert(0, {str(CLI_DIR)!r}); "
+        "from main import Commands; "
+        "c = Commands(); ctx = c.context.load(); "
+        "text = f\"{ctx['community']}|{ctx['handle']}\"; "
+        "sig = c.keystore(ctx['server_id']).sign(ctx['community'], ctx['handle'], "
+        "text.encode()); "
+        "print(json.dumps({'community': ctx['community'], 'handle': ctx['handle'], "
+        "'signature': sig}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=directory,
         env=suite.env,
         capture_output=True,
         text=True,

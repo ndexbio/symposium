@@ -228,6 +228,15 @@ class Index:
             (community, name),
         ).fetchone()
 
+    def documents(self, conn, community: str, type_: str) -> list:
+        """The canonical JSON of every Artifact of one type in the record, oldest first."""
+        rows = conn.execute(
+            f"SELECT doc FROM api_index WHERE community = %s AND type = %s AND {LIVE} "
+            "ORDER BY seq",
+            (community, type_),
+        ).fetchall()
+        return [row["doc"] for row in rows]
+
     def newest(self, conn, community: str):
         return conn.execute(
             f"SELECT seq, created FROM api_index WHERE community = %s AND {LIVE} "

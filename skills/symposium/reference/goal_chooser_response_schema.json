@@ -1,0 +1,52 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "goal_chooser_response_schema.json",
+ "title": "Goal chooser response",
+ "description": "What the goal chooser captured for one call site: each community's name, whether it exists or is to be created, and the existing goals chosen in it. GOAL_CHOOSER.md, \"Response model\", describes each field.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["call_site", "status"],
+ "properties": {
+  "call_site": {"type": "string", "minLength": 1},
+  "status": {"enum": ["captured", "cancelled"]},
+  "communities": {"type": "array", "items": {"$ref": "#/$defs/community"}}
+ },
+ "if": {"properties": {"status": {"const": "captured"}}},
+ "then": {"required": ["communities"]},
+ "else": {"properties": {"communities": false}},
+ "$defs": {
+  "community": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["community", "new", "goals_scope", "goals"],
+   "properties": {
+    "community": {"type": "string", "minLength": 1},
+    "new": {"type": "boolean"},
+    "user_context": {"type": "string", "minLength": 1},
+    "goals_scope": {"enum": ["chosen", "every", "none"]},
+    "goals": {"type": "array", "items": {"$ref": "#/$defs/goal"}}
+   },
+   "allOf": [
+    {
+     "if": {"properties": {"new": {"const": false}}},
+     "then": {"required": ["user_context"]},
+     "else": {"properties": {"goals_scope": {"const": "none"}}}
+    },
+    {
+     "if": {"properties": {"goals_scope": {"const": "chosen"}}},
+     "else": {"properties": {"goals": {"maxItems": 0}}}
+    }
+   ]
+  },
+  "goal": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name", "title", "created"],
+   "properties": {
+    "name": {"type": "string", "minLength": 1},
+    "title": {"type": "string"},
+    "created": {"type": "string"}
+   }
+  }
+ }
+}

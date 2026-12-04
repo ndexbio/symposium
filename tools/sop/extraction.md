@@ -85,8 +85,10 @@ never wrote.
 
 ### What `import_method` must say
 
-The substance of the import. Five things, all of them:
+The substance of the import. Six things, all of them:
 
+- **Source** — the publication the material was taken from, linked by address,
+  `[its publication](@<name>)`: the navigable edge to it, where act 2 uses `extracted_from`.
 - **Verification** — the digest you checked, and that it matched.
 - **SELECTED** — which subsections, and why those.
 - **DROPPED** — what a reader *cannot* reach through this artifact, and why it was left out.

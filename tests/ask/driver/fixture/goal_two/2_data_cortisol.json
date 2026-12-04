@@ -1,0 +1,27 @@
+{
+ "artifact": {
+  "specification_version": "1.0",
+  "published_by": "@qa_member",
+  "authors": [
+   "qa_member"
+  ],
+  "name": "qa_member_analyst_sleep_cortisol_data_cortisol_v1",
+  "type": "Data",
+  "title": "Morning cortisol by sleep duration",
+  "serves_goals": [
+   "@qa_member_principal_sleep_cortisol_goal_v1"
+  ],
+  "description": "Rehearsal fixture for asking the record; illustrative values, not a result.",
+  "values": "sleep,cortisol_nmol_l\nshort,520\nnormal,430\n"
+ },
+ "objects": [
+  {
+   "name": "csv",
+   "type": "Content",
+   "groundable": true,
+   "description": "The values, held in the `values` property.",
+   "addressing_method": "row=<value of the first column>&col=<column name>. Line 1 is the header."
+  }
+ ],
+ "relationships": []
+}

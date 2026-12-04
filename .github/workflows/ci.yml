@@ -9,16 +9,19 @@ jobs:
     # Linux runs the whole gate, `make test`: the data server's one image build, then every
     # suite side by side, its Helm chart's live test on a throwaway kind cluster inside the
     # runner among them. Windows runs the skill's runtime and session suites, which need no
-    # container.
+    # container, in Python's UTF-8 Mode (PYTHONUTF8=1), so files are read and written as UTF-8
+    # as on Linux.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, docker: true}
-          - {os: windows-latest, docker: false}
+          - {os: ubuntu-latest, docker: true, pythonutf8: ""}
+          - {os: windows-latest, docker: false, pythonutf8: "1"}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: make test DOCKER=${{ matrix.docker }}
         shell: bash
+        env:
+          PYTHONUTF8: ${{ matrix.pythonutf8 }}

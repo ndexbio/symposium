@@ -1,0 +1,25 @@
+{
+ "artifact": {
+  "specification_version": "1.0",
+  "published_by": "@qa_member",
+  "authors": [
+   "qa_member"
+  ],
+  "name": "qa_member_principal_sleep_cortisol_goal_v1",
+  "type": "ResearchGoal",
+  "groundable": false,
+  "text": "Does short sleep raise morning cortisol in shift workers?",
+  "skill": "ask_fixture_two",
+  "description": "Rehearsal fixture for asking the record; illustrative values, not a result."
+ },
+ "objects": [
+  {
+   "name": "text_span",
+   "type": "Content",
+   "groundable": false,
+   "description": "The question, word for word, in the `text` property. Not evidence.",
+   "addressing_method": "quote=\"<passage of the question>\""
+  }
+ ],
+ "relationships": []
+}

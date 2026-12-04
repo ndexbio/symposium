@@ -10,6 +10,16 @@ the data server's status, in either mode
 symposium-data status [-h] [--data-server-url DATA_SERVER_URL]
 ```
 
+## `eligible`
+
+the communities this machine's sessions on one data server reach with --access, in one call and with no context: each with the user context to use there, and at goal depth its current research goals
+
+```
+symposium-data eligible [-h] --data-server-url DATA_SERVER_URL --server-id SERVER_ID
+                               --sessions SESSIONS --access {read,publish} --depth {community,goal}
+                               [--where WHERE]
+```
+
 ## `context set`
 
 set the context from a file
@@ -170,6 +180,22 @@ create a community from an export, then set the context (`communities`)
 
 ```
 symposium-data import [-h] --from FROM_ --community-file COMMUNITY_FILE [--handle HANDLE]
+```
+
+## `artifacts`
+
+the record's artifacts, as summaries: one page, or with --all every page
+
+```
+symposium-data artifacts [-h] [--type TYPE] [--limit LIMIT] [--all]
+```
+
+## `artifact`
+
+one artifact's document
+
+```
+symposium-data artifact [-h] name
 ```
 
 ## `changes`

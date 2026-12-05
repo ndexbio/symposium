@@ -37,6 +37,7 @@ NO_DOCKER_SUITES := tests/skills/test_agent_process.py tests/skills/test_session
 	tests/skills/test_goal_supersede.py tests/skills/test_help.py \
 	tests/skills/test_long_running.py tests/skills/test_watch_primitives.py \
 	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py \
+	tests/skills/test_session_folder_docs.py \
 	tests/skills/test_procedures.py tests/skills/test_ask_the_record.py tests/api \
 	tests/symposium-data/test_eligible.py
 # The OpenAPI linter for the API contract (api/openapi.yaml), pinned; it runs through npx.

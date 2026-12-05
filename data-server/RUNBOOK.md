@@ -15,7 +15,7 @@ One server hosts many communities. If your community lives on NDEx today, deploy
 ## 2. Before you start
 
 - **The version.** `/symposium --help` names the image the skill was built for (`data_server_image`): run that version. On Kubernetes, the chart's `appVersion` is the image it deploys, and the default.
-- **The root key.** `/symposium admin-config --handle <handle> --data-server-url <url>` makes root's key on your machine and writes its **public** key file, `admin_pub_<handle>.key`, in `~/.symposium/admin/admin/<handle>/`. It also prints the key's fingerprint and sets up root's server-wide session. The private key stays on your machine.
+- **The root key.** `/symposium admin-config --handle <handle> --data-server-url <url>` makes root's key on your machine and writes its **public** key file, `admin_pub_<handle>.key`, naming it in `public_key_file`. It also prints the key's fingerprint and sets up root's server-wide session. The private key stays on your machine.
 - **Every new server starts non-operational.** `GET /v1/status` answers `"mode": "non-operational"`, and every other route answers `501`, until the root key file is in place. Placing it is the last step of every deployment below.
 - **After that,** root delegates: it invites server admins, who create communities, each run by its own community admin (§8).
 
@@ -143,7 +143,7 @@ The controller must stream responses unbuffered, with a read timeout well past t
 
    ```bash
    helm upgrade symposium-data $CHART --version <chart version> -n symposium -f values.yaml \
-     --set-file adminKey.publicKey=$HOME/.symposium/admin/admin/<handle>/admin_pub_<handle>.key
+     --set-file adminKey.publicKey=<public_key_file>
    ```
 
    The chart stores the key in a Secret, mounted at `/apps/admin-key/`, and **restarts the server itself**.
@@ -155,11 +155,11 @@ To change root's key later, run `admin-config --new-key` and the same `helm upgr
 
 ```bash
 kubectl -n symposium create secret generic symposium-data-root-key \
-  --from-file=$HOME/.symposium/admin/admin/<handle>/admin_pub_<handle>.key
+  --from-file=<public_key_file>
 kubectl -n symposium rollout restart deploy/symposium-data
 ```
 
-To change the key, replace the Secret (`kubectl create secret … --dry-run=client -o yaml | kubectl apply -f -`) and restart. For an install the chart does not manage, copy the file onto the volume (`kubectl -n symposium cp $HOME/.symposium/admin/admin/<handle>/admin_pub_<handle>.key <pod>:/apps/`) and restart. Use one of the three ways: two copies of the key file make the server refuse to start (`ambiguous admin key files`).
+To change the key, replace the Secret (`kubectl create secret … --dry-run=client -o yaml | kubectl apply -f -`) and restart. For an install the chart does not manage, copy the file onto the volume (`kubectl -n symposium cp <public_key_file> <pod>:/apps/`) and restart. Use one of the three ways: two copies of the key file make the server refuse to start (`ambiguous admin key files`).
 
 ### 5.4 Upgrading
 
@@ -217,14 +217,14 @@ Each step says where it runs, who runs it, the commands, and the check that prov
    - Check: `/symposium access` shows `server-admin`; root's `/symposium users list --server` shows `<h>` registered.
    - Root's part ends here. Only root removes this server admin later, with `/symposium users remove --handle <h> --server`.
 5. **Server admin: create each community.**
-   - Write `community.json` with `community`, `admin` (the community admin's handle) and `data-server-url: https://<host>` (see [`community.example.json`](../server/community.example.json)), and run `/symposium bootstrap --community-file community.json`. It writes the community admin's invite file under `~/.symposium/admin/<community>/<your handle>/`, to hand over out of band. On a machine that holds several server-level users (root and a server admin, say), name yours with `--handle <your handle>`.
+   - Write `community.json` with `community`, `admin` (the community admin's handle) and `data-server-url: https://<host>` (see [`community.example.json`](../server/community.example.json)), and run `/symposium bootstrap --community-file community.json`. It writes the community admin's invite file and names it in `invite_files`, to hand over out of band. On a machine that holds several server-level users (root and a server admin, say), name yours with `--handle <your handle>`.
    - Repeat for each further community, each with its own community admin.
    - Check: `/symposium data communities list` shows each community, and `/symposium invite list --out-dir <dir>` shows each community admin's pending invite.
 
 Everyone from here on works from their own workstation, with the skill installed (`make deploy-local` from a clone, or a release's `symposium_skill-<version>.zip`, unzipped into the agent's skills directory: [Installing Skill](https://github.com/ndexbio/symposium/blob/main/README.md#installing-skill)). Each receives an invite file out of band, as a file, and keeps it out of any chat.
 
 6. **Community admin: join.**
-   - Run `/symposium setup --invite-file <community>-<handle>.invite`. It generates the community admin's key on this machine (encrypted, in the OS keychain, or under `SYMPOSIUM_KEY_PASSPHRASE` on a headless machine), registers it with the server, which assigns `community-admin` from the stored invite, creates the session `~/.symposium/member/<community>/<handle>/` and syncs `record/`.
+   - Run `/symposium setup --invite-file <community>-<handle>.invite`. It generates the community admin's key on this machine (encrypted, in the OS keychain, or under `SYMPOSIUM_KEY_PASSPHRASE` on a headless machine), registers it with the server, which assigns `community-admin` from the stored invite, creates the session `<community>/<handle>` and syncs its `record/`.
    - Check: `/symposium access` shows `community-admin` in `<community>`; `/symposium users list` shows the community admin registered.
 7. **Community admin: invite members.**
    - Run `/symposium invite --handle <h> --access community-member:* --out <h>.invite` for each member. Use `--access community-observer:*` for a read-only member, or `--access community-member:` for a member limited to the collections it creates.

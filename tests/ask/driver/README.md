@@ -18,8 +18,8 @@ asking the record, the goal chooser or `run start`.
 - Symposium's local data server at `http://127.0.0.1:8790`, with its server-level user
   (`qametabroot` by default; `SERVER_HANDLE` names another) set up here.
 - `~/.symposium-symposium/` absent or holding only a rehearsal's files (it carries `.rehearsal`).
-- The QA folder, `~/dev/qa-ask` (`QA` names another), created by the rehearsal where missing, an
-  empty project holding no skill of its own.
+- The QA folder, `~/dev/qa-ask` (`QA` names another), emptied by the rehearsal of everything but its
+  `.venv/`: an empty project holding no skill of its own and nothing an earlier run left.
 
 **The command,** from anywhere, with no arguments:
 
@@ -39,7 +39,7 @@ and the total so far; and each check's rows passed and failed.
 | Step | Does | Estimate |
 |---|---|---|
 | `preflight` | checks what the rehearsal needs, and stops on what is missing | — |
-| `deploy` | cleans `~/.symposium-symposium/`; installs a fresh build of Symposium machine-wide with `make deploy-local`; creates the QA folder | — |
+| `deploy` | cleans `~/.symposium-symposium/`; installs a fresh build of Symposium machine-wide with `make deploy-local`; empties the QA folder but for its `.venv/` | — |
 | `setup` | founds `qa_ask_<name>` (community admin `qa_gate`, member `qa_member`) and publishes `fixture/` into it, each artifact followed by one pass of the gate; confirms the gate accepted each | $0 |
 | `ask` | the session asks "I want to know more about bile-acid signalling and colonic proliferation, using my Symposium data."; each stop is answered by `answer.py` from `answers.md`; `check_ask.py --partial` after each turn, and in full at the end | about $0.50–1, at most 4 turns |
 | `summary` | the result | — |

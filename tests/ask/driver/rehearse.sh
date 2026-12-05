@@ -103,10 +103,15 @@ step_preflight() {
   result preflight PASS "every requirement in place"
 }
 
+empty_qa() {  # the QA folder, emptied but for its Python environment: nothing an earlier run left
+  case "$qa" in "$HOME"/dev/qa-?*) ;; *) fail "the QA folder $qa is not under $HOME/dev/qa-*; not emptying it" ;; esac
+  mkdir -p "$qa" && find "$qa" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
+}
+
 step_deploy() {
   rm -rf "$asks"; mkdir -p "$asks"; : > "$asks/.rehearsal"
   make -C "$repo" --no-print-directory deploy-local >> "$R/log" 2>&1 || fail "make deploy-local of Symposium"
-  mkdir -p "$qa"
+  empty_qa
   say "  Symposium installed machine-wide from a fresh build; the QA folder $qa, an empty project"
   result deploy PASS "a fresh build of Symposium; $qa"
 }
@@ -178,7 +183,7 @@ step_summary() { :; }
 about() {  # what each step does, with its estimate
   case $1 in
     preflight) echo "check what the rehearsal needs" ;;
-    deploy) echo "clean ~/.symposium-symposium; install a fresh build of Symposium with make deploy-local" ;;
+    deploy) echo "clean ~/.symposium-symposium; install a fresh build of Symposium with make deploy-local; empty the QA folder $qa but for its .venv" ;;
     setup) echo "found $c and publish fixture/ into it through the gate (\$0)" ;;
     ask) echo "ask the record from $qa, each stop answered, then every row (about \$0.50–1, at most 4 turns)" ;;
     summary) echo "the result" ;;

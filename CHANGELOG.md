@@ -155,6 +155,16 @@ Works with Data Server 0.2.2.
 - **The extraction procedure's `import_method` says six things** (`tools/sop/extraction.md`):
   first, the source publication, linked by address.
 
+- **A session's folder is the `directory` `/symposium use` lists for it**, and a command opens
+  only the folder of the user context it works as (SKILL.md, "Agent runtime"). The documents the
+  skill ships name a session's folder only that way, and each file in one by the field of the
+  command that wrote it: `bootstrap`'s `invite_files`, `admin-config`'s `public_key_file`,
+  `gen-api-key`'s `key_file`; SKILL.md's "Where state is kept", the README, the runbook, the
+  Helm chart's notes and the member guide spell out no path under `~/.symposium/` but the local
+  data server's volume. The layout under `~/.symposium/` is documented in `sessions.py`, the
+  module that keeps it, and in AGENTS.md; `tests/skills/test_session_folder_docs.py` checks the
+  rule, the shipped documents and `sessions.py`.
+
 ## [Symposium Skill 0.4.1] - 2026-11-16
 
 Works with Data Server 0.2.1.

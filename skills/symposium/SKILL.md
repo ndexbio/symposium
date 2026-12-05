@@ -42,7 +42,7 @@ Read this before running commands side by side: from several agents, from sub-ag
 
 **Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values. [`reference/RUNS.md`](reference/RUNS.md) sets out how a run is kept, by a skill built on this one or by Symposium itself, with the `run` commands.
 
-**User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one. `/symposium use` alone lists every user context on the machine, each with its roles, its folder, whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else.
+**User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one. `/symposium use` alone lists every user context on the machine, each with its roles, its folder (`directory`), whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else. A session's folder is the `directory` `use` gives for it, and a command opens only the folder of the user context it works as.
 
 **Which user context a command works in.**
 
@@ -66,12 +66,14 @@ Every command names the session it worked in: `session` in its JSON, or a first 
 
 **Where state is kept.**
 
+Symposium keeps its state on this machine itself; a command reaches it, and nobody opens it by hand.
+
 | State | Location | Scope |
 |---|---|---|
-| A session's folder: its context, `record/` (its copy of the record), its invite files and event log | `~/.symposium/member/<community>/<handle>/` for a community's user; `~/.symposium/admin/<community>/<handle>/` and `~/.symposium/admin/admin/<handle>/` for a server-level user | the machine: one per user context, shared by every agent session that works as it |
-| An agent session's current context | `~/.symposium/current/<pid>.json` | one agent session |
-| A community's gate locks | `~/.symposium/gate/` | the machine: one gate decides for a community at a time |
-| Keys | `~/.symposium/keys/` | the machine |
+| A session's folder: its context, `record/` (its copy of the record), its invite files and event log | the `directory` `/symposium use` lists for its user context | the machine: one per user context, shared by every agent session that works as it |
+| An agent session's current context | kept by Symposium | one agent session |
+| A community's gate locks | kept by Symposium | the machine: one gate decides for a community at a time |
+| Keys | the keystore, kept by Symposium | the machine |
 | The local data server's state: its database, its files and root's public key file | `~/.symposium/data-server-local/` | the machine: the one container `symposium-data-local` ([Running a local data server](#running-a-local-data-server)) |
 
 Commands work from any directory. Two callers using one user context are one member working from one folder.
@@ -87,7 +89,7 @@ Parallel use is supported on one machine. The skill neither coordinates nor dete
 | One member's handle set up on two machines, both publishing | yes | the server treats them as one member; keep artifact names distinct |
 | The gate for one community running on two machines at once | **no** | each machine's gate decides alone: a submission can be rejected by one and accepted by the other, and a rejection sent twice. Run a community's gate from one machine; the runbook's hand-over moves it to another |
 | A gate standing by on another machine | **no** | standing by works through a lock on one machine; a gate started on another decides at once |
-| `~/.symposium/` on a drive shared between machines | **no** | its locks and its agent-session records are one machine's |
+| Symposium's state on this machine, on a drive shared between machines | **no** | its locks and its agent-session records are one machine's |
 
 ## Commands
 
@@ -297,7 +299,7 @@ agent> /symposium admin-config --handle <root> --data-server-url http://127.0.0.
 # the community, its first community admin and, optionally, its first members
 $ echo '{"community": "<name>", "admin": "<steward>", "handles": ["lyra"], "data-server-url": "http://127.0.0.1:8790"}' > community.json
 
-# writes the invite files to ~/.symposium/admin/<name>/<root>/<name>-<handle>.invite: hand each over, out of band
+# writes one <name>-<handle>.invite file each, listed in its `invite_files`: hand each over, out of band
 agent> /symposium bootstrap --community-file community.json
 ```
 
@@ -335,7 +337,7 @@ $ helm install symposium-data oci://registry-1.docker.io/ndexbio/symposium-helm 
 # one time root config: add `adminKey: {handle: <root>}` to values.yaml, then hand the chart the key; it restarts the server
 agent> /symposium admin-config --handle <root> --data-server-url https://<k8s_host>
 $ helm upgrade symposium-data oci://registry-1.docker.io/ndexbio/symposium-helm --version <chart version> \
-    -n symposium -f values.yaml --set-file adminKey.publicKey=$HOME/.symposium/admin/admin/<root>/admin_pub_<root>.key
+    -n symposium -f values.yaml --set-file adminKey.publicKey=<public_key_file>   # the file admin-config names
 
 # delegate: a server admin, who creates and runs communities from its own machine
 agent> /symposium invite --handle <ana> --access server-admin --out <ana>.invite

@@ -16,7 +16,7 @@ SKILL_MD = REPO / "skills" / "symposium" / "SKILL.md"
 SESSIONS_PY = REPO / "skills" / "symposium" / "scripts" / "sessions.py"
 # a path into the session layout; `~/.symposium/data-server-local/` is the local data server's
 # Docker volume, which its `docker run` names, not a session
-LAYOUT = re.compile(r"\.symposium/(member|admin|current|keys|gate)\b")
+LAYOUT = re.compile(r"\.symposium/(member|current|keys|gate)\b|\.symposium/admin\b")
 RULE = (
     "A session's folder is the `directory` `use` gives for it, and a command opens only the "
     "folder of the user context it works as."

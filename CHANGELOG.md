@@ -123,9 +123,14 @@ Works with Data Server 0.2.2.
   (`reference/RUNS.md`, "Pooled runs").
 - **`symposium-data artifacts` and `symposium-data artifact`**: the record's artifacts, as
   summaries, by type and by page (`--all` for every page), and one artifact's document.
-- **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
-  asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
-  run.
+- **The skill's rehearsal**, `skills/symposium/rehearsal/rehearse.sh`: live headless sessions,
+  each given a user's plain request, run six parts of one community's life on the local data
+  server (Found, Join, Publish, Revise, Message and Ask), and milestone checks read each part's
+  outcome by meaning, with separate judging agents comparing the published science and the
+  answer to a fixed brief. Only a hard stop (memory, a part's spend, writing to another
+  community, the idle stop) ends a run early; the rehearsal ends with each check's status and
+  one verdict line naming the root cause to fix first. It installs its own build into its QA
+  folder and never touches the machine-wide skill, and it ships nowhere in the skill's zip.
 
 ### Changed
 

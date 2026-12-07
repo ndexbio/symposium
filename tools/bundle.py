@@ -63,7 +63,7 @@ TOOLCHAIN = (
 )
 # inside TOOLCHAIN, but repository maintenance: never shipped
 NOT_SHIPPED = {"tools/bundle.py", "tools/pyproject.toml", "data-server/README.md"}
-SKIPPED = {"__pycache__", "tests", ".pytest_cache", ".ruff_cache", ".DS_Store"}
+SKIPPED = {"__pycache__", "tests", "rehearsal", ".pytest_cache", ".ruff_cache", ".DS_Store"}
 DATE = (1980, 1, 1, 0, 0, 0)
 # where the repository's skill folder names the Symposium base: a skill document's
 # `toolchain/…` link names the repository path the zip ships there

@@ -20,6 +20,7 @@ repo=$(cd "$here/../../.." && pwd)
 qa=${QA:-$HOME/dev/qa-symposium}; export QA=$qa
 export MODEL=${MODEL:-claude-sonnet-5-5}
 export IDLE_MINUTES=${IDLE_MINUTES:-30}
+export BACKGROUND_WAIT_CEILING_MS=${BACKGROUND_WAIT_CEILING_MS:-1800000}  # milliseconds; preflight allows 10 to 60 minutes
 root=${SERVER_HANDLE:-qametabroot}
 # every command the script runs uses the rehearsal's own install, as the sessions do; preflight,
 # before it exists, lists the sessions with the repository's own copy (`use` needs no runtime)
@@ -164,6 +165,7 @@ step_preflight() {
   check "the server administrator's session, $root" "holds $root \"$repo_sym\""
   check "$c a valid community name (letters, digits, underscores; at most 20)" "printf %s $c | grep -Eq '^[A-Za-z0-9_]{1,20}$'"
   check "$c unused on this machine" "! $repo_sym use | grep -q '\"$c/' && [ ! -e $HOME/.symposium/admin/$c ] && [ ! -e $members ]"
+  check "BACKGROUND_WAIT_CEILING_MS a whole number from 600000 to 3600000 (10 to 60 minutes)" '[[ $BACKGROUND_WAIT_CEILING_MS =~ ^[1-9][0-9]*$ ]] && (( BACKGROUND_WAIT_CEILING_MS >= 600000 && BACKGROUND_WAIT_CEILING_MS <= 3600000 ))'
   [ $bad = 0 ] || stop "preflight: a requirement is missing (above; README.md, \"What the machine needs\")"
   result preflight PASS "every requirement in place"
 }

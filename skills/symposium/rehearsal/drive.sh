@@ -31,10 +31,13 @@ else
   set -- --session-id "$(cat "$dir/session-id")"
 fi
 cp "$prompt" "$dir/turn$n.prompt.md"
+# BACKGROUND_WAIT_CEILING_MS (rehearse.sh): how long the turn waits for its background work after its
+# reply, passed under the one name Claude Code reads it by
 python3 -c 'import os,sys; os.setpgrp(); os.execvp(sys.argv[1], sys.argv[1:])' \
   claude -p "$@" --setting-sources project --effort high --model "${MODEL:-claude-sonnet-5-5}" \
   --allowedTools Bash Read Write Edit Glob Grep WebSearch WebFetch Skill ToolSearch Agent \
   --permission-mode acceptEdits --output-format stream-json --verbose \
+  --settings "{\"env\":{\"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS\":\"$BACKGROUND_WAIT_CEILING_MS\"}}" \
   < "$prompt" > "$dir/turn$n.jsonl" 2> "$dir/turn$n.stderr" &
 cpid=$!  # also the session's process group
 # passed in the environment, not on the command line, so the watcher never matches itself

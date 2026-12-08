@@ -128,7 +128,11 @@ Works with Data Server 0.2.2.
   server (Found, Join, Publish, Revise, Message and Ask), and milestone checks read each part's
   outcome by meaning, with separate judging agents comparing the published science and the
   answer to a fixed brief. Only a hard stop (memory, a part's spend, writing to another
-  community, the idle stop) ends a run early; the rehearsal ends with each check's status and
+  community, the idle check) ends a run early. The idle check decides from Claude Code's event
+  stream (2.1.288 or later, the only agent the rehearsal supports): a session is hung after 30
+  minutes with no work and no background notice while not waiting on a background shell
+  command, and a turn whose result is written, with nothing but a gate running and no wake-up
+  pending, is done, the session stopped if it has not exited 60 seconds later; Claude Code waits for a turn's background work after its reply up to `BACKGROUND_WAIT_CEILING_MS` (30 minutes by default, 10 to 60 allowed, refused by preflight otherwise), passed to it with `--settings`; the rehearsal ends with each check's status and
   one verdict line naming the root cause to fix first. It installs its own build into its QA
   folder and never touches the machine-wide skill, and it ships nowhere in the skill's zip.
 

@@ -20,15 +20,37 @@ The four hard stops, and nothing else, end a run early:
              what is left of the part's ceiling
   community  something is published or stored (publish, publishing publish, goal-supersede,
              data put) with a --user-context in a community other than --community
-  hung       the idle stop: --idle-minutes with no work from the session (its messages, tool
-             calls, tool results or result) while it is alive, and no result yet. Activity is
-             the session's own work, not the client's notices; the minutes are counted
+  hung       the idle check: --idle-minutes with no work and no background notice while the
+             session is alive and not waiting on a background shell command (below). Work is
+             the session's own (its messages, tool calls, tool results or result, a sub-agent's
+             included), not the client's notices, such as api_retry; the minutes are counted
              while the machine is awake (a monotonic clock, paused in sleep)
 
-The idle stop watches only the rehearsal run's session stream, never the processes it starts,
-a gate among them. When the result is already written, the same silence ends the turn
-normally: the session and every process it left running are stopped, nothing is written to
-the abort file, and the watcher exits 0.
+The idle check is the sole stop for a hung or stuck rehearsal run. It decides from facts in the
+session's own stream, which this rehearsal requires to be Claude Code's, 2.1.288 or later
+(`background_tasks_changed` lists the background tasks still running with their type,
+`task_started` links each to the tool call and so the command that started it,
+`task_notification` marks each ending). Only background work ending wakes a headless session. A
+background shell command ends at its own limit, 30 minutes by default and 2 hours at most; a
+background sub-agent writes its own lines into the stream, and Claude Code stops one that stalls.
+The script's own gate is not the session's task, so the check never sees it.
+
+  gate       a running task whose command's last segment (split on ;, &&, || and newlines, with
+             shell variables assigned in the command resolved) is Symposium's standard gate
+             command: `/symposium gate --watch`, the skill's `main.py gate --watch`, or
+             `gate.py --watch`; never judged by the description the session wrote
+  waiting    a running background shell command (`local_bash`) that is not a gate watcher
+  busy       a running task of any type, shell command or sub-agent, that is not a gate watcher
+  pending    a background notice has arrived since the session's latest work
+
+  A  the turn is done where the session's latest work is its result, it is not busy, and no
+     wake-up is pending. The session has 60 seconds (awake) to exit by itself; after that the
+     session and every process it left running are stopped, nothing is written to the abort
+     file, and the watcher exits 0.
+  B  every piece of work and every background notice restarts the clock; while the session is
+     waiting the clock is held at zero, since the command's own limit bounds the wait and its
+     notice wakes the session. Otherwise --idle-minutes with nothing restarting the clock is the
+     hung stop.
 
 Standard library only.
 """
@@ -69,6 +91,12 @@ PUBLISH = re.compile(
 CONTEXT = re.compile(r"--user-context[ =]+['\"]?([A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)?)")
 ASSIGN = re.compile(r"\b([A-Za-z_]\w*)=['\"]?([^\s'\";&|]+)")
 LOOP = re.compile(r"\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]+?)\s*;\s*do\b")
+# Symposium's standard gate command, however the session spells its path
+GATE_WATCH = re.compile(
+    r"(?:/symposium\s+gate|main\.py\s+gate|gate\.py)\b[^;&|\n]*?\s--watch\b"
+)
+SEGMENT = re.compile(r"[;\n]|&&|\|\|")  # the segments of a shell command
+EXIT_SECONDS = 60  # a finished turn's time to exit by itself before it is stopped
 
 
 def free_percent():
@@ -88,6 +116,14 @@ def free_percent():
             if len(parts) >= 2 and parts[0] in ("MemTotal:", "MemAvailable:"):
                 kb[parts[0][:-1]] = int(parts[1])
     return 100.0 * kb["MemAvailable"] / kb["MemTotal"]
+
+
+def expand(text):
+    """A command with the shell variables it assigns resolved, so `M=c/h; … $M` names c/h."""
+    text = text.replace("\\n", "\n")
+    for var, val in ASSIGN.findall(text):
+        text = re.sub(r"\$\{?" + re.escape(var) + r"\b\}?", lambda _m, v=val: v, text)
+    return text
 
 
 def unrolled(text):
@@ -122,7 +158,7 @@ class Trip(Exception):
 
 
 class Done(Exception):
-    """The turn wrote its result, then went silent: something it left running holds it."""
+    """The turn wrote its result and nothing can wake it, yet the session has not exited."""
 
 
 class Watch:
@@ -130,8 +166,31 @@ class Watch:
         self.a = a
         self.usage = {}  # message id -> (model, usage of its last event)
         self.memory_checked = 0.0
+        # the idle clock: the turn's start, then its latest work or background notice
         self.last_work = time.monotonic()
-        self.result = False
+        self.result = False  # whether the session's latest work is its result
+        self.running = {}  # task id -> task type, of the background tasks still running
+        self.task_call = {}  # task id -> the tool call that started it
+        self.call_command = {}  # tool call id -> its command text
+        self.pending = False  # a background notice has arrived since the latest work
+
+    def gate_watcher(self, task):
+        """Whether the task's command ends in Symposium's standard gate command."""
+        command = self.call_command.get(self.task_call.get(task), "")
+        segments = [s for s in SEGMENT.split(expand(command)) if s.strip()]
+        return bool(segments) and bool(GATE_WATCH.search(segments[-1]))
+
+    def waiting(self):
+        """A running background shell command, not a gate watcher: bounded, and its
+        end wakes the session."""
+        return any(
+            kind == "local_bash" and not self.gate_watcher(t)
+            for t, kind in self.running.items()
+        )
+
+    def busy(self):
+        """A running task of any type, not a gate watcher: its end will wake the session."""
+        return any(not self.gate_watcher(t) for t in self.running)
 
     def tick(self):
         if time.monotonic() - self.memory_checked >= 1:
@@ -139,13 +198,22 @@ class Watch:
             free = free_percent()
             if free < MIN_FREE_PERCENT:
                 raise Trip(f"memory: the machine's free memory is {free:.0f}%")
+        if self.waiting():
+            self.last_work = time.monotonic()  # held at zero: its end wakes the session
+            return
         idle = time.monotonic() - self.last_work
-        if idle >= self.a.idle_minutes * 60:
-            if self.result:
+        if self.result and not self.busy() and not self.pending:  # rule A
+            if idle >= EXIT_SECONDS:
                 raise Done(
-                    f"the result was written, then no work for {idle / 60:.0f} minutes"
+                    "the result was written and nothing could wake the session; it had "
+                    f"not exited {idle:.0f} seconds later"
                 )
-            raise Trip(f"hung: no work for {idle / 60:.0f} minutes, and no result")
+            return
+        if idle >= self.a.idle_minutes * 60:  # rule B
+            raise Trip(
+                f"hung: no work and no background notice for {idle / 60:.0f} minutes, "
+                "and no background command running that will wake the session"
+            )
 
     def cost(self):
         total = 0.0
@@ -162,8 +230,18 @@ class Watch:
     def event(self, o):
         if o.get("type") in WORK:
             self.last_work = time.monotonic()
-        if o.get("type") == "result":
-            self.result = True
+            self.result = o.get("type") == "result"
+            self.pending = False
+        sub = o.get("subtype")
+        if sub == "task_started":
+            self.task_call[o.get("task_id")] = o.get("tool_use_id")
+        elif sub == "background_tasks_changed":
+            self.running = {
+                t.get("task_id"): t.get("task_type") for t in o.get("tasks") or []
+            }
+        elif sub == "task_notification":
+            self.pending = True
+            self.last_work = time.monotonic()
         if o.get("type") == "assistant":
             m = o.get("message") or {}
             if m.get("id") and m.get("usage"):
@@ -171,6 +249,7 @@ class Watch:
             for c in m.get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "tool_use":
                     inp = c.get("input") or {}
+                    self.call_command[c.get("id")] = str(inp.get("command") or "")
                     self.tool(
                         json.dumps(
                             {k: v for k, v in inp.items() if k != "description"},
@@ -184,14 +263,7 @@ class Watch:
             )
 
     def tool(self, text):
-        text = text.replace("\\n", "\n")
-        for var, val in ASSIGN.findall(text):
-            text = re.sub(
-                r"\$\{?" + re.escape(var) + r"\b\}?", lambda _m, v=val: v, text
-            )
-        segments = (
-            seg for one in unrolled(text) for seg in re.split(r"[;\n]|&&|\|\|", one)
-        )
+        segments = (seg for one in unrolled(expand(text)) for seg in SEGMENT.split(one))
         for seg in segments:
             if PUBLISH.search(seg):
                 for name in communities(seg):

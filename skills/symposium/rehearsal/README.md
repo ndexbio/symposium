@@ -33,7 +33,15 @@ server administrator's server-wide one, run the machine-wide CLI.
 
 ## What the machine needs
 
-- `claude` and `python3`;
+- Claude Code (`claude`) 2.1.288 or later, the only agent the rehearsal supports, and `python3`.
+  Every session, the relay and the judges run as `claude -p`, and the watcher and the checks read
+  Claude Code's headless event stream (`--output-format stream-json --verbose`); the idle check
+  relies on its background-task events (`background_tasks_changed`, `task_started`,
+  `task_notification`). The rehearsal needs that stream as it is: a Claude Code update that
+  changes it can break the rehearsal, and is fixed in the rehearsal's scripts;
+- a gate a session starts itself, run with Symposium's standard command, `gate --watch`
+  (`/symposium gate --watch`, the skill's `main.py gate --watch`, or `gate.py --watch`), as the
+  last segment of its command: the idle check recognises a gate watcher by that only;
 - a container runtime (`docker` or `podman`);
 - the local data server answering at `http://127.0.0.1:8790` (the skill's
   [`SKILL.md`](../SKILL.md#running-a-local-data-server), "Running a local data server");
@@ -59,7 +67,8 @@ Run it in the background; it runs unattended and Ctrl-C stops it, still printing
 | `MODEL` | the sessions' model, `claude-sonnet-5-5` by default, at effort high; the relay, the judges and the verdict's agent run on it too |
 | `QA` | the QA folder, `~/dev/qa-symposium` by default |
 | `SERVER_HANDLE` | the server administrator, `qametabroot` by default |
-| `IDLE_MINUTES` | the idle stop, 30 |
+| `IDLE_MINUTES` | the idle check's minutes with no work and no background notice while the session is not waiting on a background shell command, 30 |
+| `BACKGROUND_WAIT_CEILING_MS` | how long Claude Code waits for a turn's background work (sub-agents and background commands) after the turn's reply before it stops that work, in milliseconds: 1800000 (30 minutes) by default, from 600000 to 3600000 (10 to 60 minutes); preflight refuses any other value |
 | `MAX_USD` | set by `rehearse.sh` before each turn: half of what is left of the part's $5 |
 
 ## The parts
@@ -163,23 +172,31 @@ own process group, so the whole group stops together.
 
 - **Sole mechanism:** the only stop for a hung or stuck rehearsal run. There is no other
   timeout, turn limit, duration limit or activity check.
-- **What is watched:** only the event stream of the rehearsal run's session. Child processes,
-  a gate among them, are never watched.
-- **Why a gate needs no watching:** while the rehearsal run's session works, its own work
-  restarts the clock, whatever a gate does. After its result, a gate left running only holds the
-  rehearsal run's session open in silence, and the idle stop ends the turn and stops the gate
-  with it. A gate can neither trip the stop nor keep a rehearsal run's session open past it.
-- **Clock:** restarts on each event of the rehearsal run's session's own work: its messages,
-  tool calls, tool results and result. Activity is the session's own work, not the client's
-  notices, such as `api_retry`.
-- **Trigger:** `IDLE_MINUTES` (30) with no work while the rehearsal run's session is alive. The
-  30 minutes are counted while the machine is awake: sleep never causes a stop.
-- **Action:** with no result yet, a hard stop, "hung". With the result already written, the turn
-  ends normally and the rehearsal continues: nothing goes to the abort file, and the watcher
-  exits 0. Either way, the rehearsal run's session and every process it left running are
-  stopped.
-- **Why 30 minutes:** Claude Code caps a foreground command at 10 minutes, so a healthy
-  rehearsal run's session is never silent that long.
+- **What it reads:** only the event stream of the rehearsal run's session, and decides from its
+  facts, not from a guess about silence. The script's own gate is not the session's task, so the
+  check never sees it; a gate is never watched, only recognised.
+- **What wakes a session:** only its own background work ending or being stopped. Claude Code
+  then writes a `task_notification`, and the session takes another turn, even after its result.
+  A background shell command ends at the limit the session gave it, 30 minutes by default and 2
+  hours at most. A background sub-agent has no total limit, but writes its own lines into the
+  stream, which count as work, and Claude Code stops one that stalls and notifies the session.
+- **What the watcher keeps:** the background tasks still running, with their type; each one's
+  command; which are **gate watchers** (the command's last segment is Symposium's standard
+  `gate --watch`, never judged by the description the session wrote); and whether a **wake-up is
+  pending** (a notice has arrived since the session's latest work). **Waiting** is a running
+  background shell command that is not a gate watcher; **busy** is a running task of any type
+  that is not a gate watcher.
+- **Work:** the rehearsal run's session's own messages, tool calls, tool results and result, a
+  sub-agent's included; not the client's notices, such as `api_retry`. The minutes are counted
+  while the machine is awake: sleep never causes a stop.
+- **The turn is done** where the session's latest work is its result, it is not busy, and no
+  wake-up is pending. The session has 60 awake-seconds to exit by itself; after that it and every
+  process it left running are stopped (all but the script's own gate), nothing goes to the abort
+  file, the watcher exits 0, and the rehearsal continues.
+- **Hung:** every piece of work and every notice restarts the clock; while the session is waiting
+  it is held at zero, since the command's own limit bounds the wait and its notice wakes the
+  session. Otherwise `IDLE_MINUTES` (30) with nothing restarting the clock is a hard stop,
+  "hung".
 
 ## The purge
 

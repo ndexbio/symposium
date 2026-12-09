@@ -7,7 +7,7 @@
 # server. It purges runs/, ~/.symposium-symposium and the QA folder (but its .venv/), installs a
 # fresh build of the skill into the QA folder's own skills folder, <QA>/.claude/skills (the
 # machine-wide ~/.claude/skills/symposium is never touched), then runs preflight, deploy, found,
-# join, publish, revise, message and ask, and ends with its summary
+# join, publish, revise, message, ask and ask_whole, and ends with its summary
 # and "VERDICT: …" (exit 0 passed, 1 failed, 130 on Ctrl-C). Only a hard stop (watch.py) ends a
 # part early; a part whose prerequisite was not produced is NOT REACHED; README.md is the guide.
 #
@@ -43,7 +43,7 @@ c=qa_sym_$name
 R=$here/runs
 snap=$R/snapshots
 members=$HOME/.symposium/member/$c
-STEPS="preflight deploy found join publish revise message ask"
+STEPS="preflight deploy found join publish revise message ask ask_whole"
 hard_stop=""; gate_pid=""; found_ok=0; join_ok=0; publish_ok=0
 
 rm -rf "$R"; mkdir -p "$snap" "$R/prompts"
@@ -143,9 +143,9 @@ settle() {  # the watching gate's pace: wait while submissions wait for it (2 mi
   done
 }
 
-snapshot_ask() {  # before or after: the community's record artifacts and pending submissions
-  $sym data artifacts --all --user-context "$(ctx_of)" > "$snap/ask-$1.artifacts.json" 2>> "$R/log"
-  $sym gate --dry-run --user-context "$(ctx_of)" > "$snap/ask-$1.gate.txt" 2>> "$R/log"
+snapshot_ask() {  # part, before or after: the community's record artifacts and pending submissions
+  $sym data artifacts --all --user-context "$(ctx_of)" > "$snap/$1-$2.artifacts.json" 2>> "$R/log"
+  $sym gate --dry-run --user-context "$(ctx_of)" > "$snap/$1-$2.gate.txt" 2>> "$R/log"
 }
 
 reached() {  # a prerequisite's flag, and what it is: else NOT REACHED
@@ -161,6 +161,8 @@ step_preflight() {
   check "python3" "command -v python3"
   check "a container runtime" "docker info || podman info"
   check "the local data server at $server" "curl -s -o /dev/null --max-time 5 $server"
+  check "the local data server is Data Server 0.2.3 or later, which deletes a community" \
+    "curl -s --max-time 5 $server/v1/status | python3 -c 'import json,sys; v=json.load(sys.stdin)[\"version\"]; sys.exit(0 if tuple(map(int, v.split(\".\")[:3])) >= (0, 2, 3) else 1)'"
   check "network access to PyPI (the rehearsal's install builds its own runtime)" "curl -s -o /dev/null --max-time 10 https://pypi.org/simple/pip/"
   check "the server administrator's session, $root" "holds $root \"$repo_sym\""
   check "$c a valid community name (letters, digits, underscores; at most 20)" "printf %s $c | grep -Eq '^[A-Za-z0-9_]{1,20}$'"
@@ -240,10 +242,19 @@ step_message() {
 step_ask() {
   reached $publish_ok Publish || return 0
   local ok=PASS
-  snapshot_ask before
+  snapshot_ask ask before
   drive_part ask "$(render ask)" || ok=FAIL
-  snapshot_ask after
+  snapshot_ask ask after
   result ask $ok "$([ $ok = PASS ] && echo done || echo 'the run did not finish')"
+}
+
+step_ask_whole() {  # asking the record of the whole community, with no goal chosen
+  reached $publish_ok Publish || return 0
+  local ok=PASS
+  snapshot_ask ask_whole before
+  drive_part ask_whole "$(render ask_whole)" || ok=FAIL
+  snapshot_ask ask_whole after
+  result ask_whole $ok "$([ $ok = PASS ] && echo done || echo 'the run did not finish')"
 }
 
 # ---- the end: what ran, the checks, the verdict ----
@@ -257,12 +268,21 @@ collect() {  # the reads the checks need, as the script, after every part
   rm -f "$snap/messages.tmp"
 }
 
+remove_community() {  # once collect() has read it: the community deleted as $root, then D1's snapshot
+  $sym data communities delete "$c" --user-context "$root" > "$snap/delete.json" 2>> "$R/log"
+  echo $? > "$snap/delete.rc"
+  $sym data communities list --user-context "$root" > "$snap/delete-list.json" 2>> "$R/log"
+  # with no key, a community that exists answers 401 and one that does not, 404
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$server/v1/communities/$c" > "$snap/delete-get.code"
+}
+
 summary() {
   local s st out cost p total v
   stop_all
   say ""; say "REHEARSAL $name: $1"
   if [ -d "$R/found" ]; then
     collect
+    remove_community
     python3 "$here/checks.py" rows --runs "$R" --community "$c" --qa "$qa" --repo "$repo" > "$R/checks" 2>> "$R/log"
     python3 "$here/integrity.py" --runs "$R" --model "$MODEL" --repo "$repo" >> "$R/checks" 2>> "$R/log"
   fi
@@ -274,11 +294,11 @@ summary() {
   say "Checks:"
   if [ -s "$R/checks" ]; then sed 's/^/  /' "$R/checks" | tee -a "$R/log"; else say "  none ran"; fi
   say "Produced:"
-  [ -d "$R/found" ] && say "  community $c, on $server"
-  for p in found join publish revise message ask; do [ -d "$R/$p" ] && say "  $p: $R/$p"; done
+  [ -d "$R/found" ] && say "  community $c, on $server; deleted at the end ($(cat "$snap/delete.rc" 2>/dev/null | sed 's/^0$/done/;s/^[1-9].*$/failed/'))"
+  for p in found join publish revise message ask ask_whole; do [ -d "$R/$p" ] && say "  $p: $R/$p"; done
   say "Cost:"
   total=0
-  for p in found join publish revise message ask; do
+  for p in found join publish revise message ask ask_whole; do
     [ -d "$R/$p" ] || continue
     cost=$(part_cost "$p"); total=$(py 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 2))' "$total" "$cost")
     say "  $p \$$cost"

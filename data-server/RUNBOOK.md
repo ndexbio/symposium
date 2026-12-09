@@ -376,6 +376,11 @@ Each command takes the grant named; [RBAC.md](RBAC.md) says what each grant allo
 ### 8.7 Other operations
 
 - **Communities.** Names are 1–20 letters, digits or underscores, unique ignoring case. Each community's routes are under `/v1/communities/<community>/…`, and its API keys and file ids are refused in any other. Content is deduplicated within a community, and quota is per member per community.
+- **Deleting a community** takes it whole, with the `communities` grant: its record, files, collections, users, keys, invites and ports, in one transaction; the janitor frees its stored bytes. An artifact is never deleted one by one. Links into it from other communities stay as written and answer `404`; its sessions on members' machines stay, and answer that the community does not exist. It is refused while a port of it runs. `/symposium data communities delete <community>`, or:
+
+  ```bash
+  curl -X DELETE -H "Authorization: Bearer <session key>" https://data.example.org/v1/communities/<community>
+  ```
 - **A user's lost or compromised key.** `/symposium rebind-key --handle <h> --out <file>` retires the user's keys and writes a fresh invite that registers a new key with the same roles. `/symposium suspect-after --handle <h> --at 2026-10-01T12:00:00+00:00` flags every version the user wrote after that instant (`"suspect": true` in `stat`); the versions stay.
 - **Public collections:** `/symposium data collection set-public --collection <c> --public` opens a collection to reads with no key. `inbox` stays private.
 - **Browser apps:** list the origins they are served from in `SYMPOSIUM_SERVER_CORS_ORIGINS` (with Helm, the `corsOrigins` value).

@@ -8,6 +8,8 @@ skill reads it with `response`.
 
     goal-chooser capture  --skill <s> --call-site <c> [--run-dir <folder>]
     goal-chooser page     --skill <s> --call-site <c> --at <key> [--run-dir <folder>]
+    goal-chooser page     --skill <s> --call-site <c> --community <host>/<community>
+                          [--at <key>] [--run-dir <folder>]
     goal-chooser response --skill <s> --call-site <c> [--run-dir <folder>]
     goal-chooser graph    --skill <s> --call-site <c> [--call-site <c> …] [--type <type>]
                           [--run-dir <folder>]
@@ -17,7 +19,9 @@ request is `goal_chooser.<call site>.request.json` in it, the response
 `goal_chooser.<call site>.response.json`; each is checked against its schema in the skill's
 `reference/` by the small checker below, which knows the keywords those schemas use. `capture`
 records that it ran, in `goal_chooser.<call site>.capture.json`: when, the request it captured, and
-the whole list of items it offers, from which every page is cut. Communities and their goals come
+the whole list of items it offers, from which every page is cut; for a request whose
+`goals_per_community` is `zero_or_more`, also the list of communities the dialog offers first,
+each community's goals then paged with `page --community`. Communities and their goals come
 from the data servers, each read once with `/symposium data eligible`, never from a session's copy
 of the record; a server that does not answer is left out.
 `response` reads a response only where its capture ran first, on the request as it stands.
@@ -49,7 +53,8 @@ REQUEST_SCHEMA = "goal_chooser_request_schema.json"
 RESPONSE_SCHEMA = "goal_chooser_response_schema.json"
 USAGE = (
     "/symposium goal-chooser <capture|page|response|graph> --skill <skill> --call-site "
-    "<call site> [--call-site <call site> …] [--at <key>] [--type <type>] [--run-dir <folder>]"
+    "<call site> [--call-site <call site> …] [--at <key>] [--community <host>/<community>] "
+    "[--type <type>] [--run-dir <folder>]"
 )
 PAGE_SIZE = 10
 #: The most data servers `capture` reads at once.
@@ -198,16 +203,7 @@ def flatten(model: list, request: dict) -> list:
     asks for none, a community per community, by name, then host. Each item's `key` is
     `<host>/<community>`, with `/<goal>` for a pair."""
     if request["goals_per_community"] == "none":
-        items = [
-            {
-                "key": f"{c['host']}/{c['community']}",
-                "host": c["host"],
-                "community": c["community"],
-                "user_context": c["user_context"],
-            }
-            for c in model
-        ]
-        return sorted(items, key=lambda i: (i["community"], i["host"]))
+        return community_items(model)
     pairs = [
         {
             "key": f"{c['host']}/{c['community']}/{g['name']}",
@@ -227,19 +223,42 @@ def flatten(model: list, request: dict) -> list:
     return pairs
 
 
+def community_items(model: list) -> list:
+    """A community item per community the data servers answered, by name, then host: what a
+    request asking no goals offers, and what a `zero_or_more` request offers first."""
+    items = [
+        {
+            "key": f"{c['host']}/{c['community']}",
+            "host": c["host"],
+            "community": c["community"],
+            "user_context": c["user_context"],
+        }
+        for c in model
+    ]
+    return sorted(items, key=lambda i: (i["community"], i["host"]))
+
+
 def hosts(found: list) -> str:
     return ", ".join(sorted({i["host"] for i in found}))
 
 
-def matched(items: list, request: dict, problems: list) -> tuple:
+def matched(
+    items: list, request: dict, problems: list, offered: list | None = None
+) -> tuple:
     """The communities and goals the prompt named, each matched, ignoring case, against the
     items of every host -> (communities, goals); what does not match once adds to `problems`.
-    A name on more than one host lists each host's candidate for the user to choose from."""
+    A name on more than one host lists each host's candidate for the user to choose from.
+    `offered`, for a `zero_or_more` request, is its community items: a community named is
+    matched there, so one holding no matching goal is found, and its goals are its pairs."""
     asks_goals = request["goals_per_community"] != "none"
     provided = request.get("user_provided", {})
     communities = []
     for name in provided.get("communities", []):
-        on = [i for i in items if i["community"].lower() == name.lower()]
+        on = [
+            i
+            for i in (items if offered is None else offered)
+            if i["community"].lower() == name.lower()
+        ]
         by_host: dict = {}
         for i in on:
             by_host.setdefault(i["host"], []).append(i)
@@ -252,14 +271,18 @@ def matched(items: list, request: dict, problems: list) -> tuple:
         elif len(by_host) == 1:
             entry["user_context"] = on[0]["user_context"]
             if asks_goals:
-                entry["goals"] = on
+                entry["goals"] = pairs_of(items, on[0]["host"], on[0]["community"])
         else:
             problems.append(
                 f"{name} is on more than one data server ({hosts(on)}): ask the user which"
             )
             entry["candidates"] = [
                 {"host": host, "user_context": held[0]["user_context"]}
-                | ({"goals": held} if asks_goals else {})
+                | (
+                    {"goals": pairs_of(items, host, held[0]["community"])}
+                    if asks_goals
+                    else {}
+                )
                 for host, held in sorted(by_host.items())
             ]
         communities.append(entry)
@@ -295,6 +318,15 @@ def matched(items: list, request: dict, problems: list) -> tuple:
             ]
         goals.append(entry)
     return communities, goals
+
+
+def pairs_of(items: list, host: str, community: str) -> list:
+    """The community and goal pairs of one community on one host, in the items' order."""
+    return [
+        i
+        for i in items
+        if "goal" in i and i["host"] == host and i["community"] == community
+    ]
 
 
 class GoalChooser:
@@ -418,26 +450,41 @@ class GoalChooser:
             )
         model, problems = self.reachable(request)
         items = flatten(model, request)
-        self.record_capture(folder, call_site, path, items)
-        communities, goals = matched(items, request, problems)
+        offered = (
+            community_items(model)
+            if request["goals_per_community"] == "zero_or_more"
+            else None
+        )
+        self.record_capture(folder, call_site, path, items, offered)
+        communities, goals = matched(items, request, problems, offered)
         return {
             "run_dir": str(folder),
             "request": request,
-            "page": page(items),
+            "page": page(items if offered is None else offered),
             "user_provided": {"communities": communities, "goals": goals},
             "problems": problems,
             "response_path": str(self.file(folder, call_site, "response")),
         }
 
-    def record_capture(self, folder: Path, call_site: str, request: Path, items: list):
+    def record_capture(
+        self,
+        folder: Path,
+        call_site: str,
+        request: Path,
+        items: list,
+        offered: list | None = None,
+    ):
         """Record that `capture` ran for this call site: when, the request it captured, and the
-        whole list of items, from which every page is cut."""
+        whole list of items, from which every page is cut; for a `zero_or_more` request, also
+        its community items, the dialog's first list."""
         record = {
             "call_site": call_site,
             "captured_ns": time.time_ns(),
             "request_sha256": hashlib.sha256(request.read_bytes()).hexdigest(),
             "items": items,
         }
+        if offered is not None:
+            record["communities"] = offered
         self.file(folder, call_site, "capture").write_text(json.dumps(record))
 
     def capture_faults(self, folder: Path, call_site: str, response: Path) -> list:
@@ -469,16 +516,29 @@ class GoalChooser:
         return []
 
     # page ---------------------------------------------------------------------------------
-    def page_at(self, call_site: str, run_dir: str | None, at: str | None) -> dict:
-        """The page that begins at the item keyed `at`, cut from the capture record."""
-        marker = self.file(self.run_dir(run_dir), call_site, "capture")
+    def page_at(
+        self,
+        call_site: str,
+        run_dir: str | None,
+        at: str | None,
+        community: str | None = None,
+    ) -> dict:
+        """The page that begins at the item keyed `at`, cut from the capture record: from its
+        community items where the request is `zero_or_more`, else from its items. With
+        `community`, that community's goals, from its first page unless `at` is given."""
+        folder = self.run_dir(run_dir)
+        marker = self.file(folder, call_site, "capture")
         if not marker.is_file():
             raise RunError(
                 {
                     "error": f"{call_site} was not captured: run `goal-chooser capture` first"
                 }
             )
-        items = json.loads(marker.read_text()).get("items", [])
+        record = json.loads(marker.read_text())
+        offered = record.get("communities")
+        if community is not None:
+            return self.community_page(folder, call_site, record, community, at)
+        items = record.get("items", []) if offered is None else offered
         if not at or at not in {i["key"] for i in items}:
             raise RunError(
                 {
@@ -487,6 +547,46 @@ class GoalChooser:
                 }
             )
         return page(items, at)
+
+    def community_page(
+        self, folder: Path, call_site: str, record: dict, community: str, at: str | None
+    ) -> dict:
+        """One community's goals, for step 3 of a `zero_or_more` dialog: its pairs from the
+        capture record, paged; an empty page saying so where it holds no matching goal."""
+        offered = record.get("communities")
+        if offered is None:
+            raise RunError(
+                {
+                    "error": f"{call_site} does not ask zero or more goals per community: "
+                    "page --community is for a request whose goals_per_community is "
+                    "zero_or_more"
+                }
+            )
+        found = next((c for c in offered if c["key"] == community), None)
+        if found is None:
+            raise RunError(
+                {
+                    "error": f"no community keyed {community!r} in what {call_site} "
+                    "captured: use a key from its community pages"
+                }
+            )
+        goals = pairs_of(record.get("items", []), found["host"], found["community"])
+        if not goals:
+            request = json.loads(self.file(folder, call_site, "request").read_text())
+            return {
+                "items": [],
+                "display": f"No goal in `{community}` carries {carrying(request)}.\n",
+                "next": None,
+                "prev": None,
+            }
+        if at is not None and at not in {i["key"] for i in goals}:
+            raise RunError(
+                {
+                    "error": f"no goal keyed {at!r} in {community}: use a page's `next` or "
+                    "`prev`"
+                }
+            )
+        return page(goals, at)
 
     # response -----------------------------------------------------------------------------
     def response(self, call_site: str, run_dir: str | None) -> dict:
@@ -645,7 +745,9 @@ def command(
         if sub == "capture":
             answer = chooser.capture(call_site, run_dir)
         elif sub == "page":
-            answer = chooser.page_at(call_site, run_dir, option(args, "--at"))
+            answer = chooser.page_at(
+                call_site, run_dir, option(args, "--at"), option(args, "--community")
+            )
         elif sub == "response":
             answer = chooser.response(call_site, run_dir)
         elif sub == "graph":

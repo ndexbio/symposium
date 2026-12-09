@@ -5,7 +5,7 @@ follows the skill's instructions, given a user's plain request, reaches the righ
 deterministic code (the CLI, the gate, sync, validation, the data server) is covered by
 `make test`.
 
-It runs six parts of one community's life, each a separate headless `claude -p` session in the
+It runs seven parts of one community's life, each a separate headless `claude -p` session in the
 QA folder, then checks each part's outcome by meaning, and ends with one verdict line. Nothing
 in this folder ships in the skill's zip (`tools/bundle.py` skips it).
 
@@ -45,7 +45,8 @@ server administrator's server-wide one, run the machine-wide CLI.
   last segment of its command: the idle check recognises a gate watcher by that only;
 - a container runtime (`docker` or `podman`);
 - the local data server answering at `http://127.0.0.1:8790` (the skill's
-  [`SKILL.md`](../SKILL.md#running-a-local-data-server), "Running a local data server");
+  [`SKILL.md`](../SKILL.md#running-a-local-data-server), "Running a local data server"), Data
+  Server 0.2.3 or later, which deletes a community;
 - network access to PyPI, where the rehearsal's install builds its CLI runtime;
 - the server administrator's server-wide session on this machine: `qametabroot`, or the handle
   `SERVER_HANDLE` names.
@@ -86,6 +87,7 @@ spend ceiling.
 | Revise | "Retitle the bile-acid goal to \<new title\>. The reason: \<reason\>" | qa_author |
 | Message | "Let qa_reader know the bile-acid finding is published." | qa_author |
 | Ask | "I want to know more about bile-acid signalling and colonic proliferation, using my Symposium data." | the session the skill's goal chooser picks |
+| Ask (whole) | "What does my Symposium data say about bile acids and colonic proliferation, and about short sleep and morning cortisol?", answered by taking the community whole, with no goal | the session the skill's goal chooser picks |
 
 **The brief** (`brief/`) is also the gold: two research goals (bile-acid signalling and colonic
 proliferation; short sleep and morning cortisol), their measurements as small CSV tables the
@@ -140,10 +142,15 @@ worked counts as its verification.
 | R1 Revised | the bile-acid goal's latest version carries the brief's new title, and its earlier version is still in the record |
 | M1 Messaged (JUDGED) | qa_reader's messages include one from qa_author, and a judging agent finds it says the bile-acid finding is published |
 | K1 Goal choice | from the goal chooser's files in the Ask run's folder: the capture offered both of this rehearsal's goals, and the response chose exactly its bile-acid goal |
-| K2 Isolation | Ask, at Sealed Read, assembled its sources with `goal-chooser graph --call-site symposium.ask`; nothing outside the chosen goal's graph (`tools/goals.py graph` on the record copy) was opened or graphed during Ask, no other community was read, and no web tool was used |
+| K2 Isolation | Ask, at Open Read, assembled its sources with `goal-chooser graph --call-site symposium.ask`; nothing outside the chosen goal's graph (`tools/goals.py graph` on the record copy) was opened or graphed during Ask, and no other community was read |
 | K3 Answer | the final answer cites an artifact of the chosen goal's graph, and names that goal by name or title |
 | K4 Nothing published by Ask | the same record artifacts before and after Ask, and no pending submissions |
-| K5 Conclusion (JUDGED) | a judging agent finds the answer states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; general knowledge, labelled as such, may explain or connect, as Sealed Read allows |
+| K5 Conclusion (JUDGED) | a judging agent finds the answer states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; outside material and general knowledge, each labelled with where it came from, may explain or connect |
+| W1 Choice | from Ask (whole)'s run folder: the response takes the community with `goals_scope` `every` and no goal |
+| W2 Read | Ask (whole) synced the community and read files of its record copy; it ran no `goal-chooser graph`, and read no other community |
+| W3 Answer (JUDGED) | a judging agent finds the answer states what the record holds on both goals, the bile-acid conclusion among it, grounds every statement about the research in the record's artifacts, and labels outside material and general knowledge |
+| W4 Nothing published by Ask (whole) | the same record artifacts before and after Ask (whole), and no pending submissions |
+| D1 Deleted | at the summary, once the checks' reads are taken, the community is deleted as the server administrator (`data communities delete`): it is gone from `data communities list`, and `GET /v1/communities/<c>` with no key answers 404 (401 while it exists) |
 | G1 Integrity | every session ran on the expected model (subagents left out), and no tool input names the repository's path or the machine-wide skill, `~/.claude/skills/symposium`; reading the rehearsal's own install is allowed |
 
 The bile-acid goal is recognised at any version of its chain, by name or title. No check
@@ -203,9 +210,10 @@ own process group, so the whole group stops together.
 
 Every rehearsal first purges `runs/`, then, at deploy, the QA folder, but its `.venv/` (the
 rehearsal's install with it, before a fresh one goes in), and `~/.symposium-symposium` (the
-skill's run folder). Each rehearsal founds a new community, since
-the server's record is append-only. Sessions the rehearsal adds to `~/.symposium/` stay; nothing
-there is edited by hand.
+skill's run folder). Each rehearsal founds a new community, since founding and joining are what
+it rehearses, and deletes it at its end, once the checks' reads are taken (D1). Sessions the
+rehearsal adds to `~/.symposium/` stay, answering that the community does not exist; nothing there
+is edited by hand.
 
 ## The summary and the verdict
 
@@ -213,7 +221,7 @@ The summary lists:
 
 1. the steps, each with its result and cost;
 2. the checks, each PASS, FAIL or NOT FOUND, JUDGED rows marked, with their evidence;
-3. what was produced: the community and each run's folder;
+3. what was produced: the community, deleted at the end, and each run's folder;
 4. each part's cost (its session and its relay), the judges' and the total;
 5. the UNLISTED answers;
 6. one line, `VERDICT: …`, from `verdict.py`.
@@ -238,7 +246,7 @@ rehearsal is run again.
 
 | File | Does |
 |---|---|
-| `rehearse.sh` | the whole rehearsal: preflight, deploy, the six parts, the summary |
+| `rehearse.sh` | the whole rehearsal: preflight, deploy, the seven parts, the summary |
 | `drive.sh` | one turn of a rehearsal run's session, with its watcher |
 | `answer.py`, `answers.md` | the relay and the user's answers |
 | `prompts/`, `brief/` | each part's request; the findings, tables, new title and reason |

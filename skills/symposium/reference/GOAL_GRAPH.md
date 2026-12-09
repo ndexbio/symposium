@@ -114,6 +114,17 @@ gives it, with its `key` and `community`: the same name in two communities stays
 `in_set`: true where it names an artifact in the set) and `unresolved` (by community). A run never
 puts this set together itself from separate `graph` calls.
 
+**Reading the set.** `goal-chooser graph` prints an index of the set, not its content; each
+artifact's content is in its part's record copy, `<directory>/record/<name>.json`. Never read the
+whole set into context at once, and read only the files the index names. Read it one of two ways:
+
+- **Search,** where the work has terms to look for, such as a question's entities or a claim's
+  subject: search the files the index names for them, and read only those that match.
+- **Iterate,** where the work must weigh every artifact, such as an evidence review or a full
+  tally: take the index in batches of up to 10 artifacts; read a batch, write what it yields to a
+  working file in the run's folder, then take the next. What carries forward is the working file,
+  not the artifacts read.
+
 ## For a skill built on Symposium
 
 - Mark the skill's goals with `skill` ([the canonical form](../toolchain/tools/CANONICAL.md),

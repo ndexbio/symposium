@@ -1,6 +1,6 @@
 ---
 name: symposium
-description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, and answer a question from what the user's Symposium communities hold, from the research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
+description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, and answer a question from what the user's Symposium communities hold, from the communities and research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
 license: MIT
 metadata:
   author: "UC San Diego Trey Ideker Lab"
@@ -11,7 +11,8 @@ metadata:
 
 Symposium is a specification and toolchain for a **community record**: an append-only graph in
 which members of a scientific community publish immutable artifacts, each connected to the
-material it rests on. The record and its files live on a **Symposium Data server**; this skill
+material it rests on. A server admin may delete a whole community; an artifact is never changed
+or deleted one by one. The record and its files live on a **Symposium Data server**; this skill
 reaches it only through the `symposium-data` CLI, which ships inside it. A data server on your
 own machine is started only as [Running a local data server](#running-a-local-data-server)
 says. The skill runs the CLI
@@ -104,7 +105,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `use [[<community>] <handle>]` | anyone | make that session this agent session's current one; alone, list every session on the machine, each with its `user_context` |
 | `agent-session [<pid>]` | anyone | this agent session's `pid` and `started`; with a PID, that process's, and whether it is `running` |
 | `run <start\|current\|list\|resume\|finish\|remove\|prune> --skill <skill> …` | a skill built on this one, or Symposium itself for asking the record | that skill's runs on this machine: start or take up a run, `--pool` for a scratch run, which agent process holds it, how long it is kept ([`reference/RUNS.md`](reference/RUNS.md)) |
-| `goal-chooser <capture\|page\|response\|graph> --skill <skill> --call-site <call site>` | a skill built on this one, or Symposium itself for asking the record | check a call site's saved request and print the first page of what its dialog offers; print another page (`page --at <key>`); print the saved response; print the input set of one or more read call sites, every community captured synced first (`graph`) ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
+| `goal-chooser <capture\|page\|response\|graph> --skill <skill> --call-site <call site>` | a skill built on this one, or Symposium itself for asking the record | check a call site's saved request and print the first page of what its dialog offers; print another page (`page --at <key>`), or one community's goals (`page --community <host>/<community>`); print the saved response; print the input set of one or more read call sites, every community captured synced first (`graph`) ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
 | `publishing <start\|publish\|status\|finish> --skill <skill> …` | a skill built on this one | a run's publishing: its one community and one goal, the gate, each submission, its state across sittings ([`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md)) |
 | `access` | anyone | the six access roles, and the session's own roles and grants |
 | `publish [--role <role>] <artifact.json>` | community-member | sync (listing Messages to you, as `sync` does), validate against the record as it stands, then submit to the gate; `--roles` lists the publishing roles |
@@ -172,7 +173,7 @@ at `http://127.0.0.1:8790` does not answer), follow these steps in order, runnin
 exactly as written. Each is one line, the same in bash, zsh and PowerShell.
 
 1. **Get the image.** Run `/symposium --help`. Its `data_server_image` value is the complete
-   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.2`.
+   image reference, repository and tag together, for example `ndexbio/symposium-data:0.2.3`.
    Call it `<IMAGE>`. Its tag is the data server version this skill was built for. Use the
    value exactly as printed.
 2. **Look for the container, and only that one:**
@@ -314,7 +315,7 @@ agent> /symposium gate --watch
 ```
 
 **A new remote hosted Symposium on Kubernetes (root):**
-The data server's Helm chart is published on Docker Hub, `oci://registry-1.docker.io/ndexbio/symposium-helm`; Helm 3.8 or later installs it straight from there. It also ships within the installed skill, at `~/.claude/skills/symposium/toolchain/data-server/helm/symposium-helm` (`data-server/helm/symposium-helm` in the repo). The runbook (`toolchain/data-server/RUNBOOK.md`), "Run it on Kubernetes with Helm", explains every choice below.
+The data server's Helm chart is published on Docker Hub, `oci://registry-1.docker.io/ndexbio/symposium-helm`; Helm 3.8 or later installs it straight from there. It also ships within this skill, at `toolchain/data-server/helm/symposium-helm` in its folder (`data-server/helm/symposium-helm` in the repo). The runbook (`toolchain/data-server/RUNBOOK.md`), "Run it on Kubernetes with Helm", explains every choice below.
 
 ```bash
 # values.yaml: how the server is published. Through the cluster's Gateway (Gateway API): ask the
@@ -412,7 +413,7 @@ Read exactly one of these; they are long.
 | Keep a run, for a skill built on this one or for asking the record: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
 | Publish from a run: its one community and one goal, the gate, each submission (`publishing …`) | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
 | Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |
-| Ask a question of the record: what the research in my communities says about a topic, a finding or a verdict, from the goals I choose | [`reference/ASK_THE_RECORD.md`](reference/ASK_THE_RECORD.md) |
+| Ask a question of the record: what the research in my communities says about a topic, a finding or a verdict, from the communities and goals I choose | [`reference/ASK_THE_RECORD.md`](reference/ASK_THE_RECORD.md) |
 | Find which artifacts belong to a goal — its graph — and read goals, graphs and provenance from the record | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md) |
 | Know what a run may read and cite, from the goals its call sites capture: the goal isolation levels a call site states (Sealed Read, Open Read, Unbounded Read; Bounded Publish, Captured Publish, Unbounded Publish), and the run's input set, for a skill built on this one and for asking the record | [`reference/GOAL_ISOLATION.md`](reference/GOAL_ISOLATION.md) |
 | Revise or supersede a research goal | [`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal" |

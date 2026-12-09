@@ -871,6 +871,7 @@ def test_the_commands_table_names_capture_page_and_response():
     assert names == [
         "/symposium goal-chooser capture",
         "/symposium goal-chooser page --at <key>",
+        "/symposium goal-chooser page --community <host>/<community> [--at <key>]",
         "/symposium goal-chooser response",
         "/symposium goal-chooser graph [--call-site <c> …] [--type <type>]",
     ]
@@ -1932,3 +1933,132 @@ def test_graph_with_type_keeps_one_type(home, table, sessions, run_dir):
     )
     assert code == 0, out
     assert {a["type"] for a in out["artifacts"]} == {"Data", "ResearchGoal"}
+
+
+# ── zero or more goals per community: the communities first, then each one's goals ──────
+ZERO_OR_MORE = {**ANY_SKILL, "goals_per_community": "zero_or_more"}
+FIELD, OTHER = f"{HOST_A}/field_lab", f"{HOST_A}/other_lab"
+
+
+def zero_or_more_offer(home, table, sessions, run_dir, request=None):
+    """field_lab holds two goals; other_lab is live and holds none."""
+    symposium = Symposium(
+        served={"field_lab/qa_member": [TITLED, UNTITLED_GOAL], "other_lab/reader": []}
+    )
+    answer, _ = offer(
+        home, table, sessions, run_dir, request or ZERO_OR_MORE, symposium
+    )
+    return answer
+
+
+def record(run_dir):
+    return json.loads((run_dir / "goal_chooser.review.goals.capture.json").read_text())
+
+
+def paged(home, table, sessions, *more):
+    return chooser(
+        ["page", "--skill", SKILL, "--call-site", "review.goals", *more],
+        home,
+        table,
+        sessions,
+    )
+
+
+def test_zero_or_more_offers_every_live_community_first_and_keeps_the_pairs(
+    home, table, sessions, run_dir
+):
+    answer = zero_or_more_offer(home, table, sessions, run_dir)
+    assert answer["page"]["display"] == f"- `{FIELD}`\n- `{OTHER}`\n"
+    saved = record(run_dir)
+    assert [c["key"] for c in saved["communities"]] == [FIELD, OTHER]
+    assert [i["goal"] for i in saved["items"]] == [
+        TITLED["artifact"]["name"],
+        UNTITLED_GOAL["artifact"]["name"],
+    ]
+    code, again = paged(home, table, sessions, "--at", FIELD)
+    assert code == 0 and again == answer["page"]
+
+
+def test_other_requests_record_no_community_list(home, table, sessions, run_dir):
+    zero_or_more_offer(home, table, sessions, run_dir, ANY_SKILL)
+    assert "communities" not in record(run_dir)
+
+
+def test_page_community_lists_one_communitys_goals_or_says_it_holds_none(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    code, field = paged(home, table, sessions, "--community", FIELD)
+    assert code == 0, field
+    assert field == page(record(run_dir)["items"])
+    assert {i["community"] for i in field["items"]} == {"field_lab"}
+    code, other = paged(home, table, sessions, "--community", OTHER)
+    assert code == 0, other
+    assert other["items"] == [] and other["next"] is None and other["prev"] is None
+    assert other["display"] == (
+        f"No goal in `{OTHER}` carries any properties (every research goal).\n"
+    )
+
+
+def test_page_community_refuses_an_unknown_community_and_another_kind_of_request(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    code, answer = paged(home, table, sessions, "--community", f"{HOST_A}/nowhere")
+    assert code == 1 and "no community keyed" in answer["error"]
+    zero_or_more_offer(home, table, sessions, run_dir, ANY_SKILL)
+    code, answer = paged(home, table, sessions, "--community", FIELD)
+    assert code == 1 and "page --community is for a request" in answer["error"]
+
+
+def test_a_community_named_with_no_matching_goal_is_found_where_zero_or_more(
+    home, table, sessions, run_dir
+):
+    named = {**ZERO_OR_MORE, "user_provided": {"communities": ["other_lab"]}}
+    answer = zero_or_more_offer(home, table, sessions, run_dir, named)
+    assert answer["problems"] == []
+    [entry] = answer["user_provided"]["communities"]
+    assert entry["eligible"] and entry["user_context"] == "other_lab/reader"
+    assert entry["goals"] == []
+
+
+def test_a_zero_or_more_response_takes_goals_chosen_and_a_community_with_none(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    _, field = paged(home, table, sessions, "--community", FIELD)
+    pair = field["items"][0]
+    written = {
+        "call_site": "review.goals",
+        "status": "captured",
+        "communities": [
+            {
+                "community": "field_lab",
+                "user_context": pair["user_context"],
+                "new": False,
+                "goals_scope": "chosen",
+                "goals": [
+                    {
+                        "name": pair["goal"],
+                        "title": pair["title"],
+                        "created": pair["created"],
+                    }
+                ],
+            },
+            {
+                "community": "other_lab",
+                "user_context": "other_lab/reader",
+                "new": False,
+                "goals_scope": "every",
+                "goals": [],
+            },
+        ],
+    }
+    save(run_dir, "review.goals", "response", written)
+    code, read = chooser(
+        ["response", "--skill", SKILL, "--call-site", "review.goals"],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 0 and read == written

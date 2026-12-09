@@ -633,9 +633,12 @@ class ApiService(Service):
 
     def current_findings(self, conn, community, row) -> list:
         """The validator's findings against the whole record now, computed once per index
-        position: a record that has not moved answers from the cache."""
+        position: a record that has not moved answers from the cache. The key holds when the
+        community was created, so one created again under a deleted one's name never meets
+        the deleted one's findings."""
         position = self.index.position(conn, community)
-        key = (community, row["name"], position)
+        created = self.records.community_created(conn, community)
+        key = (community, created, row["name"], position)
         if key not in self.findings_cache:
             others = [
                 r["doc"]
@@ -1155,8 +1158,11 @@ class ApiService(Service):
     ) -> bool:
         """The re-check at every event and heartbeat: a revoked or expired key, or one that
         lost its standing, loses its stream, and so does a caller who loses read access to the
-        collection the stream follows (a withdrawn grant, a record made private)."""
+        collection the stream follows (a withdrawn grant, a record made private), and every
+        stream of a community that was deleted."""
         with self.connection() as conn:
+            if self.records.community_name(conn, community) != community:
+                return False
             if not caller.anonymous:
                 row = self.keys.live(conn, caller.key_id)
                 if row is None or standing(conn, self.records, row):

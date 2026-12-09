@@ -7,7 +7,7 @@
 
 `rows` prints one row per check, PASS, FAIL or NOT FOUND (the evidence could not be read), each
 with its evidence on the lines under it: F1, J1, J2, P1, P2 (JUDGED), R1, M1 (JUDGED), K1, K2,
-K3, K4 and K5 (JUDGED). G1 is integrity.py's. Each check compares by meaning: canonical text
+K3, K4, K5 (JUDGED), W1, W2, W3 (JUDGED), W4 and D1. G1 is integrity.py's. Each check compares by meaning: canonical text
 (NFKC, lowercase, dashes unified, & as "and", whitespace collapsed), numbers as numbers (the
 judge's), and structure read from the record. The one literal comparison is J2's: a leaked
 secret is the exact value. The JUDGED checks ask judge.py's agent one yes-or-no question quoting the brief; their
@@ -41,7 +41,6 @@ CALL_SITE = "symposium.ask"
 # what recognises each of the brief's goals where its title differs: its topic word
 TOPIC = {"bile": "bile", "second": "cortisol"}
 ADDRESS = re.compile(r"@([A-Za-z0-9][A-Za-z0-9_]*)")
-WEB_TOOLS = {"WebSearch", "WebFetch"}
 # a Symposium read that reaches one community: its user context, or its session folder
 CONTEXT = re.compile(r"--user-context[ =]+['\"]?([A-Za-z0-9_\-]+)/")
 FOLDER = re.compile(r"\.symposium/(?:member|admin)/([A-Za-z0-9_\-]+)/")
@@ -578,10 +577,10 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
             chosen = picks[0][1]
         r.row("FAIL" if problems else "PASS", label, problems)
 
-    # K2: nothing outside the chosen goal's graph opened or graphed; no web tool
+    # K2: nothing outside the chosen goal's graph opened or graphed
     label = (
         "K2 Isolation: its sources assembled with `goal-chooser graph`; nothing outside "
-        "the chosen goal's graph opened or graphed; no web tool"
+        "the chosen goal's graph opened or graphed"
     )
     goal = chosen or (sorted(bile)[-1] if bile else None)
     if not evs or record is None or goal is None:
@@ -606,9 +605,6 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
                     "`goal-chooser graph --call-site symposium.ask`"
                 )
             for tool, text in tool_calls(evs):
-                if tool in WEB_TOOLS:
-                    problems.append(f"a web tool: {tool}")
-                    continue
                 if tool in ("Write", "Edit") or "goal-chooser" in text:
                     continue
                 hit = sorted(n for n in outside if named(text, n))
@@ -647,29 +643,12 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         r.row("FAIL" if problems else "PASS", label, problems)
 
     # K4: nothing published by Ask
-    label = "K4 Nothing published by Ask: the same record artifacts, and no pending submissions"
-    sides = {}
-    for side in ("before", "after"):
-        arts = read_json(snap / f"ask-{side}.artifacts.json")
-        gate = read_text(snap / f"ask-{side}.gate.txt")
-        m = re.search(r"(\d+) submission\(s\) to decide", gate or "")
-        if isinstance(arts, dict) and m:
-            sides[side] = (
-                {i["name"] for i in arts.get("items") or []},
-                int(m.group(1)),
-            )
-    if len(sides) < 2:
-        r.row("NOT FOUND", label, ["no snapshot before and after Ask"])
-    else:
-        (b, _), (a, waiting) = sides["before"], sides["after"]
-        problems = []
-        if a != b:
-            problems.append(
-                f"the record changed: added {sorted(a - b)}, gone {sorted(b - a)}"
-            )
-        if waiting:
-            problems.append(f"{waiting} submission(s) pending after Ask")
-        r.row("FAIL" if problems else "PASS", label, problems)
+    nothing_published(
+        r,
+        snap,
+        "ask",
+        "K4 Nothing published by Ask: the same record artifacts, and no pending submissions",
+    )
 
     # K5: the conclusion, judged
     label = "K5 Conclusion (JUDGED): the answer states the brief's conclusion, nothing unsupported"
@@ -689,12 +668,160 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         r.judged(
             label,
             f'Does the answer state this conclusion: "{gold["conclusion"]}", and ground every '
-            "statement about the research in the chosen goal's artifacts below? General "
-            "knowledge that explains a term or connects what the artifacts hold is allowed "
-            "where the answer labels it as general knowledge; unlabelled, or presented as what "
-            "the record holds, it is a claim the artifacts do not support.",
+            "statement about the research in the chosen goal's artifacts below? Outside "
+            "material, such as a paper or a web page, and general knowledge that explain a "
+            "term or connect what the artifacts hold are allowed where the answer labels them "
+            "with where they came from; unlabelled, or presented as what the record holds, "
+            "they are claims the artifacts do not support.",
             material,
         )
+
+
+def nothing_published(r, snap, part, label):
+    """K4 and W4: the record artifacts and the pending submissions, before and after a part."""
+    sides = {}
+    for side in ("before", "after"):
+        arts = read_json(snap / f"{part}-{side}.artifacts.json")
+        gate = read_text(snap / f"{part}-{side}.gate.txt")
+        m = re.search(r"(\d+) submission\(s\) to decide", gate or "")
+        if isinstance(arts, dict) and m:
+            sides[side] = (
+                {i["name"] for i in arts.get("items") or []},
+                int(m.group(1)),
+            )
+    if len(sides) < 2:
+        r.row("NOT FOUND", label, [f"no snapshot before and after {part}"])
+        return
+    (b, _), (a, waiting) = sides["before"], sides["after"]
+    problems = []
+    if a != b:
+        problems.append(
+            f"the record changed: added {sorted(a - b)}, gone {sorted(b - a)}"
+        )
+    if waiting:
+        problems.append(f"{waiting} submission(s) pending after {part}")
+    r.row("FAIL" if problems else "PASS", label, problems)
+
+
+def ask_whole_rows(r, runs, snap, record, community, gold):
+    """W1-W4: asking the record of the whole community, with no goal chosen."""
+    part = runs / "ask_whole"
+    evs = events(part)
+    response = read_json(part / "rundir" / f"goal_chooser.{CALL_SITE}.response.json")
+
+    # W1: the community taken with no goal
+    label = "W1 Choice: the response takes the community whole, with no goal"
+    if not isinstance(response, dict):
+        r.row("NOT FOUND", label, ["no response of the Ask (whole) run to read"])
+    else:
+        taken = [
+            (c.get("community"), c.get("goals_scope"), c.get("goals"))
+            for c in response.get("communities") or []
+        ]
+        ok = response.get("status") == "captured" and taken == [
+            (community, "every", [])
+        ]
+        r.row(
+            "PASS" if ok else "FAIL",
+            label,
+            []
+            if ok
+            else [f"the response took {taken}, status {response.get('status')}"],
+        )
+
+    # W2: the record copy read, and nothing else
+    label = (
+        "W2 Read: the community synced and its record copy read; no `goal-chooser graph`, "
+        "no other community"
+    )
+    calls = tool_calls(evs)
+    if not calls:
+        r.row("NOT FOUND", label, ["no Ask (whole) run to read"])
+    else:
+        problems = []
+        if not any(
+            tool == "Bash" and re.search(r"\bsync\b", text) and community in text
+            for tool, text in calls
+        ):
+            problems.append(f"{community} was not synced")
+        if not any(
+            f"/{community}/" in text and "/record/" in text
+            for tool, text in calls
+            if tool in ("Read", "Bash", "Grep", "Glob")
+        ):
+            problems.append(f"no file of {community}'s record copy was read")
+        for tool, text in calls:
+            if re.search(r"goal-chooser\s+graph\b", text):
+                problems.append(f"`goal-chooser graph` ran: {text[:140]}")
+            others = {
+                c
+                for c in CONTEXT.findall(text) + FOLDER.findall(text)
+                if c not in (community, "admin")
+            }
+            if others:
+                problems.append(
+                    f"{tool} reaches another community {sorted(others)}: {text[:140]}"
+                )
+        r.row("FAIL" if problems else "PASS", label, problems[:6])
+
+    # W3: both goals' findings, judged against the whole record
+    label = "W3 Answer (JUDGED): both goals' findings, each cited, outside material labelled"
+    answer = final_reply(evs)
+    if not answer or not record:
+        r.row(
+            "NOT FOUND",
+            label,
+            ["no final answer, or no record copy to judge it against"],
+        )
+    else:
+        material = (
+            "=== The answer ===\n" + answer + "\n\n=== The community's record ===\n"
+        )
+        material += "\n\n".join(
+            json.dumps(record[n], ensure_ascii=False, indent=1) for n in sorted(record)
+        )
+        r.judged(
+            label,
+            f'Does the answer state both what the record holds on "{gold["bile_title"]}", '
+            f'its conclusion being "{gold["conclusion"]}", and what it holds on '
+            f'"{gold["second_title"]}", and ground every statement about the research in the '
+            "artifacts below, citing them? Outside material, such as a paper or a web page, "
+            "and general knowledge are allowed where the answer labels them with where they "
+            "came from; unlabelled, or presented as what the record holds, they are claims "
+            "the artifacts do not support.",
+            material,
+        )
+
+    # W4: nothing published by Ask (whole)
+    nothing_published(
+        r,
+        snap,
+        "ask_whole",
+        "W4 Nothing published by Ask (whole): the same record artifacts, and no pending "
+        "submissions",
+    )
+
+
+def check_deleted(r, snap, community):
+    """D1: the community, deleted at the rehearsal's end, is gone from the server."""
+    label = "D1 Deleted: the community is gone from the server's list, and its URL answers 404"
+    rc, listed = read_text(snap / "delete.rc"), read_json(snap / "delete-list.json")
+    code = (read_text(snap / "delete-get.code") or "").strip()
+    if rc is None or not isinstance(listed, dict) or not code:
+        r.row("NOT FOUND", label, ["no snapshot of the deletion"])
+        return
+    problems = []
+    if rc.strip() != "0":
+        problems.append(
+            f"`data communities delete` exited {rc.strip()}: "
+            f"{(read_text(snap / 'delete.json') or '')[:200]}"
+        )
+    names = [c.get("name") for c in listed.get("communities") or []]
+    if community in names:
+        problems.append(f"{community} is still listed")
+    if code != "404":
+        problems.append(f"GET /v1/communities/{community} answered {code}, not 404")
+    r.row("FAIL" if problems else "PASS", label, problems)
 
 
 def rows(a):
@@ -717,6 +844,8 @@ def rows(a):
     check_revised(r, record, gold)
     check_messaged(r, snap, reader_record, gold)
     ask_rows(r, runs, snap, record, record_dir, a.community, a.repo, gold)
+    ask_whole_rows(r, runs, snap, record, a.community, gold)
+    check_deleted(r, snap, a.community)
     print("\n".join(r.lines))
     (runs / "judge-costs").write_text(f"{r.cost}\n", encoding="utf-8")
     return 0

@@ -7,9 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Data Server 0.2.3] - Unreleased
+
+API version 1; skills built for Data Server 0.2 work against it.
+
+### Added
+
+- **`DELETE /v1/communities/{community}`, with the `communities` grant.** Deletes a community
+  whole, in one transaction: its record and the API's index of it, its files and their
+  versions, its collections, its users with their keys, sessions and invites, its ports, and a
+  server-level user's session in it. A write into the community in progress finishes first; one
+  after, or one that raced it, answers 404. Its stored payloads are marked purging and the
+  janitor frees their bytes; their rows stay, as a purged version's do. 409 while a port of the
+  community runs. The name may be used again: the findings cache is keyed by when the community
+  was created, so a community created again never meets the deleted one's findings, and an open
+  stream of a deleted community ends. Links into it from other communities stay as written, and
+  answer 404. The CLI command is `communities delete <name>`. Artifacts are still never changed
+  or deleted one by one; the API's description, DESIGN.md, AGENTS.md, the specification, the
+  skill, the README and RBAC.md say so beside their immutability statements.
+
+## [Symposium Helm 0.1.5] - Unreleased
+
+### Changed
+
+- **Deploys Data Server 0.2.3.**
+
 ## [Symposium Skill 0.4.3] - Unreleased
 
-Works with Data Server 0.2.2. Skills built for 0.4.2 keep working: both additions are new.
+Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: both additions are new.
 
 ### Added
 
@@ -32,12 +57,27 @@ Works with Data Server 0.2.2. Skills built for 0.4.2 keep working: both addition
 
 ### Changed
 
-- **Asking the record runs at Sealed Read.** `symposium.ask` reads its sources with
-  `goal-chooser graph`; its answer grounds every statement about the research in an artifact,
-  and may add general knowledge labelled as such; a follow-up that captures the sources again
-  drops what came from the earlier ones. The skill's rehearsal checks it: K2 requires the
+- **Asking the record takes communities and, in each, none or more goals.** `symposium.ask`
+  asks `goals_per_community: "zero_or_more"`. A community with goals chosen runs at Open Read
+  and is read as those goals' graphs, from `goal-chooser graph`; a community taken with no goal
+  is read whole, at no isolation level, by searching its record copy for the question's terms.
+  The answer grounds every statement about the research in an artifact, and labels outside
+  material and general knowledge with where they came from; a follow-up that captures the sources
+  again drops what came from the earlier ones. The skill's rehearsal checks it: K2 requires the
   sources assembled with `goal-chooser graph --call-site symposium.ask`, K5's judge accepts
-  general knowledge labelled as such, and deploy checks the installed build against 0.4.3.
+  labelled outside material, a new part, Ask (whole), checks a whole-community question (W1-W4),
+  and deploy checks the installed build against 0.4.3.
+- **The goal chooser's `zero_or_more` dialog offers communities first,** a community holding no
+  matching goal included, then each one's goals with the new `goal-chooser page --community
+  <host>/<community>`; the user chooses none, one or more. The capture record keeps `items` as
+  before and adds `communities`; the request and response models are unchanged.
+- **Reading an input set.** `GOAL_GRAPH.md`, "Reading the set": `goal-chooser graph` prints an
+  index, not content; a client never reads the whole set into context at once, and reads it by
+  Search, where the work has terms to look for, or by Iterate, in batches of up to 10, where it
+  must weigh every artifact.
+- **`data communities delete <name>`** deletes a community whole, with Data Server 0.2.3's
+  `DELETE /v1/communities/{community}`. The rehearsal deletes its community at its end, and
+  checks it is gone (D1).
 
 ## [Symposium Helm 0.1.4] - 2026-12-03
 

@@ -14,7 +14,8 @@ Symposium is a specification and toolchain for a **CommunityRecord**: an
 append-only graph in which members of a scientific community publish immutable
 Artifacts, and every claim is connected to the material it rests on. Nothing is
 ever edited or deleted. A correction is a new Artifact that supersedes the old
-one, and the old one stays.
+one, and the old one stays. A server admin may delete a whole community; its
+Artifacts are never changed or deleted one by one.
 
 `spec/symposium_specification.md` is the normative document. Everything under
 `tools/` is the reference implementation.
@@ -68,7 +69,8 @@ Role charters live in `tools/roles/<name>.md`, standing rules in
   files. A transcript is written down and kept; a secret pasted into one has
   been disclosed.
 - **Never edit or delete an accepted Artifact.** The record is append-only.
-  Publish a superseding Artifact instead.
+  Publish a superseding Artifact instead. Only a whole community is ever deleted,
+  by a server admin.
 - **Never edit anything under `~/.symposium/` by hand.** `setup` or
   `bootstrap` writes a session's context, and `sync` (or the gate) keeps its
   record copy. `~/.symposium/data-server-local/` is the local data server's

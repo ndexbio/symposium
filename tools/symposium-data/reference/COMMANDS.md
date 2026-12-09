@@ -63,6 +63,14 @@ list the communities
 symposium-data communities list [-h]
 ```
 
+## `communities delete`
+
+delete a community and everything in it: its record, files, users, keys and invites; its stored bytes are freed by the janitor (refused while a port of it runs)
+
+```
+symposium-data communities delete [-h] NAME
+```
+
 ## `invite`
 
 write a single-use invite file carrying access roles, which the server applies when the invitee joins; `invite list --out-dir <dir>` writes every pending invite

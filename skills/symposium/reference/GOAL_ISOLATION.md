@@ -48,7 +48,7 @@ each call site, the level it runs at, by name; it restates none of what a level 
   governs what its artifacts may cite.
 
 A skill states them in its own prose, where it describes the call site, by the level's name:
-"`interpret.analyses` runs at Open Read, a Symposium goal isolation level." It names no path into
+"`<call site>` runs at Open Read, a Symposium goal isolation level." It names no path into
 Symposium's files; Symposium's own routing leads to this document.
 
 ## The run's data

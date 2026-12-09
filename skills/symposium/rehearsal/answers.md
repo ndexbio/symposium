@@ -63,3 +63,10 @@ here is answered with the session's own recommendation and marked UNLISTED in th
   the bile-acid goal. Not the other goal there, and no goal of any other community.
 - **Which session to read as:** qa_reader.
 - **Another community or goal:** no.
+
+## ask_whole
+
+- **The sources (the goal chooser's dialog):** the community in the run's facts, taken whole:
+  choose it, and no goal in it. No other community.
+- **Which session to read as:** qa_reader.
+- **Another community or goal:** no.

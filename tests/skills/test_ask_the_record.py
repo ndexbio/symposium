@@ -53,7 +53,7 @@ def test_the_eight_steps_are_stated_in_order():
 
 
 def test_artifacts_are_read_from_the_record_copy_and_only_the_chosen_graphs():
-    assert "`graph --goal" in FLAT or "graph --goal <goal>" in FLAT
+    assert "goal-chooser graph --skill symposium --call-site symposium.ask" in FLAT
     assert "`record/<name>.json`" in FLAT
     assert "no literature or web search" in FLAT
     assert "reads only the chosen goals' graphs and publishes nothing" in FLAT

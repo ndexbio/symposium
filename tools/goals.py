@@ -181,12 +181,11 @@ def cmd_goals(record: Record, where: list[str], all_versions: bool = False) -> i
     return 0
 
 
-def cmd_graph(
-    record: Record, goals: list[str], type_: str | None, all_versions: bool = False
-) -> int:
-    for goal in goals:
-        if (problem := require_goal(record, goal)) is not None:
-            return fail(problem)
+def goal_graph(
+    record: Record, goals: list[str], type_: str | None = None, all_versions: bool = False
+) -> dict:
+    """The graph of one goal, or of several together, from any version of each: what `graph`
+    prints. Each goal must be a ResearchGoal in the record (`require_goal`)."""
     goal_versions: list[str] = []
     for goal in goals:
         goal_versions.extend(v for v in record.versions(goal) if v not in goal_versions)
@@ -231,22 +230,89 @@ def cmd_graph(
         artifacts = [
             e for e in artifacts if e["type"] == type_ or e["relation"] == "goal"
         ]
-    unresolved = sorted({u for a in owned for u in record.unresolved(a)})
-    external = [x for a in owned for x in record.external(a)]
-    print(
-        json.dumps(
-            {
-                "goals": goals,
-                "artifacts": artifacts,
-                "counts": {
-                    "owned": sum(e["relation"] == "owned" for e in artifacts),
-                    "cited": sum(e["relation"] == "cited" for e in artifacts),
-                },
-                "external_links": external,
-                "unresolved": unresolved,
-            }
+    return {
+        "goals": goals,
+        "artifacts": artifacts,
+        "counts": {
+            "owned": sum(e["relation"] == "owned" for e in artifacts),
+            "cited": sum(e["relation"] == "cited" for e in artifacts),
+        },
+        "external_links": [x for a in owned for x in record.external(a)],
+        "unresolved": sorted({u for a in owned for u in record.unresolved(a)}),
+    }
+
+
+def community_set(record: Record, type_: str | None = None) -> dict:
+    """Everything in a record copy, for a community captured whole: every artifact, each with
+    the relation `community`, in the shape `goal_graph` gives."""
+    names = sorted(record.index)
+    artifacts = [record.entry(a, "community") for a in names]
+    if type_:
+        artifacts = [e for e in artifacts if e["type"] == type_]
+    return {
+        "goals": None,
+        "artifacts": artifacts,
+        "counts": {"community": len(artifacts)},
+        "external_links": [x for a in names for x in record.external(a)],
+        "unresolved": sorted({u for a in names for u in record.unresolved(a)}),
+    }
+
+
+def composite(parts: list[dict], type_: str | None = None) -> dict:
+    """A run's input set: the graphs of the goals captured in each community, or the whole of a
+    community captured whole, as one set (GOAL_ISOLATION.md, "The run's data").
+
+    Each part is one captured community: `{"key": "<host>/<community>", "community",
+    "user_context", "goals_scope", "record": Record, "goals": [names] or None}`, `None` meaning
+    the whole community; one part per key. Every artifact is tagged with its part's `key` and
+    `community`, so the same name in two communities stays two artifacts. A link into another
+    community is `in_set` where that community is a part and the artifact it names is in the set;
+    the rest are outside the set and not read."""
+    keys = [p["key"] for p in parts]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"one part per community, and these repeat: {keys}")
+    sets = [
+        (
+            p,
+            community_set(p["record"], type_)
+            if p["goals"] is None
+            else goal_graph(p["record"], p["goals"], type_),
         )
-    )
+        for p in parts
+    ]
+    artifacts, external, unresolved = [], [], []
+    for p, g in sets:
+        tag = {"key": p["key"], "community": p["community"]}
+        artifacts += [{**e, **tag} for e in g["artifacts"]]
+        external += [{**x, "key": p["key"]} for x in g["external_links"]]
+        if g["unresolved"]:
+            unresolved.append({"key": p["key"], "addresses": g["unresolved"]})
+    held = {(a["community"].lower(), a["name"]) for a in artifacts}
+    for x in external:
+        x["in_set"] = (x["community"].lower(), x["artifact"]) in held
+    counts: dict = {}
+    for a in artifacts:
+        counts[a["relation"]] = counts.get(a["relation"], 0) + 1
+    return {
+        "parts": [
+            {k: p[k] for k in ("key", "community", "user_context", "goals_scope")}
+            | {"goals": g["goals"]}
+            for p, g in sets
+        ],
+        "artifacts": artifacts,
+        "counts": counts,
+        "external_links": external,
+        "unresolved": unresolved,
+    }
+
+
+def cmd_graph(
+    record: Record, goals: list[str], type_: str | None, all_versions: bool = False
+) -> int:
+    for goal in goals:
+        if (problem := require_goal(record, goal)) is not None:
+            return fail(problem)
+    print(json.dumps(goal_graph(record, goals, type_, all_versions)))
     return 0
 
 

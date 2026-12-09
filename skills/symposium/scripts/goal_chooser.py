@@ -9,6 +9,8 @@ skill reads it with `response`.
     goal-chooser capture  --skill <s> --call-site <c> [--run-dir <folder>]
     goal-chooser page     --skill <s> --call-site <c> --at <key> [--run-dir <folder>]
     goal-chooser response --skill <s> --call-site <c> [--run-dir <folder>]
+    goal-chooser graph    --skill <s> --call-site <c> [--call-site <c> …] [--type <type>]
+                          [--run-dir <folder>]
 
 The run's folder is the one this agent process holds (runs.py), unless `--run-dir` names one. The
 request is `goal_chooser.<call site>.request.json` in it, the response
@@ -19,6 +21,9 @@ the whole list of items it offers, from which every page is cut. Communities and
 from the data servers, each read once with `/symposium data eligible`, never from a session's copy
 of the record; a server that does not answer is left out.
 `response` reads a response only where its capture ran first, on the request as it stands.
+`graph` gives a run's input set from the responses of its read call sites: it syncs each
+community captured, through the response's `user_context`, and has tools/goals.py `composite`
+put together the graphs of the goals captured there (GOAL_ISOLATION.md, "The run's data").
 
 Standard library only, Python 3.9+.
 """
@@ -38,12 +43,13 @@ from urllib.parse import urlsplit
 from runs import RunError, Runs, option
 
 SKILL = Path(__file__).resolve().parents[1]
+TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
 REFERENCE = SKILL / "reference"
 REQUEST_SCHEMA = "goal_chooser_request_schema.json"
 RESPONSE_SCHEMA = "goal_chooser_response_schema.json"
 USAGE = (
-    "/symposium goal-chooser <capture|page|response> --skill <skill> --call-site <call site> "
-    "[--at <key>] [--run-dir <folder>]"
+    "/symposium goal-chooser <capture|page|response|graph> --skill <skill> --call-site "
+    "<call site> [--call-site <call site> …] [--at <key>] [--type <type>] [--run-dir <folder>]"
 )
 PAGE_SIZE = 10
 #: The most data servers `capture` reads at once.
@@ -500,6 +506,120 @@ class GoalChooser:
             )
         return data
 
+    # graph --------------------------------------------------------------------------------
+    def graph(self, call_sites: list, run_dir: str | None, type_: str | None) -> dict:
+        """The run's input set from its read call sites' responses: one part per community
+        captured, its goals the chosen ones, the current goals the request's filter matches
+        (`every`), or the whole community (`none`); each community synced first, then
+        tools/goals.py `composite`."""
+        if not call_sites:
+            raise RunError(
+                {"error": "graph takes --call-site <call site>, once for each"}
+            )
+        folder = self.run_dir(run_dir)
+        parts: dict = {}
+        for call_site in call_sites:
+            answer = self.response(call_site, run_dir)
+            if answer["status"] == "absent":
+                raise RunError(
+                    {"error": f"{call_site} has no response: capture it first"}
+                )
+            request, _ = self.read_checked(
+                self.file(folder, call_site, "request"), REQUEST_SCHEMA, call_site
+            )
+            if request["access"] != "read":
+                raise RunError(
+                    {
+                        "error": f"{call_site} captures a community to publish into, not "
+                        "goals to read: graph reads a read call site"
+                    }
+                )
+            for c in answer.get("communities", []):
+                if c["new"]:
+                    continue
+                session = self.session_for(c["user_context"])
+                key = f"{urlsplit(session.data_server_url).netloc}/{session.community}"
+                p = parts.setdefault(
+                    key,
+                    {
+                        "key": key,
+                        "community": session.community,
+                        "user_context": c["user_context"],
+                        "session": session,
+                        "scopes": [],
+                        "chosen": [],
+                        "filters": [],
+                    },
+                )
+                p["scopes"].append(c["goals_scope"])
+                if c["goals_scope"] == "chosen":
+                    p["chosen"] += [g["name"] for g in c["goals"]]
+                elif c["goals_scope"] == "every":
+                    p["filters"].append(where(request))
+        goals = goals_module()
+        built = []
+        for p in parts.values():
+            code, out = self.symposium(["sync", "--user-context", p["user_context"]])
+            if code != 0:
+                raise RunError(
+                    {"error": f"sync of {p['user_context']} failed", "sync": out}
+                )
+            record = goals.Record(p["session"].directory / "record")
+            if "none" in p["scopes"]:
+                names, scope = None, "none"
+            else:
+                names = list(dict.fromkeys(p["chosen"]))
+                for clauses in p["filters"]:
+                    wanted = [tuple(c.split("=", 1)) for c in clauses]
+                    names += [
+                        g["name"]
+                        for g in record.current(wanted)
+                        if g["name"] not in names
+                    ]
+                for name in names:
+                    if (problem := goals.require_goal(record, name)) is not None:
+                        raise RunError({"error": f"{p['community']}: {problem}"})
+                scope = "every" if "every" in p["scopes"] else "chosen"
+            built.append(
+                {
+                    "key": p["key"],
+                    "community": p["community"],
+                    "user_context": p["user_context"],
+                    "goals_scope": scope,
+                    "record": record,
+                    "goals": names,
+                }
+            )
+        return goals.composite(built, type_)
+
+    def session_for(self, user_context: str):
+        from sessions import SessionError
+
+        try:
+            session, _ = self.sessions.selected(["--user-context", user_context])
+        except SessionError as e:
+            raise RunError(e.report) from None
+        return session
+
+
+def goals_module():
+    """tools/goals.py: the graph module, which puts the input set together."""
+    sys.path.insert(0, str(TOOLCHAIN / "tools"))
+    import goals
+
+    return goals
+
+
+def options(rest: list, name: str) -> list:
+    """Every value of an option given more than once."""
+    out = []
+    for i, arg in enumerate(rest):
+        if arg == name and i + 1 < len(rest):
+            out.append(rest[i + 1])
+        elif arg.startswith(name + "="):
+            out.append(arg.split("=", 1)[1])
+    return out
+
 
 def command(
     rest: list, home: Path | None = None, agent=None, sessions=None, symposium=None
@@ -528,6 +648,10 @@ def command(
             answer = chooser.page_at(call_site, run_dir, option(args, "--at"))
         elif sub == "response":
             answer = chooser.response(call_site, run_dir)
+        elif sub == "graph":
+            answer = chooser.graph(
+                options(args, "--call-site"), run_dir, option(args, "--type")
+            )
         else:
             return 1, {"error": f"unknown goal-chooser command '{sub}'", "usage": USAGE}
     except RunError as e:

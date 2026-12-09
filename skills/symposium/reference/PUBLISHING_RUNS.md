@@ -22,7 +22,8 @@ that graph.
     else;
   - **it supersedes only what it published**: where this run disagrees with another run's
     artifact, its own artifact says so and cites it;
-  - **it reuses another goal's work only by citing it**, and publishes for its own goal.
+  - **what its artifacts may cite is its output call site's publish level**
+    ([`GOAL_ISOLATION.md`](GOAL_ISOLATION.md)), and it publishes for its own goal.
 
   So runs share a community, each with its own work. `publishing publish` checks each artifact
   against these rules before submitting it, and `publishing finish` runs `check-goal` over the

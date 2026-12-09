@@ -77,19 +77,26 @@ choose.
 4. **State the sources back.** For each community chosen, `/symposium sync --user-context
    <user_context>`; then the sources in one table: community, goal (its artifact name), its
    `skill` (read from the goal in the synced record copy), and its `title` where it carries one.
-5. **Read only those goals' graphs.** `/symposium graph --goal <goal> … --user-context
-   <user_context>`, which gives each goal's artifacts by their current versions. Read each artifact it lists from that
-   session's copy of the record, `record/<name>.json`. Nothing else in those communities is read,
-   and no literature or web search is made. An artifact in another community that the graph
-   links to (`external_links`) is named as "held in `<community>`, not read", unless a goal of
-   that community was captured too.
-6. **Answer** in plain words first. Ground every statement in an artifact, cited by its address
-   (`@<name>`, or its data-server location where it is in another community). Where the
+5. **Read only those goals' graphs.** `symposium.ask` runs at Sealed Read, a goal isolation level
+   ([`GOAL_ISOLATION.md`](GOAL_ISOLATION.md)): the level is fixed by the call site, and the
+   question decides only which goals are captured. Take the sources' input set with
+   `/symposium goal-chooser graph --skill symposium --call-site symposium.ask`, which gives the
+   chosen goals' graphs, each artifact by its current version and tagged with its community. Read
+   each artifact it lists from that community's session copy of the record, `record/<name>.json`.
+   That set is the whole of what the answer draws on; no literature or web search is made. An
+   artifact in another community that the set links to (`external_links`) is named as "held in
+   `<community>`, not read", unless the link is `in_set`.
+6. **Answer** in plain words first. Ground every statement about the research in an artifact,
+   cited by its address (`@<name>`, or its data-server location where it is in another
+   community); general knowledge may explain or connect, labelled as such, as Sealed Read
+   allows. Where the
    artifacts disagree, give both sides. Where the record does not answer the question, say so
    plainly, and say what would answer it. Set `run.json`'s `status` to `answered`.
 7. **State the sources table again**, after the answer.
 8. **A follow-up** keeps the sources unless the user changes them; a changed source, or a new
-   topic, captures the sources again from step 3, which overwrites the call site's files.
+   topic, captures the sources again from step 3, which overwrites the call site's files; what
+   came from the earlier sources then stops being data ([`GOAL_ISOLATION.md`](GOAL_ISOLATION.md),
+   "The run's data").
 
 ## What it never does
 

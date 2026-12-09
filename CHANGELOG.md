@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Symposium Skill 0.4.3] - Unreleased
+
+Works with Data Server 0.2.2. Skills built for 0.4.2 keep working: both additions are new.
+
+### Added
+
+- **Goal isolation levels.** `reference/GOAL_ISOLATION.md` defines, once, how far a run may reach
+  beyond the goals its call sites capture: three read levels (Sealed Read, Open Read, Unbounded
+  Read), which govern what it reads and whether it resolves locations outside the data server,
+  and three publish levels (Bounded Publish, Captured Publish, Unbounded Publish), which govern
+  what its artifacts may cite. A skill states each call site's level by name and restates no
+  rule. "The run's data" states that the input set is the whole of what a run reasons over:
+  nothing else at hand — the rest of a synced record copy, what earlier steps or runs put in the
+  conversation — is data. SKILL.md routes to it; `PUBLISHING_RUNS.md` and `GOAL_GRAPH.md` point
+  to it.
+- **A run's input set: `goal-chooser graph`.** `/symposium goal-chooser graph --skill <s>
+  --call-site <c> [--call-site <c> …] [--type <type>]` reads the responses of one or more read
+  call sites, syncs each community captured, and prints the graphs of the goals captured there
+  as one set — the chosen goals, the current goals the request's filter matches, or the whole
+  community — each artifact tagged with its community, and each link into another community
+  marked `in_set` where it names an artifact in the set. The graph module puts the set together,
+  in one place: `goal_graph` (what `graph` prints, unchanged) and `composite` in `tools/goals.py`.
+
+### Changed
+
+- **Asking the record runs at Sealed Read.** `symposium.ask` reads its sources with
+  `goal-chooser graph`; its answer grounds every statement about the research in an artifact,
+  and may add general knowledge labelled as such; a follow-up that captures the sources again
+  drops what came from the earlier ones.
+
 ## [Symposium Helm 0.1.4] - 2026-12-03
 
 ### Changed

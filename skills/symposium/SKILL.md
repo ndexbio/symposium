@@ -20,7 +20,9 @@ in its own Python environment, which the first command of a session prepares; th
 only Python 3.9+.
 
 Run every command as `/symposium <command>`, that is
-`python3 <this skill>/scripts/main.py <command> [options]`. `publish`, `validate`, `sync`,
+`python3 <this skill>/scripts/main.py <command> [options]`. `<this skill>` is the full path of
+this skill's folder, the base directory given when the skill loads: use it in full for every
+command and every file of the skill, never as a path relative to the working folder. `publish`, `validate`, `sync`,
 `gate` and `serve` print a free-text report, and their exit code is the result (0 = done);
 every other command prints one JSON object. Never run a workflow tool or the CLI by hand: `/symposium` runs them. Never ask for or accept a password, key or invite in
 the chat: they move only as files.

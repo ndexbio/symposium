@@ -175,6 +175,8 @@ step_deploy() {
   mkdir -p "$qa" && find "$qa" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
   make -C "$repo" --no-print-directory deploy-local SKILLS="$skills" >> "$R/log" 2>&1 \
     || stop "deploy: make deploy-local into $skills failed (see $R/log)"
+  $sym --help --check-min-version 0.4.3 2>/dev/null | grep -q 'Version success' \
+    || stop "deploy: the installed skill fails its own version check against 0.4.3, which the goal isolation levels need"
   rm -rf "$skill_home"
   say "  $qa emptied but its .venv/; the skill installed there from a fresh build, in $skills; $skill_home purged"
   result deploy PASS "a fresh build in $skills"

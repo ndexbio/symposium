@@ -66,7 +66,7 @@ Whatever else is at hand is not data, however it got there and however relevant 
 - what a tool printed that the set does not contain, such as a goal listing, `provenance`, or an
   error message naming an artifact.
 
-None of these is read again, cited, or used to answer, weigh or fill a gap.
+None of these is read again, cited, or drawn on to answer, weigh or fill a gap.
 
 **When the set changes, what came from the old set stops being data.** This happens when a call
 site is captured again (a changed source, a new question), or when a captured goal is

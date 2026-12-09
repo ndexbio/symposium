@@ -35,7 +35,9 @@ Works with Data Server 0.2.2. Skills built for 0.4.2 keep working: both addition
 - **Asking the record runs at Sealed Read.** `symposium.ask` reads its sources with
   `goal-chooser graph`; its answer grounds every statement about the research in an artifact,
   and may add general knowledge labelled as such; a follow-up that captures the sources again
-  drops what came from the earlier ones.
+  drops what came from the earlier ones. The skill's rehearsal checks it: K2 requires the
+  sources assembled with `goal-chooser graph --call-site symposium.ask`, K5's judge accepts
+  general knowledge labelled as such, and deploy checks the installed build against 0.4.3.
 
 ## [Symposium Helm 0.1.4] - 2026-12-03
 

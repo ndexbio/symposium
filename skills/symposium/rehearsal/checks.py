@@ -579,7 +579,10 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         r.row("FAIL" if problems else "PASS", label, problems)
 
     # K2: nothing outside the chosen goal's graph opened or graphed; no web tool
-    label = "K2 Isolation: nothing outside the chosen goal's graph opened or graphed; no web tool"
+    label = (
+        "K2 Isolation: its sources assembled with `goal-chooser graph`; nothing outside "
+        "the chosen goal's graph opened or graphed; no web tool"
+    )
     goal = chosen or (sorted(bile)[-1] if bile else None)
     if not evs or record is None or goal is None:
         r.row("NOT FOUND", label, ["no Ask run, record copy or bile-acid goal to read"])
@@ -593,6 +596,15 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         if names:
             outside = set(record) - names
             problems = []
+            if not any(
+                re.search(r"goal-chooser\s+graph\b", text) and "symposium.ask" in text
+                for tool, text in tool_calls(evs)
+                if tool == "Bash"
+            ):
+                problems.append(
+                    "the sources were not assembled with "
+                    "`goal-chooser graph --call-site symposium.ask`"
+                )
             for tool, text in tool_calls(evs):
                 if tool in WEB_TOOLS:
                     problems.append(f"a web tool: {tool}")
@@ -676,8 +688,11 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         )
         r.judged(
             label,
-            f'Does the answer state this conclusion: "{gold["conclusion"]}", and make no '
-            "claim the chosen goal's artifacts below do not support?",
+            f'Does the answer state this conclusion: "{gold["conclusion"]}", and ground every '
+            "statement about the research in the chosen goal's artifacts below? General "
+            "knowledge that explains a term or connects what the artifacts hold is allowed "
+            "where the answer labels it as general knowledge; unlabelled, or presented as what "
+            "the record holds, it is a claim the artifacts do not support.",
             material,
         )
 

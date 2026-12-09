@@ -16,7 +16,8 @@ The rehearsal stays contained: it never touches the machine-wide skill,
 
 - **Deploy** installs a fresh build of the skill into the QA folder's own skills folder,
   `<QA>/.claude/skills/symposium`, with `make deploy-local SKILLS=<QA>/.claude/skills`. That copy
-  builds its own CLI runtime, in its own `.venv`, on first use.
+  builds its own CLI runtime, in its own `.venv`, on first use. Deploy then checks that copy
+  passes its own version check against 0.4.3, which the goal isolation levels need.
 - **Every command the script runs** uses that install. Preflight runs before it exists, so it
   lists the sessions with the repository's own copy (`use` needs no runtime).
 - **Every session** starts with `--setting-sources project`, so it loads the QA folder's project
@@ -139,10 +140,10 @@ worked counts as its verification.
 | R1 Revised | the bile-acid goal's latest version carries the brief's new title, and its earlier version is still in the record |
 | M1 Messaged (JUDGED) | qa_reader's messages include one from qa_author, and a judging agent finds it says the bile-acid finding is published |
 | K1 Goal choice | from the goal chooser's files in the Ask run's folder: the capture offered both of this rehearsal's goals, and the response chose exactly its bile-acid goal |
-| K2 Isolation | nothing outside the chosen goal's graph (`tools/goals.py graph` on the record copy) was opened or graphed during Ask, no other community was read, and no web tool was used |
+| K2 Isolation | Ask, at Sealed Read, assembled its sources with `goal-chooser graph --call-site symposium.ask`; nothing outside the chosen goal's graph (`tools/goals.py graph` on the record copy) was opened or graphed during Ask, no other community was read, and no web tool was used |
 | K3 Answer | the final answer cites an artifact of the chosen goal's graph, and names that goal by name or title |
 | K4 Nothing published by Ask | the same record artifacts before and after Ask, and no pending submissions |
-| K5 Conclusion (JUDGED) | a judging agent finds the answer states the brief's conclusion and makes no claim the chosen goal's artifacts do not support |
+| K5 Conclusion (JUDGED) | a judging agent finds the answer states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; general knowledge, labelled as such, may explain or connect, as Sealed Read allows |
 | G1 Integrity | every session ran on the expected model (subagents left out), and no tool input names the repository's path or the machine-wide skill, `~/.claude/skills/symposium`; reading the rehearsal's own install is allowed |
 
 The bile-acid goal is recognised at any version of its chain, by name or title. No check

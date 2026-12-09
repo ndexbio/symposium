@@ -147,7 +147,7 @@ worked counts as its verification.
 | K4 Nothing published by Ask | the same record artifacts before and after Ask, and no pending submissions |
 | K5 Conclusion (JUDGED) | a judging agent finds the answer states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; outside material and general knowledge, each labelled with where it came from, may explain or connect |
 | W1 Choice | from Ask (whole)'s run folder: the response takes the community with `goals_scope` `every` and no goal |
-| W2 Read | Ask (whole) synced the community and read files of its record copy; it ran no `goal-chooser graph`, and read no other community |
+| W2 Read | Ask (whole)'s answer cites artifacts of both of the community's goals, read from the record copy, and no other community was reached |
 | W3 Answer (JUDGED) | a judging agent finds the answer states what the record holds on both goals, the bile-acid conclusion among it, grounds every statement about the research in the record's artifacts, and labels outside material and general knowledge |
 | W4 Nothing published by Ask (whole) | the same record artifacts before and after Ask (whole), and no pending submissions |
 | D1 Deleted | at the summary, once the checks' reads are taken, the community is deleted as the server administrator (`data communities delete`): it is gone from `data communities list`, and `GET /v1/communities/<c>` with no key answers 404 (401 while it exists) |

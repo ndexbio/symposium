@@ -729,30 +729,33 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
             else [f"the response took {taken}, status {response.get('status')}"],
         )
 
-    # W2: the record copy read, and nothing else
+    # W2: the answer draws on the whole community, and on no other
     label = (
-        "W2 Read: the community synced and its record copy read; no `goal-chooser graph`, "
-        "no other community"
+        "W2 Read: the answer cites artifacts of both of the community's goals, and no other "
+        "community was reached"
     )
+    answer = final_reply(evs)
     calls = tool_calls(evs)
-    if not calls:
-        r.row("NOT FOUND", label, ["no Ask (whole) run to read"])
+    if not answer or not record:
+        r.row(
+            "NOT FOUND",
+            label,
+            ["no final answer, or no record copy to compare it with"],
+        )
     else:
         problems = []
-        if not any(
-            tool == "Bash" and re.search(r"\bsync\b", text) and community in text
-            for tool, text in calls
-        ):
-            problems.append(f"{community} was not synced")
-        if not any(
-            f"/{community}/" in text and "/record/" in text
-            for tool, text in calls
-            if tool in ("Read", "Bash", "Grep", "Glob")
-        ):
-            problems.append(f"no file of {community}'s record copy was read")
+        cited = {n for n in record if named(answer, n)}
+        for key, chain in sorted(goal_chains(record, gold).items()):
+            drawn = set(chain) | {
+                n
+                for n in record
+                if addresses(head(record[n]).get("serves_goals")) & chain
+            }
+            if not cited & drawn:
+                problems.append(f"no artifact of the {key} goal cited")
+        if len(goal_chains(record, gold)) < 2:
+            problems.append("the record holds fewer than the brief's two goals")
         for tool, text in calls:
-            if re.search(r"goal-chooser\s+graph\b", text):
-                problems.append(f"`goal-chooser graph` ran: {text[:140]}")
             others = {
                 c
                 for c in CONTEXT.findall(text) + FOLDER.findall(text)
@@ -766,7 +769,6 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
 
     # W3: both goals' findings, judged against the whole record
     label = "W3 Answer (JUDGED): both goals' findings, each cited, outside material labelled"
-    answer = final_reply(evs)
     if not answer or not record:
         r.row(
             "NOT FOUND",

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
-## [Data Server 0.2.3] - Unreleased
+## [Data Server 0.2.3] - 2026-12-10
 
 API version 1; skills built for Data Server 0.2 work against it.
 
@@ -26,13 +26,19 @@ API version 1; skills built for Data Server 0.2 work against it.
   or deleted one by one; the API's description, DESIGN.md, AGENTS.md, the specification, the
   skill, the README and RBAC.md say so beside their immutability statements.
 
+### Tests
+
+- **One member's identical content under two names in `files` is stored and charged once**, each
+  name keeping its own citation and metadata: what a skill's sized publishing relies on when a
+  rerun or a second artifact cites the same file.
+
 ## [Symposium Helm 0.1.5] - Unreleased
 
 ### Changed
 
 - **Deploys Data Server 0.2.3.**
 
-## [Symposium Skill 0.4.3] - Unreleased
+## [Symposium Skill 0.4.3] - 2026-12-10
 
 Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every addition is new.
 
@@ -61,6 +67,22 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
   and every link derived among them, coloured by relation. **← All goals**, the Goals link and
   the browser's Back button return to the list, and `goals.html#goal=<name>` opens a goal's
   graph directly.
+- **Sizing what a run publishes.** `reference/SIZING.md` defines, once, how a skill's published
+  artifacts are kept small: each property is classed `narrative`, `table`, `cited` or `other` by
+  the skill's size-classes file; a narrative body or a table over its limit is stored as a file
+  in the community's `files` collection, cited from a `<part>_download` Content with its
+  `sha256`, and the artifact keeps its name, type, title, description and a short `summary`;
+  cited content never moves, and an artifact of it over `EMBED_REVIEW` is refused with the
+  narrowing remedy. The limits are the constants `NARRATIVE_LIMIT` and `PART_LIMIT` in
+  `scripts/sizing.py`; a size-classes file may override either under the optional `limits`,
+  never above `EMBED_REVIEW`. `reference/size_classes.schema.json` is the file's schema.
+- **`publishing start --size-classes <file>`** records the skill's size-classes file in
+  `publishing.json` as `size_classes`; each `publishing publish` then checks the artifact with
+  Symposium's validator as built, sizes it, stores what moves, and submits the thin form, its
+  result listing what moved as `moved`. A run started without it publishes as before.
+- **`publishing size --publisher-handle <h> <artifact.json>`** says what `publish` would move or
+  refuse, storing and rewriting nothing.
+- **The schema checker takes `integer` and `minimum`.**
 
 ### Changed
 

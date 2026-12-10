@@ -72,8 +72,9 @@ token, `_<short name>_`.
    from `/symposium use`; ask the user which; pass `--gate-handle <h>`.
 3. The skill runs `/symposium publishing start --skill <skill> --community <community>
    --goal-name-property <property> (--gate-handle <h> | --no-gate) [--goal-short-name <n>]
-   [--role-types <file>]`, with `--role-types` where it publishes types of its own ("A skill's own
-   types"). Where it refuses because the short name is taken, the skill asks the user for another
+   [--role-types <file>] [--size-classes <file>]`, with `--role-types` where it publishes types of
+   its own ("A skill's own types"), and `--size-classes` where it sizes what it publishes ("Sizing
+   what a run publishes"). Where it refuses because the short name is taken, the skill asks the user for another
    and runs it again with `--goal-short-name <n>`.
 4. The skill activates each `active_step` in turn, as the Publishing Step Definitions set out,
    until `finished`. Every submission, by the skill or a sub-agent, goes through `/symposium
@@ -98,13 +99,25 @@ groundable unless its header declares `groundable: false`, and the skill states 
 defines the type. The gate accepts such a type with a REVIEW finding that the specification and
 this profile do not define it.
 
+## Sizing what a run publishes
+
+A skill that passes `--size-classes <file>` to `publishing start` has every artifact the run
+publishes sized as [`SIZING.md`](SIZING.md) sets out: each property is classed by the skill's
+size-classes file, a part over its limit is stored as a file in the community's `files`
+collection and cited from a `<part>_download` Content, and the artifact is rewritten as its thin
+form before it is submitted. `publishing publish` does it, before Symposium's `publish`, and its
+result lists what moved as `moved`; `publishing size` says what would move, storing and rewriting
+nothing. The file's path is recorded as `size_classes`, and the file is read and checked against
+[`size_classes.schema.json`](size_classes.schema.json) at `start` and at every `publish`. A run
+started without it publishes each artifact as it is built.
+
 ## The state: `publishing.json`
 
 `<run>/publishing.json` is written only by the `publishing` commands, and satisfies
 [`publishing_schema.json`](publishing_schema.json): every field below is required, but
 `published_goal_name`, which is required once `active_step` is `ready` or `finished`, and
-`role_types`, which is written only where `start` is given `--role-types`; no other field is
-allowed. A skill's own fields go in `run.json`, as `RUNS.md` sets out.
+`role_types`, which is written only where `start` is given `--role-types`, and `size_classes`,
+which is written only where `start` is given `--size-classes`; no other field is allowed. A skill's own fields go in `run.json`, as `RUNS.md` sets out.
 
 | Field | Type | Present | Meaning |
 |---|---|---|---|
@@ -115,6 +128,7 @@ allowed. A skill's own fields go in `run.json`, as `RUNS.md` sets out.
 | `gate_handle` | string or null | always | from `--gate-handle`, validated by `start`; null when the gate runs elsewhere |
 | `gate_elsewhere` | boolean | always | true when `start` was given `--no-gate` |
 | `role_types` | object: role → list of types | where `start` was given `--role-types` | the types the skill adds to each role for this run ("A skill's own types"); passed as `--allow-types` by `publishing publish --role <role>` |
+| `size_classes` | string | where `start` was given `--size-classes` | the size-classes file's full path ("Sizing what a run publishes"); read and checked at every `publishing publish` |
 | `published_goal_name` | string | once the gate accepts the goal | the goal's artifact name, recorded by `publishing publish` when the gate accepts the `ResearchGoal` it submitted in the step `open_goal` |
 | `finished` | boolean | always | set true by `publishing finish`; set false by `publishing publish` at `finished` |
 | `active_step` | `open_goal` \| `ready` \| `finished` | always | the current step the agent must activate; see the Publishing Step Definitions |
@@ -141,8 +155,9 @@ description of its `active_step`, as the Publishing Step Definitions give it.
 
 | Command | Does | Output |
 |---|---|---|
-| `publishing start --community <c> --goal-name-property <p> (--gate-handle <h> \| --no-gate) [--goal-short-name <n>] [--role-types <file>]` | Takes exactly one gate flag; the skill settles which with the user first ("The flow at a call site", step 2). Takes any session this machine holds in `<c>`; where there is none, it refuses with "no session is established for `<c>` on this machine". Validates the gate: `--no-gate` sets `gate_elsewhere` true; `--gate-handle` must be a session this machine holds in `<c>` and hold the gate grant, read after refreshing that session's access with `access`; it is recorded. Validates the goal short name (the flag's value, or the run's short name): reading the community's goals as the session it took, after a sync, no goal in `<c>` already carries it in `<p>`; recorded as `goal_short_name_default`. Validates `--role-types`, where given: each role has a charter in `tools/roles/`, and no type is one the specification or this profile defines; recorded as `role_types`. On any failure it refuses, names the failure and writes nothing. Otherwise writes `publishing.json` with `active_step` `open_goal`. Where the file exists, it leaves it unchanged for the same community, gate setting and role types, and the same short name where `--goal-short-name` is given, and refuses different ones. | `{"publishing": <publishing>, "active_step_description": "<step>"}` |
-| `publishing publish --publisher-handle <h> [--role <role>] <artifact.json>` | Accepts the goal at `open_goal` and other artifacts at `ready` or `finished`, and refuses anything else; at `finished` it sets `active_step` to `ready` and `finished` to false. Checks `<h>` holds the publish grant (its access refreshed) and the artifact's name carries `goal_short_name_default` as a whole token, `_<short name>_`. The goal: carries `skill`, and the short name in `goal_name_property`. Every other artifact: keeps the rule in "One community, one goal": `serves_goals` is exactly `published_goal_name`, and `supersedes` names only an artifact the goal owns ([A goal's graph](GOAL_GRAPH.md#a-goals-graph)), the check `check-goal` makes over the whole goal, made here on one artifact against the publisher's record copy before it is submitted. Then runs Symposium's `publish` as `--user-context <community>/<h>`, with `--allow-types` naming the types `role_types` registers for `<role>`, where it registers any. For the goal, it syncs until the gate decides, for up to 90 seconds: accepted (the goal is in the publisher's record copy), it records `published_goal_name` and sets `ready`; rejected (a reply in the publisher's inbox to this submission of the goal, so a reply to an earlier submission of the same name is not taken for this one), it stays at `open_goal`; no decision within the bound, it refuses and names the gate that must be watching. Run again on a goal still waiting, it resubmits nothing and resumes waiting. At `ready` it writes nothing to `publishing.json`, so sub-agents publish side by side. | The goal: `{"artifact": "<name>", "decision": "accepted" \| "rejected", "reply": "<the reply's text, listing the gate's failures, when rejected>", "publishing": <publishing>, "active_step_description": "<step>"}`. Any other artifact: `{"artifact": "<name>", "decision": "submitted", "publish_output": "<the text Symposium's publish printed>"}`; its acceptance is read from the record after a `sync`. |
+| `publishing start --community <c> --goal-name-property <p> (--gate-handle <h> \| --no-gate) [--goal-short-name <n>] [--role-types <file>] [--size-classes <file>]` | Takes exactly one gate flag; the skill settles which with the user first ("The flow at a call site", step 2). Takes any session this machine holds in `<c>`; where there is none, it refuses with "no session is established for `<c>` on this machine". Validates the gate: `--no-gate` sets `gate_elsewhere` true; `--gate-handle` must be a session this machine holds in `<c>` and hold the gate grant, read after refreshing that session's access with `access`; it is recorded. Validates the goal short name (the flag's value, or the run's short name): reading the community's goals as the session it took, after a sync, no goal in `<c>` already carries it in `<p>`; recorded as `goal_short_name_default`. Validates `--role-types`, where given: each role has a charter in `tools/roles/`, and no type is one the specification or this profile defines; recorded as `role_types`. Validates `--size-classes`, where given: the file is readable and satisfies [`size_classes.schema.json`](size_classes.schema.json), and no limit it sets is over `EMBED_REVIEW`; its full path is recorded as `size_classes`. On any failure it refuses, names the failure and writes nothing. Otherwise writes `publishing.json` with `active_step` `open_goal`. Where the file exists, it leaves it unchanged for the same community, gate setting, size classes and role types, and the same short name where `--goal-short-name` is given, and refuses different ones. | `{"publishing": <publishing>, "active_step_description": "<step>"}` |
+| `publishing publish --publisher-handle <h> [--role <role>] <artifact.json>` | Accepts the goal at `open_goal` and other artifacts at `ready` or `finished`, and refuses anything else; at `finished` it sets `active_step` to `ready` and `finished` to false. Checks `<h>` holds the publish grant (its access refreshed) and the artifact's name carries `goal_short_name_default` as a whole token, `_<short name>_`. The goal: carries `skill`, and the short name in `goal_name_property`. Every other artifact: keeps the rule in "One community, one goal": `serves_goals` is exactly `published_goal_name`, and `supersedes` names only an artifact the goal owns ([A goal's graph](GOAL_GRAPH.md#a-goals-graph)), the check `check-goal` makes over the whole goal, made here on one artifact against the publisher's record copy before it is submitted. Where `size_classes` is recorded, it syncs and sizes the artifact as [`SIZING.md`](SIZING.md) sets out: it runs Symposium's validator on the artifact as built, stores each part over its limit in `files` as `<publisher>`, and rewrites the artifact file as its thin form; what the rules refuse is refused, and nothing is submitted. Then runs Symposium's `publish` as `--user-context <community>/<h>`, with `--allow-types` naming the types `role_types` registers for `<role>`, where it registers any. For the goal, it syncs until the gate decides, for up to 90 seconds: accepted (the goal is in the publisher's record copy), it records `published_goal_name` and sets `ready`; rejected (a reply in the publisher's inbox to this submission of the goal, so a reply to an earlier submission of the same name is not taken for this one), it stays at `open_goal`; no decision within the bound, it refuses and names the gate that must be watching. Run again on a goal still waiting, it resubmits nothing and resumes waiting. At `ready` it writes nothing to `publishing.json`, so sub-agents publish side by side. | Where the run sizes, each result also carries `"moved": [{"part", "file", "citation", "bytes", "limit", "limit_value", "limit_source"}]`. The goal: `{"artifact": "<name>", "decision": "accepted" \| "rejected", "reply": "<the reply's text, listing the gate's failures, when rejected>", "publishing": <publishing>, "active_step_description": "<step>"}`. Any other artifact: `{"artifact": "<name>", "decision": "submitted", "publish_output": "<the text Symposium's publish printed>"}`; its acceptance is read from the record after a `sync`. |
+| `publishing size --publisher-handle <h> <artifact.json>` | Where `size_classes` is recorded: reads the artifact, syncs as `<h>` (its read grant checked), runs Symposium's validator on it, and says what `publish` would move to a file, or refuses what the rules refuse ([`SIZING.md`](SIZING.md)). Stores nothing and rewrites nothing. | `{"artifact": "<name>", "would_move": [{"part", "class", "bytes", "limit", "limit_value", "limit_source", "file"}]}` |
 | `publishing status` | Reads the state, changing nothing. Used on resuming. | `{"publishing": <publishing>, "active_step_description": "<step>"}` |
 | `publishing finish --publisher-handle <h>` | Runs `check-goal` on `published_goal_name`, reading as `<h>` after a sync; where it passes, sets `finished` to true and `active_step` to `finished` in `publishing.json`. | `{"publishing": <publishing>, "active_step_description": "<step>"}` |
 
@@ -154,10 +169,13 @@ description of its `active_step`, as the Publishing Step Definitions give it.
 | `start` | `--gate-handle <h>` | one of two | the handle that runs the gate on this host; this machine holds its session in `<c>`, holding the gate grant |
 | `start` | `--no-gate` | one of two | the gate runs on another host; sets `gate_elsewhere` true (default false) |
 | `start` | `--goal-short-name <n>` | no | the goal short name, where the user gives one other than the run's short name; no goal in `<c>` already carries it |
+| `start` | `--size-classes <file>` | no | the skill's size-classes file ("Sizing what a run publishes"); every artifact the run publishes is sized by it |
 | `start` | `--role-types <file>` | no | a JSON object mapping a chartered publishing role to the types of the skill's own it adds to that role, for this run ("A skill's own types") |
 | `publish` | `--publisher-handle <h>` | yes | the member handle that submits this artifact; it holds the publish grant |
 | `publish` | `--role <role>` | no | the publishing role, passed to Symposium's `publish` with the types `role_types` registers for it |
-| `publish` | `<artifact.json>` | yes | the artifact file to submit |
+| `publish` | `<artifact.json>` | yes | the artifact file to submit; where the run sizes, rewritten as its thin form |
+| `size` | `--publisher-handle <h>` | yes | the member handle whose copy of the record the validator reads |
+| `size` | `<artifact.json>` | yes | the artifact file to size, unchanged |
 | `finish` | `--publisher-handle <h>` | yes | the member handle whose copy of the record `check-goal` reads |
 
 ## Errors
@@ -175,12 +193,14 @@ one-goal faults, Symposium's `publish` output, the `check-goal` report).
 | the short name is already taken | `start` | asks the user for another; runs `start` with `--goal-short-name` |
 | no `publishing.json` | `publish`, `status`, `finish` | runs `start` |
 | `--role-types` naming a role with no charter, a type the specification or this profile defines, or no types | `start` | corrects the map; runs `start` again |
-| `start` with a different community, gate setting, short name or role types | `start` | none: a new community is a new run |
+| `--size-classes` naming a file that is not readable, breaks its schema, or sets a limit over `EMBED_REVIEW` | `start`, and `publish` where the file has changed since | corrects the file; runs the command again |
+| `start` with a different community, gate setting, short name, size classes or role types | `start` | none: a new community is a new run |
 | `publish` out of step | `publish` | activates `active_step`, then resubmits |
 | no decision on the goal within 90 seconds | `publish` | checks the gate is watching (starts it where `open_goal` says to); runs the same `publish` again to resume waiting |
 | a second `ResearchGoal` at `ready` | `publish` | none |
 | a bad handle, or a name without the short name | `publish` | corrects it and resubmits |
 | the artifact breaks the one-goal rule | `publish` | corrects the artifact |
+| sizing refuses the artifact: no rule for its topic, a narrative topic with no `summary` or too long a one, a property over its limit that does not move, cited content over `EMBED_REVIEW`, an embedded image, a validator failure as built, or a stored file of the same name with other content | `publish`, `size` | corrects the artifact as the refusal names ([`SIZING.md`](SIZING.md)); a changed artifact already stored is a new `_v<N>` |
 | a refusal from Symposium's `publish` | `publish` (its output passed through as `publish_output`) | corrects what it names |
 | `finish` before `ready`, or `check-goal` fails | `finish` | activates `active_step`, or corrects what `check-goal` names |
 
@@ -188,11 +208,13 @@ one-goal faults, Symposium's `publish` output, the `check-goal` report).
 
 - **The skill** establishes its community (founds and joins it where new); settles the gate and
   passes `--gate-handle` or `--no-gate`; passes `--goal-short-name` where the user gives another
-  short name; passes `--role-types` for the types of its own it publishes; supplies the other
+  short name; passes `--role-types` for the types of its own it publishes; passes `--size-classes` with its
+  size-classes file, and builds each narrative artifact with its `summary`; supplies the other
   flags; builds its goal and artifacts; names the handle that
   publishes each artifact.
-- **Symposium** checks the community session, the gate handle, the short name and the role
-  types, in `start`;
+- **Symposium** checks the community session, the gate handle, the short name, the role types and
+  the size-classes file, in `start`;
   the order of the steps, including the gate's acceptance of the goal before `ready`; at each
-  submission, the grant, the short name in the name, and the one-goal rule; `check-goal` at the
+  submission, the grant, the short name in the name, the one-goal rule, and, where the run sizes,
+  the artifact's size, storing what moves; `check-goal` at the
   end; and keeps the state across sittings.

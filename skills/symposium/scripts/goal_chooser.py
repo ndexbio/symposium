@@ -70,6 +70,7 @@ TYPES = {
     "array": list,
     "string": str,
     "boolean": bool,
+    "integer": int,
     "null": type(None),
 }
 
@@ -103,6 +104,13 @@ def faults(instance, schema, root=None, path="$") -> list:
         out.append(f"{path}: should be one of {schema['enum']}, not {instance!r}")
     if "const" in schema and instance != schema["const"]:
         out.append(f"{path}: should be {schema['const']!r}")
+    if (
+        "minimum" in schema
+        and isinstance(instance, (int, float))
+        and not isinstance(instance, bool)
+        and instance < schema["minimum"]
+    ):
+        out.append(f"{path}: should be at least {schema['minimum']}")
     if isinstance(instance, str) and len(instance) < schema.get("minLength", 0):
         out.append(f"{path}: should not be empty")
     if isinstance(instance, list):

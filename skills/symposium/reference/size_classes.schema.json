@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "size_classes.schema.json",
+ "title": "Size classes",
+ "description": "A skill's size-classes file, passed to `publishing start --size-classes <file>`. SIZING.md, \"The size-classes file\", describes each field. The upper bound on a limit is EMBED_REVIEW, checked by sizing.py against Symposium's validator, where it is defined.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["$schema", "skill", "rules"],
+ "properties": {
+  "$schema": {"const": "symposium-size-classes/1"},
+  "skill": {"type": "string", "minLength": 1},
+  "limits": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "NARRATIVE_LIMIT": {"type": "integer", "minimum": 1},
+    "PART_LIMIT": {"type": "integer", "minimum": 1}
+   }
+  },
+  "rules": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["topic", "property", "class"],
+    "properties": {
+     "topic": {"type": "string", "minLength": 1},
+     "property": {"type": "string", "minLength": 1},
+     "class": {"enum": ["narrative", "table", "cited", "other"]}
+    }
+   }
+  }
+ }
+}

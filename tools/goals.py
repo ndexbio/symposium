@@ -67,6 +67,13 @@ class Record(Goals):
     def __init__(self, record_dir: Path):
         super().__init__(load_record(record_dir))
 
+    @classmethod
+    def from_artifacts(cls, artifacts: list) -> Record:
+        """A Record of artifacts already loaded, as the record browser holds them."""
+        record = cls.__new__(cls)
+        Goals.__init__(record, artifacts)
+        return record
+
     def goals_served(self, name: str) -> list[str]:
         """The goals an artifact's `serves_goals` names, as resolved against the record."""
         return [

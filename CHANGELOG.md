@@ -34,7 +34,7 @@ API version 1; skills built for Data Server 0.2 work against it.
 
 ## [Symposium Skill 0.4.3] - Unreleased
 
-Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: both additions are new.
+Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every addition is new.
 
 ### Added
 
@@ -54,8 +54,19 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: both addition
   community — each artifact tagged with its community, and each link into another community
   marked `in_set` where it names an artifact in the set. The graph module puts the set together,
   in one place: `goal_graph` (what `graph` prints, unchanged) and `composite` in `tools/goals.py`.
+- **A Goals view in the record viewer.** `/symposium serve` has a **Goals** link in the top nav
+  of every page, shown when the record has a current ResearchGoal. It opens a cluster with one
+  node per current goal, and the list of goals beside it. Clicking a goal shows its graph, as
+  `/symposium graph` gives it: the goal, the work serving it, the work that work cites (dashed),
+  and every link derived among them, coloured by relation. **← All goals**, the Goals link and
+  the browser's Back button return to the list, and `goals.html#goal=<name>` opens a goal's
+  graph directly.
 
 ### Changed
+
+- **The Rounds page and goal pages read goals as `/symposium goals` does.** A goal's versions,
+  its work and its withdrawal come from the goal commands' module, `tools/goals.py`. A withdrawn
+  goal keeps its Rounds column, labelled `Goal N · withdrawn`.
 
 - **Asking the record takes communities and, in each, none or more goals.** `symposium.ask`
   asks `goals_per_community: "zero_or_more"`. A community with goals chosen runs at Open Read

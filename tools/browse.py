@@ -33,6 +33,13 @@ and none is hidden behind the nodes between its endpoints. Layers wrap into sub-
 rather than growing without limit, which keeps a deep record from being drawn as a long
 horizontal chain. `conformance.py` enforces the column rule.
 
+**Goals are read as the goal commands read them.** `goals.Record` (tools/goals.py) gives every
+page a goal's versions, its work and its withdrawal. The Rounds page has a column per goal,
+a withdrawn goal's marked so. The Goals page (`goals.html`) shows each current goal as a node;
+clicking one shows that goal's graph, `goals.goal_graph`: the goal, the work serving it and the
+work that work cites, drawn as the overview draws the record. `goals.html#goal=<name>` opens a
+goal's graph directly, and **All goals**, the Goals link or Back return to the list.
+
 **A reader's own arrangement is kept in a sidecar, not in the record.** Dragging nodes on
 the overview and pressing *Save layout* downloads `.browser_layout.json`; put that file in
 the record directory and every later build honours those positions, laying out only the
@@ -56,6 +63,7 @@ import sys
 from collections import defaultdict
 
 import figures as F  # noqa: E402
+import goals as G  # noqa: E402
 import templates as T
 from record_links import (  # noqa: E402,F401  (load_record and the link names are browse's API too)
     _LINK_MANY,
@@ -65,7 +73,6 @@ from record_links import (  # noqa: E402,F401  (load_record and the link names a
     load_record,
 )
 from validate import (  # noqa: E402
-    build_index,
     method_of,
     parse_address,
     parse_instant,
@@ -1071,19 +1078,6 @@ OVERVIEW_HIDDEN_RELS = ("cites",)
 #: prose: on c037_2 all 96 edges touching its 22 Messages were `cites`, so with those hidden the
 #: Messages were a third of the nodes and connected to nothing. The same notice restores them.
 OVERVIEW_HIDDEN_TYPES = ("Message",)
-_ROW_DY, _BAND_GAP = 86.0, 54.0
-# Within one session's type band, wrap into sub-columns rather than one long stack. A bulk
-# publication — prepopulating the record, or any burst during the day — lands entirely inside
-# one session, and a 33-artifact band drawn as a single file is a vertical strip narrower than
-# a scrollbar: unreadable, and unimproved by "Fit", because there is nothing to fit across.
-# Sub-columns sit closer together than sessions do, so a session still reads as one group.
-#
-# Five, not more: the overview is a timeline read left to right, so it has to stay LANDSCAPE.
-# Wrapping at eight left the record 878 x 1462 in an 845 x 670 pane, which "Fit" solved by
-# zooming to 0.4 — everything visible, every label unreadable. Fitting is not the same as
-# being legible, and a tall graph in a wide pane cannot be both.
-_BAND_MAX_ROWS = 5
-_SUB_DX, _COL_GAP = 190.0, 150.0
 
 
 # --------------------------------------------------------------------------- #
@@ -1371,66 +1365,19 @@ def build_overview(
         t = parse_instant(a["artifact"].get("created"))
         stamps.append(t.timestamp() if t else None)
 
-    # columns = publication order, broken into sessions wherever the record went quiet
-    known = [s for s in stamps if s is not None]
-    cols, cur = {}, 0
-    prev = None
-    for a, s in zip(artifacts, stamps):
-        if s is not None and prev is not None and s - prev > _SESSION_GAP:
+    # sessions = publication order, broken wherever the record went quiet
+    known = [t for t in stamps if t is not None]
+    cur, prev = 0, None
+    for t in stamps:
+        if t is not None and prev is not None and t - prev > _SESSION_GAP:
             cur += 1
-        cols[a["artifact"]["name"]] = cur
-        if s is not None:
-            prev = s
+        if t is not None:
+            prev = t
 
-    order = {
-        t: i
-        for i, t in enumerate(
-            [
-                "Report",
-                "ScientificPublication",
-                "Data",
-                "Analysis",
-                "Model",
-                "Argument",
-                "Message",
-            ]
-        )
-    }
-
-    # Type bands are sized to their busiest column, not fixed, so a column holding
-    # three imports cannot push its third one down into the band below. Without this
-    # the picture reads wrongly at exactly the moment it matters — a burst of imports.
-    occupancy = defaultdict(int)
-    for a in artifacts:
-        occupancy[
-            (cols[a["artifact"]["name"]], order.get(a["artifact"]["type"], 7))
-        ] += 1
-    band_height = defaultdict(int)
-    for (_c, r), n in occupancy.items():
-        band_height[r] = max(band_height[r], min(n, _BAND_MAX_ROWS))
-    band_top, y = {}, 0.0
-    for r in sorted(band_height):
-        band_top[r] = y
-        y += band_height[r] * _ROW_DY + _BAND_GAP
-
-    # A session is as wide as its busiest band needs, so sessions never overlap however
-    # lopsided the day was.
-    sub_wide = defaultdict(int)
-    for (c, _r), n in occupancy.items():
-        sub_wide[c] = max(sub_wide[c], -(-n // _BAND_MAX_ROWS))  # ceil
-    col_x, x = {}, 0.0
-    for c in sorted(set(cols.values())):
-        col_x[c] = x
-        x += max(sub_wide.get(c, 1), 1) * _SUB_DX + _COL_GAP
-
-    rows = defaultdict(int)
     for a in artifacts:
         h = a["artifact"]
         name, typ = h["name"], h["type"]
         owner = h.get("published_by", "").lstrip("@")
-        c = cols[name]
-        r = order.get(typ, 7)
-        rows[(c, r)] += 1
         title = h.get("title") or name
         fs = findings_by.get(name, [])
         nodes.append(
@@ -1468,12 +1415,14 @@ def build_overview(
     # Every edge here is DERIVED from an address in a property value; the record stores no
     # cross-artifact relationship. Grouped by (source, target, kind) and counted.
     # The same links the reverse index reads (derived_links), less `serves_goals`.
+    # An edge joins two of the artifacts given: a goal's graph is drawn from part of the record.
+    drawn = {a["artifact"]["name"] for a in artifacts}
     agg = defaultdict(int)
     for a in artifacts:
         for link in (links_by_source or {}).get(a["artifact"]["name"]) or derived_links(
             a, index
         ):
-            if link["rel"] != "serves_goals":
+            if link["rel"] != "serves_goals" and link["target"] in drawn:
                 agg[(link["source"], link["target"], link["rel"])] += 1
 
     for (s, t, rel), n in sorted(agg.items()):
@@ -2220,60 +2169,35 @@ def contents_entries(artifacts, colors, pages, findings_by):
 # --------------------------------------------------------------------------- #
 
 
-def goal_membership(artifacts, links_by_source):
-    """-> (each goal by its latest version, oldest first; artifact name -> the goals it serves, each
-    by its latest version, in the order it names them; latest version -> every version of the goal,
-    oldest first).
+def served_goals(record):
+    """artifact name -> the goals it serves, each by its latest version, in the order it names
+    them.
 
-    A goal's versions are the goals linked to it by `supersedes`, forwards and backwards
-    (GOAL_GRAPH.md); serving any version of a goal is serving the goal, so its work is one round.
-    Membership comes only from `serves_goals` addresses that resolve to a ResearchGoal in the
-    record (N4). An address to anything else, or to nothing, places the artifact nowhere, so it
-    falls into the unassigned column rather than into a round it does not name."""
-    by_name = {
-        a["artifact"]["name"]: a for a in artifacts if a["artifact"]["type"] == "ResearchGoal"
-    }
-    edges = {n: set() for n in by_name}
-    superseded = set()  # goals another goal supersedes
-    for n in by_name:
-        for link in links_by_source.get(n, []):
-            if link["rel"] == "supersedes" and link["target"] in by_name:
-                edges[n].add(link["target"])
-                edges[link["target"]].add(n)
-                superseded.add(link["target"])
-
-    def created(n):
-        return (str(by_name[n]["artifact"].get("created") or ""), n)
-
-    head_of, versions_of = {}, {}
-    for n in sorted(by_name, key=created):
-        if n in head_of:
-            continue
-        group, todo = {n}, [n]
-        while todo:
-            for m in edges[todo.pop()]:
-                if m not in group:
-                    group.add(m)
-                    todo.append(m)
-        ordered = sorted(group, key=created)
-        tips = [v for v in ordered if v not in superseded]
-        head = (tips or ordered)[-1]
-        versions_of[head] = ordered
-        for v in ordered:
-            head_of[v] = head
-    goals = [by_name[h] for h in sorted(versions_of, key=lambda h: created(versions_of[h][0]))]
-    serves = {}
-    for a in artifacts:
+    A goal's versions, its latest version and its withdrawal come from `goals.Record`, the
+    definition `/symposium goals` and `graph` read (GOAL_GRAPH.md); serving any version of a goal
+    is serving the goal, so its work is one round. Membership comes only from `serves_goals`
+    addresses that resolve to a ResearchGoal in the record (N4). An address to anything else
+    places the artifact in no goal, so it falls into the unassigned column rather than into a
+    round it does not name."""
+    out = {}
+    for name in record.links:
         mine = []
-        for link in links_by_source.get(a["artifact"]["name"], []):
-            head = head_of.get(link["target"]) if link["rel"] == "serves_goals" else None
-            if head is not None and head not in mine:
-                mine.append(head)
-        serves[a["artifact"]["name"]] = mine
-    return goals, serves, versions_of
+        for target in record.goals_served(name):
+            if record.index[target]["type"] == "ResearchGoal":
+                head = record.latest(target)
+                if head not in mine:
+                    mine.append(head)
+        out[name] = mine
+    return out
 
 
-def round_entry(doc, colors, pages, serves, goal_label, this_goal=None):
+def goal_labels(record):
+    """Each goal, by its latest version -> `goal N`, numbered in the order the goal's first
+    version was published. The Rounds page, the goal pages and the Goals page share it."""
+    return {record.latest(vs[0]): f"goal {i}" for i, vs in enumerate(record.groups(), 1)}
+
+
+def round_entry(doc, colors, pages, served, labels, this_goal=None):
     """One artifact as an entry in a Rounds column or on a goal page."""
     h = doc["artifact"]
     name, typ = h["name"], h["type"]
@@ -2281,7 +2205,8 @@ def round_entry(doc, colors, pages, serves, goal_label, this_goal=None):
     verdict = ""
     if typ == ARGUMENT and h.get("verdict"):
         verdict = sentences(h["verdict"])[0]
-    others = [goal_label[g] for g in serves.get(name, []) if g != this_goal]
+    mine = served.get(name, [])
+    others = [labels[g] for g in mine if g != this_goal]
     return {
         "group": "result" if typ == "Data" and h.get("produced_by") else typ,
         "title": h.get("title") or name,
@@ -2295,17 +2220,17 @@ def round_entry(doc, colors, pages, serves, goal_label, this_goal=None):
         "color": colors.get(owner, "#9ca3af"),
         "created": h.get("created") or "",
         "verdict": verdict,
-        "shared": others if len(serves.get(name, [])) > 1 else [],
+        "shared": others if len(mine) > 1 else [],
     }
 
 
-def rounds_columns(artifacts, colors, pages, goals, serves):
-    """The Rounds page's columns: the corpus and unassigned first, then one per goal."""
-    label = {g["artifact"]["name"]: f"goal {i}" for i, g in enumerate(goals, 1)}
+def rounds_columns(artifacts, colors, pages, record, served, labels):
+    """The Rounds page's columns: the corpus and unassigned first, then one per goal, a
+    withdrawn goal's marked so."""
     corpus = [
-        round_entry(a, colors, pages, serves, label)
+        round_entry(a, colors, pages, served, labels)
         for a in artifacts
-        if not serves.get(a["artifact"]["name"])
+        if not served.get(a["artifact"]["name"])
     ]
     cols = [
         {
@@ -2316,19 +2241,20 @@ def rounds_columns(artifacts, colors, pages, goals, serves):
             "entries": corpus,
         }
     ]
-    for g in goals:
-        gname = g["artifact"]["name"]
+    for head, label in labels.items():
+        h = record.header(head)
         entries = [
-            round_entry(a, colors, pages, serves, label, gname)
+            round_entry(a, colors, pages, served, labels, head)
             for a in artifacts
-            if gname in serves.get(a["artifact"]["name"], [])
+            if head in served.get(a["artifact"]["name"], [])
         ]
         cols.append(
             {
-                "label": label[gname].capitalize(),
-                "title": g["artifact"].get("title") or gname,
-                "href": pages[gname],
-                "created": g["artifact"].get("created") or "",
+                "label": label.capitalize(),
+                "title": h.get("title") or head,
+                "href": pages[head],
+                "created": h.get("created") or "",
+                "withdrawn": record.withdrawal(head) is not None,
                 "count": len(entries),
                 "entries": entries,
             }
@@ -2336,18 +2262,17 @@ def rounds_columns(artifacts, colors, pages, goals, serves):
     return cols
 
 
-def serving_section(goal, artifacts, colors, pages, goals, serves, versions_of):
+def serving_section(goal, artifacts, colors, pages, record, served, labels):
     """A ResearchGoal page's "Serving this goal" (R4), grouped as its Rounds column is: the work
     of every version of the goal, and links to its other versions."""
-    label = {g["artifact"]["name"]: f"goal {i}" for i, g in enumerate(goals, 1)}
     this = goal["artifact"]["name"]
-    gname = next(h for h, vs in versions_of.items() if this in vs)
+    head = record.latest(this)
     entries = [
-        round_entry(a, colors, pages, serves, label, gname)
+        round_entry(a, colors, pages, served, labels, head)
         for a in artifacts
-        if gname in serves.get(a["artifact"]["name"], [])
+        if head in served.get(a["artifact"]["name"], [])
     ]
-    others = [v for v in versions_of[gname] if v != this]
+    others = [v for v in record.versions(this) if v != this]
     versions = (
         '<p class="hint">Other versions of this goal: '
         + ", ".join(f'<a href="{html.escape(pages[v])}">{html.escape(v)}</a>' for v in others)
@@ -2358,9 +2283,54 @@ def serving_section(goal, artifacts, colors, pages, goals, serves, versions_of):
     return (
         f'<h2 id="serving">Serving this goal ({len(entries)})</h2>'
         '<p class="hint">Every artifact whose <code>serves_goals</code> names a version of this '
-        "goal, grouped by type. It is <b>" + html.escape(label[gname]) + "</b> on the "
+        "goal, grouped by type. It is <b>" + html.escape(labels[head]) + "</b> on the "
         '<a href="rounds.html">Rounds page</a>.</p>' + versions + T.grouped_entries_html(entries)
     )
+
+
+def goal_views(record, colors, pages, findings_by, labels):
+    """The Goals page's data: {"goals": [...], "graphs": {head: {elements, meta}}}.
+
+    `goals` holds each current goal (`Goals.current`: by its latest version, withdrawn ones left
+    out) with its Rounds label. A goal's graph is `goals.goal_graph`, what `/symposium graph`
+    prints: the goal, the artifacts serving any version of it, each item once by its latest
+    serving version, and what those cite. It is drawn as the overview draws the record, from its
+    artifacts in publication order, and each node carries its `relation` (goal, owned, cited)."""
+    order = {a["artifact"]["name"]: i for i, a in enumerate(record.artifacts)}
+    entries, graphs = [], {}
+    for g in record.current():
+        head = g["name"]
+        graph = G.goal_graph(record, [head])
+        relation = {e["name"]: e["relation"] for e in graph["artifacts"]}
+        names = sorted(relation, key=order.__getitem__)
+        elements, meta = build_overview(
+            [record.index[n]["art"] for n in names],
+            record.index,
+            colors,
+            pages,
+            findings_by,
+            links_by_source=record.links,
+        )
+        for node in elements["nodes"]:
+            node["data"]["relation"] = relation[node["data"]["id"]]
+        graphs[head] = {"elements": elements, "meta": meta}
+        h = record.header(head)
+        owner = str(h.get("published_by", "")).lstrip("@")
+        entries.append(
+            {
+                "id": head,
+                "label": labels[head].capitalize(),
+                "title": h.get("title") or head,
+                "owned": graph["counts"]["owned"],
+                "cited": graph["counts"]["cited"],
+                "created": h.get("created") or "",
+                "href": pages[head],
+                "member": owner,
+                "color": colors.get(owner, "#9ca3af"),
+                "versions": g["versions"],
+            }
+        )
+    return {"goals": entries, "graphs": graphs}
 
 
 PIN_FILE = ".browser_layout.json"
@@ -2552,16 +2522,19 @@ def compile_record(
         raise SystemExit(f"ERROR: no canonical artifacts found in {record_dir}")
     colors = member_colors(artifacts)
     members = set(colors)
-    index = build_index(artifacts)
+    # One reading of goals for every page: the definition `/symposium goals` and `graph` use.
+    record = G.Record.from_artifacts(artifacts)
+    index = record.index
     findings_by = run_validator(artifacts, members)
     pages = {a["artifact"]["name"]: page_name(a["artifact"]["name"]) for a in artifacts}
     # Every cross-artifact link, read once from the addresses: the overview draws them, the
     # reverse index turns them into each page's "Cited by", and `serves_goals` makes the rounds.
-    links_by_source = {
-        a["artifact"]["name"]: derived_links(a, index) for a in artifacts
-    }
+    links_by_source = record.links
     cited = reverse_index(artifacts, links_by_source)
-    goals, serves, versions_of = goal_membership(artifacts, links_by_source)
+    served = served_goals(record)
+    labels = goal_labels(record)
+    has_rounds = bool(labels)
+    has_goals = bool(record.current())
     lines = lineage(artifacts, links_by_source)
     has_lineage = bool(lines["args"])
 
@@ -2622,7 +2595,7 @@ def compile_record(
                 )
         else:
             serving = (
-                serving_section(a, artifacts, colors, pages, goals, serves, versions_of)
+                serving_section(a, artifacts, colors, pages, record, served, labels)
                 if a["artifact"]["type"] == "ResearchGoal"
                 else ""
             )
@@ -2667,8 +2640,9 @@ def compile_record(
             meta,
             cyto,
             corpus_title=title or "community record",
-            has_rounds=bool(goals),
+            has_rounds=has_rounds,
             has_lineage=has_lineage,
+            has_goals=has_goals,
         ),
         encoding="utf-8",
     )
@@ -2676,24 +2650,41 @@ def compile_record(
         T.render_contents_html(
             contents_entries(artifacts, colors, pages, findings_by),
             corpus_title=title or "community record",
-            has_rounds=bool(goals),
+            has_rounds=has_rounds,
             has_lineage=has_lineage,
+            has_goals=has_goals,
         ),
         encoding="utf-8",
     )
     # No goals, no Rounds page: a community that sets none would see one empty column.
     rounds = out / "rounds.html"
-    if goals:
+    if has_rounds:
         rounds.write_text(
             T.render_rounds_html(
-                rounds_columns(artifacts, colors, pages, goals, serves),
+                rounds_columns(artifacts, colors, pages, record, served, labels),
                 corpus_title=title or "community record",
                 has_lineage=has_lineage,
+                has_goals=has_goals,
             ),
             encoding="utf-8",
         )
     elif rounds.exists():
         rounds.unlink()  # left from a build of an earlier record
+    # No current goal, no Goals page: there would be no goal to open.
+    goals_page = out / "goals.html"
+    if has_goals:
+        goals_page.write_text(
+            T.render_goals_html(
+                goal_views(record, colors, pages, findings_by, labels),
+                cyto,
+                corpus_title=title or "community record",
+                has_rounds=has_rounds,
+                has_lineage=has_lineage,
+            ),
+            encoding="utf-8",
+        )
+    elif goals_page.exists():
+        goals_page.unlink()  # left from a build of an earlier record
     # No Argument, no Lineage page: there would be nothing on it.
     lineage_page = out / "lineage.html"
     if has_lineage:
@@ -2702,7 +2693,8 @@ def compile_record(
                 lines,
                 lineage_nodes(artifacts, colors, pages),
                 corpus_title=title or "community record",
-                has_rounds=bool(goals),
+                has_rounds=has_rounds,
+                has_goals=has_goals,
             ),
             encoding="utf-8",
         )
@@ -2715,7 +2707,7 @@ def compile_record(
         "by_type": meta["counts"]["by_type"],
         "by_member": meta["counts"]["by_member"],
         "findings": meta["counts"]["findings"],
-        "goals": len(goals),
+        "goals": len(labels),
         "lines": len(lines["lines"]),
         "pages": pages,
     }

@@ -189,6 +189,23 @@ def revised_record(withdraw=None):
     return g1, g2, docs
 
 
+def case_record_from_artifacts(tmp):
+    """A Record built from artifacts already loaded gives what a Record of their folder gives:
+    the goals, their versions and each goal's graph."""
+    sub = tmp / "from_artifacts"
+    sub.mkdir(exist_ok=True)
+    _, g2, docs = revised_record(withdraw="Withdrawn by @m_member: answered elsewhere")
+    rec_dir = write(sub, docs)
+    by_dir = goals.Record(rec_dir)
+    by_list = goals.Record.from_artifacts(goals.load_record(rec_dir))
+    same = (
+        by_list.groups() == by_dir.groups()
+        and by_list.current() == by_dir.current()
+        and goals.goal_graph(by_list, [g2]) == goals.goal_graph(by_dir, [g2])
+    )
+    return same, f"groups {by_list.groups()}; current {[g['name'] for g in by_list.current()]}"
+
+
 def case_versions_of_one_type(tmp):
     """Versions join artifacts of one type only: a Data artifact superseding a goal makes no
     version; a merge joins its sources; a branch is listed once, the other under --versions."""
@@ -465,6 +482,7 @@ CASES = [
     ("graph: a Ground's citation makes its artifact cited", case_ground_citation_cites),
     ("graph: supersedes and prose links do not make an artifact cited", case_supersedes_and_prose_do_not_cite),
     ("graph: an item once by its latest version; every version with --versions", case_superseded_versions_kept),
+    ("record: built from loaded artifacts, the same as from its folder", case_record_from_artifacts),
     ("versions: one type only; a merge joins; a branch listed once", case_versions_of_one_type),
     ("goals: by latest version, every version with --versions, --where in both", case_goals_by_latest_version),
     ("goals: a withdrawn goal left out, listed with --versions; the marker exactly", case_withdrawn_goal),

@@ -35,6 +35,9 @@ what an artifact is called — the same resolver the record browser draws with. 
 artifact in another community, by its data-server location, is reported beside the graph and
 not followed: that artifact is in another record.
 
+The record browser (`/symposium serve`) draws this graph on its Goals page, one per current
+goal, with every link derived among the artifacts in it.
+
 ## The commands
 
 Each reads the copy of the record its session keeps (`record/`, brought up to date by `sync`),

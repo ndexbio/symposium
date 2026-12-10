@@ -1147,6 +1147,104 @@ HTML_TEMPLATE = r"""<!doctype html>
 """
 
 
+#: The Cytoscape style list the reference graph and the Goals page share: nodes coloured by
+#: Member and shaped by type, edges coloured by relation and bowed by the columns they span.
+CY_STYLE = r"""      { selector:'node', style: {
+        'label':'data(label)', 'font-size':10, 'color':'#111827', 'text-wrap':'wrap', 'text-max-width':120,
+        'text-valign':'bottom', 'text-margin-y':3, 'width':30, 'height':24,
+        'background-color':'data(owner_color)', 'shape':'data(shape)',
+        'border-width':1.5, 'border-color':'rgba(0,0,0,0.28)' } },
+      { selector:'node[ntype="Argument"]', style: { 'width':46, 'height':30, 'font-weight':600, 'font-size':11 } },
+      { selector:'node[ntype="Review"]', style: { 'width':46, 'height':30, 'font-weight':600, 'font-size':11 } },
+      { selector:'node[ntype="Report"]', style: { 'width':40, 'height':28 } },
+      // time-ruler tick: text only, no marker, sits on the baseline under its column
+      { selector:'node[ntype="TimeTick"]', style: {
+        'background-opacity':0, 'border-width':0, 'shape':'round-rectangle',
+        'text-valign':'center', 'text-margin-y':0, 'font-size':11, 'font-weight':700,
+        'color':'#94a3b8', 'width':1, 'height':1, 'text-max-width':120,
+        'events':'no', 'z-index':0 } },
+      { selector:'edge', style: {
+        'width':'mapData(count, 1, 12, 1.4, 5)', 'curve-style':'unbundled-bezier',
+        'control-point-distances':'data(cpd)', 'control-point-weights':0.5,
+        'line-color':'data(_col)',
+        'target-arrow-color':'data(_col)', 'target-arrow-shape':'triangle', 'arrow-scale':0.85,
+        'font-size':7, 'color':'#6b7280', 'text-rotation':'autorotate', 'label':'data(label)',
+        'text-background-color':'#f6f7f9', 'text-background-opacity':0.85, 'text-background-padding':1 } },
+      { selector:'.faded', style: { 'opacity':0.12 } },
+      { selector:'.hi', style: { 'border-width':3, 'border-color':'#111827' } },
+      { selector:'.hidden', style: { 'display':'none' } },
+      // A pinned node was put where it is by a person; say so, quietly, so a reader can tell
+      // the arrangement they chose from the one the layout computed.
+      { selector:'node.pinned', style: {
+        'border-width':2, 'border-color':'#0f766e', 'border-style':'dashed' } },
+      // A presenter caption. Deliberately unlike an artifact — no fill, no member colour, a
+      // dashed grey outline — so nobody reading the picture mistakes a caption for something
+      // the community published.
+      { selector:'node[ntype="Annotation"]', style: {
+        'background-opacity':0.9, 'background-color':'#f8fafc',
+        'border-width':1.5, 'border-color':'#94a3b8', 'border-style':'dashed',
+        'shape':'round-rectangle', 'color':'#475569', 'font-size':13, 'font-style':'italic',
+        'text-valign':'center', 'text-halign':'center', 'text-wrap':'wrap',
+        'text-max-width':190, 'width':210, 'height':'label', 'padding':'10px',
+        'z-index':1 } },
+      // Long edges are the ones that were unreadable: a `cites` edge spanning four columns
+      // passes near unrelated nodes however the layer ordering is chosen. Bowing it by an
+      // amount proportional to its span separates it from both the straight short edges and
+      // from its own neighbours, so two long edges running between the same columns lie
+      // apart.
+      { selector:'edge[span > 1]', style: {
+        'control-point-distances':'data(cpd)', 'control-point-weights':0.5,
+        'line-style':'solid', 'opacity':0.75 } },
+      { selector:'edge[span > 3]', style: { 'opacity':0.6 } }"""
+
+#: The detail panel the reference graph and the Goals page share: what a clicked node or edge is,
+#: and the button that opens an artifact's own page. It works on the page's `detail` element.
+DETAIL_JS = r"""  function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function renderNode(d){
+    var f=d.full||{};
+    var html='<h2>'+esc(f.name||d.id)+'</h2>';
+    html+='<span class="pill" style="background:'+(d.owner_color||'#334155')+'">'+esc(f.type||d.ntype)+'</span>';
+    html+='<div class="hint" style="margin:2px 0 6px">produced by <span class="mbadge" style="background:'+(d.owner_color||'#9ca3af')+'"></span><b>'+esc(d.member)+'</b></div>';
+    if(d.nav_file){ var lbl=(d.page_kind==='evidence')?'Open evidence ↗':'Open claim map ↗';
+      html+='<button class="navbtn" data-file="'+esc(d.nav_file)+'">'+esc(lbl)+'</button>'; }
+    html+='<dl>';
+    if(f.title) html+='<dt>title</dt><dd>'+esc(f.title)+'</dd>';
+    html+='<dt>address</dt><dd><code>@'+esc(d.id)+'</code></dd>';
+    if(f.created) html+='<dt>created</dt><dd>'+esc(f.created)+'</dd>';
+    html+='<dt>objects</dt><dd>'+esc(f.object_count)+'</dd>';
+    if(f.import_method) html+='<dt>import method</dt><dd>'+esc(f.import_method)+'</dd>';
+    if(f.modeling_choices) html+='<dt>modeling choices</dt><dd>'+esc(f.modeling_choices)+'</dd>';
+    if(f.procedure) html+='<dt>procedure</dt><dd>'+esc(f.procedure)+'</dd>';
+    if(f.groundable===false) html+='<dt></dt><dd class="hint">Non-groundable by type (spec 2.1): citable in prose, never usable as evidence.</dd>';
+    if(d.page_kind==='evidence') html+='<dt></dt><dd class="hint">The content itself — the data table, preserved passage, or model commitments where a claim\'s support finally resolves.</dd>';
+    html+='</dl>';
+    detail.innerHTML=html;
+  }
+  function renderEdge(d){
+    detail.innerHTML='<h2>'+esc(d.rel)+'</h2><dl><dt>from</dt><dd>'+esc(d.source)+'</dd>'
+      +'<dt>to</dt><dd>'+esc(d.target)+'</dd><dt>edges of this kind</dt><dd>'+esc(d.count)+'</dd></dl>'
+      +'<p class="hint">Every relationship is internal to one artifact, so this edge is not a relationship — it is derived from an <b>address</b> held in a property value.</p>';
+  }
+  detail.addEventListener('click',function(e){ var b=e.target.closest?e.target.closest('.navbtn'):null;
+    if(b){ var f=b.getAttribute('data-file'); if(f) window.location.href=f; } });"""
+
+#: Live reload, on every page that shows the record as it grows (serve.py's /__build).
+LIVE_RELOAD_JS = r"""/* Live reload while the record is growing. serve.py answers /__build with the current
+   build number; a static host does not, and the fetch simply fails and stops. Nothing
+   about the page depends on this — the compiled HTML is complete on its own. */
+(function () {
+  var seen = null;
+  function poll() {
+    fetch('__build', {cache: 'no-store'}).then(function (r) { return r.json(); })
+      .then(function (b) {
+        if (seen !== null && b.build !== seen) { location.reload(); return; }
+        seen = b.build; setTimeout(poll, 3000);
+      }).catch(function () { /* not served by serve.py; stop polling */ });
+  }
+  setTimeout(poll, 3000);
+})();"""
+
+
 OVERVIEW_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -1246,60 +1344,13 @@ OVERVIEW_TEMPLATE = r"""<!doctype html>
     produced_by:'#0d9488', outputs:'#0d9488', inputs:'#0284c7', used_models:'#6366f1',
     extracted_from:'#db2777', supersedes:'#b45309', recipients:'#94a3b8'
   }};
-  function esc(s) {{ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }}
 
   var cy = cytoscape({{
     container: document.getElementById('cy'),
     elements: DATA.elements,
     wheelSensitivity: 0.2,
     style: [
-      {{ selector:'node', style: {{
-        'label':'data(label)', 'font-size':10, 'color':'#111827', 'text-wrap':'wrap', 'text-max-width':120,
-        'text-valign':'bottom', 'text-margin-y':3, 'width':30, 'height':24,
-        'background-color':'data(owner_color)', 'shape':'data(shape)',
-        'border-width':1.5, 'border-color':'rgba(0,0,0,0.28)' }} }},
-      {{ selector:'node[ntype="Argument"]', style: {{ 'width':46, 'height':30, 'font-weight':600, 'font-size':11 }} }},
-      {{ selector:'node[ntype="Review"]', style: {{ 'width':46, 'height':30, 'font-weight':600, 'font-size':11 }} }},
-      {{ selector:'node[ntype="Report"]', style: {{ 'width':40, 'height':28 }} }},
-      // time-ruler tick: text only, no marker, sits on the baseline under its column
-      {{ selector:'node[ntype="TimeTick"]', style: {{
-        'background-opacity':0, 'border-width':0, 'shape':'round-rectangle',
-        'text-valign':'center', 'text-margin-y':0, 'font-size':11, 'font-weight':700,
-        'color':'#94a3b8', 'width':1, 'height':1, 'text-max-width':120,
-        'events':'no', 'z-index':0 }} }},
-      {{ selector:'edge', style: {{
-        'width':'mapData(count, 1, 12, 1.4, 5)', 'curve-style':'unbundled-bezier',
-        'control-point-distances':'data(cpd)', 'control-point-weights':0.5,
-        'line-color':'data(_col)',
-        'target-arrow-color':'data(_col)', 'target-arrow-shape':'triangle', 'arrow-scale':0.85,
-        'font-size':7, 'color':'#6b7280', 'text-rotation':'autorotate', 'label':'data(label)',
-        'text-background-color':'#f6f7f9', 'text-background-opacity':0.85, 'text-background-padding':1 }} }},
-      {{ selector:'.faded', style: {{ 'opacity':0.12 }} }},
-      {{ selector:'.hi', style: {{ 'border-width':3, 'border-color':'#111827' }} }},
-      {{ selector:'.hidden', style: {{ 'display':'none' }} }},
-      // A pinned node was put where it is by a person; say so, quietly, so a reader can tell
-      // the arrangement they chose from the one the layout computed.
-      {{ selector:'node.pinned', style: {{
-        'border-width':2, 'border-color':'#0f766e', 'border-style':'dashed' }} }},
-      // A presenter caption. Deliberately unlike an artifact — no fill, no member colour, a
-      // dashed grey outline — so nobody reading the picture mistakes a caption for something
-      // the community published.
-      {{ selector:'node[ntype="Annotation"]', style: {{
-        'background-opacity':0.9, 'background-color':'#f8fafc',
-        'border-width':1.5, 'border-color':'#94a3b8', 'border-style':'dashed',
-        'shape':'round-rectangle', 'color':'#475569', 'font-size':13, 'font-style':'italic',
-        'text-valign':'center', 'text-halign':'center', 'text-wrap':'wrap',
-        'text-max-width':190, 'width':210, 'height':'label', 'padding':'10px',
-        'z-index':1 }} }},
-      // Long edges are the ones that were unreadable: a `cites` edge spanning four columns
-      // passes near unrelated nodes however the layer ordering is chosen. Bowing it by an
-      // amount proportional to its span separates it from both the straight short edges and
-      // from its own neighbours, so two long edges running between the same columns lie
-      // apart.
-      {{ selector:'edge[span > 1]', style: {{
-        'control-point-distances':'data(cpd)', 'control-point-weights':0.5,
-        'line-style':'solid', 'opacity':0.75 }} }},
-      {{ selector:'edge[span > 3]', style: {{ 'opacity':0.6 }} }}
+{cy_style}
     ],
     layout: {{ name:'preset', padding:50, fit:true, positions:function(n){{ return n.data('_pos'); }} }}
   }});
@@ -1315,31 +1366,7 @@ OVERVIEW_TEMPLATE = r"""<!doctype html>
   var detail = document.getElementById('detail');
   function highlight(ele){{ cy.elements().removeClass('hi faded');
     if(!ele) return; var nb=ele.closedNeighborhood(); cy.elements().not(nb).addClass('faded'); ele.addClass('hi'); }}
-  function renderNode(d){{
-    var f=d.full||{{}};
-    var html='<h2>'+esc(f.name||d.id)+'</h2>';
-    html+='<span class="pill" style="background:'+(d.owner_color||'#334155')+'">'+esc(f.type||d.ntype)+'</span>';
-    html+='<div class="hint" style="margin:2px 0 6px">produced by <span class="mbadge" style="background:'+(d.owner_color||'#9ca3af')+'"></span><b>'+esc(d.member)+'</b></div>';
-    if(d.nav_file){{ var lbl=(d.page_kind==='evidence')?'Open evidence ↗':'Open claim map ↗';
-      html+='<button class="navbtn" data-file="'+esc(d.nav_file)+'">'+esc(lbl)+'</button>'; }}
-    html+='<dl>';
-    if(f.title) html+='<dt>title</dt><dd>'+esc(f.title)+'</dd>';
-    html+='<dt>address</dt><dd><code>@'+esc(d.id)+'</code></dd>';
-    if(f.created) html+='<dt>created</dt><dd>'+esc(f.created)+'</dd>';
-    html+='<dt>objects</dt><dd>'+esc(f.object_count)+'</dd>';
-    if(f.import_method) html+='<dt>import method</dt><dd>'+esc(f.import_method)+'</dd>';
-    if(f.modeling_choices) html+='<dt>modeling choices</dt><dd>'+esc(f.modeling_choices)+'</dd>';
-    if(f.procedure) html+='<dt>procedure</dt><dd>'+esc(f.procedure)+'</dd>';
-    if(f.groundable===false) html+='<dt></dt><dd class="hint">Non-groundable by type (spec 2.1): citable in prose, never usable as evidence.</dd>';
-    if(d.page_kind==='evidence') html+='<dt></dt><dd class="hint">The content itself — the data table, preserved passage, or model commitments where a claim\'s support finally resolves.</dd>';
-    html+='</dl>';
-    detail.innerHTML=html;
-  }}
-  function renderEdge(d){{
-    detail.innerHTML='<h2>'+esc(d.rel)+'</h2><dl><dt>from</dt><dd>'+esc(d.source)+'</dd>'
-      +'<dt>to</dt><dd>'+esc(d.target)+'</dd><dt>edges of this kind</dt><dd>'+esc(d.count)+'</dd></dl>'
-      +'<p class="hint">Every relationship is internal to one artifact, so this edge is not a relationship — it is derived from an <b>address</b> held in a property value.</p>';
-  }}
+{detail_js}
   // ---- figure mode: hide nodes so a subset can be exported -----------------
   // Inline `display` (not the `hidden` class) so this never fights the member filter.
   var figHidden=[], lastTapped=null;
@@ -1371,8 +1398,6 @@ OVERVIEW_TEMPLATE = r"""<!doctype html>
   cy.on('dbltap','node',function(e){{
     if(e.target.data('ntype')==='Annotation') return;   // captions are edited, not navigated
     var f=e.target.data('nav_file'); if(f) window.location.href=f; }});
-  detail.addEventListener('click',function(e){{ var b=e.target.closest?e.target.closest('.navbtn'):null;
-    if(b){{ var f=b.getAttribute('data-file'); if(f) window.location.href=f; }} }});
   document.getElementById('btn-fit').onclick=function(){{ cy.fit(undefined,40); }};
   document.getElementById('btn-export').onclick=function(){{
     // A flat 2400px cap is about 100 dpi once the picture is blown up to poster
@@ -1677,20 +1702,7 @@ OVERVIEW_TEMPLATE = r"""<!doctype html>
 }})();
 </script>
 <script>
-/* Live reload while the record is growing. serve.py answers /__build with the current
-   build number; a static host does not, and the fetch simply fails and stops. Nothing
-   about the page depends on this — the compiled HTML is complete on its own. */
-(function () {{
-  var seen = null;
-  function poll() {{
-    fetch('__build', {{cache: 'no-store'}}).then(function (r) {{ return r.json(); }})
-      .then(function (b) {{
-        if (seen !== null && b.build !== seen) {{ location.reload(); return; }}
-        seen = b.build; setTimeout(poll, 3000);
-      }}).catch(function () {{ /* not served by serve.py; stop polling */ }});
-  }}
-  setTimeout(poll, 3000);
-}})();
+{live_reload_js}
 </script>
 </body>
 </html>
@@ -1844,11 +1856,18 @@ def render_claim_html(
 ROUNDS_LINK = '<a class="uplink" href="rounds.html">rounds &rarr;</a> &middot; '
 #: The header link to the Lineage page: only when the record has an Argument (R5).
 LINEAGE_LINK = '<a class="uplink" href="lineage.html">lineage &rarr;</a> &middot; '
+#: The header link to the Goals page: only when the record has a current ResearchGoal. It names
+#: no goal, so from a goal's graph it returns to the list of goals.
+GOALS_LINK = '<a class="uplink" href="goals.html">Goals &rarr;</a> &middot; '
 
 
-def nav_links(has_rounds=False, has_lineage=False):
-    """The header links to the Rounds and Lineage pages, for the pages that exist."""
-    return (ROUNDS_LINK if has_rounds else "") + (LINEAGE_LINK if has_lineage else "")
+def nav_links(has_rounds=False, has_lineage=False, has_goals=False):
+    """The header links to the Goals, Rounds and Lineage pages, for the pages that exist."""
+    return (
+        (GOALS_LINK if has_goals else "")
+        + (ROUNDS_LINK if has_rounds else "")
+        + (LINEAGE_LINK if has_lineage else "")
+    )
 
 
 def render_overview_html(
@@ -1858,15 +1877,234 @@ def render_overview_html(
     corpus_title="community record",
     has_rounds=False,
     has_lineage=False,
+    has_goals=False,
 ):
     return OVERVIEW_TEMPLATE.format(
         cyto_src=_html.escape(cytoscape_rel_path),
         corpus_title=_html.escape(corpus_title),
         uplink='<a class="uplink" href="contents.html">contents &rarr;</a> &middot; ',
-        exlink=nav_links(has_rounds, has_lineage),
+        exlink=nav_links(has_rounds, has_lineage, has_goals),
+        cy_style=CY_STYLE,
+        detail_js=DETAIL_JS,
+        live_reload_js=LIVE_RELOAD_JS,
         graph_json=_json.dumps(
             {"elements": elements, "meta": meta}, ensure_ascii=False
         ),
+    )
+
+
+GOALS_TEMPLATE = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symposium community — {corpus_title} — goals</title>
+<style>
+  :root {{ --bg:#f6f7f9; --panel:#fff; --ink:#1a1f2b; --muted:#6b7280; --line:#d9dee6; --accent:#2563eb; }}
+  * {{ box-sizing:border-box; }}
+  html,body {{ margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }}
+  body {{ display:flex; flex-direction:column; }}
+  header {{ flex:none; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }}
+  header h1 {{ font-size:15px; margin:0 0 2px; font-weight:650; }}
+  header .sub {{ font-size:12px; color:var(--muted); }}
+  .uplink {{ color:var(--accent); text-decoration:none; font-weight:600; }}
+  .uplink:hover {{ text-decoration:underline; }}
+  #app {{ display:flex; flex:1 1 0; min-height:360px; }}
+  #graphwrap {{ position:relative; flex:1 1 66%; min-width:0; display:flex; flex-direction:column; }}
+  #goalbar {{ flex:none; display:none; align-items:center; gap:10px; flex-wrap:wrap; padding:7px 12px;
+              background:var(--panel); border-bottom:1px solid var(--line); font-size:13px; }}
+  #goalbar.on {{ display:flex; }}
+  #goalbar .gtitle {{ font-weight:650; }}
+  #goalbar .gcount {{ color:var(--muted); font-size:12px; }}
+  #goalbar button, .toolbar button {{ font-size:12px; padding:4px 9px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }}
+  #goalbar button:hover, .toolbar button:hover {{ background:#eef1f5; }}
+  #pane {{ position:relative; flex:1 1 0; }}
+  /* White behind the graph: a grey citation edge on the page grey is invisible. */
+  #cy {{ position:absolute; inset:0; background:#ffffff; }}
+  .toolbar {{ position:absolute; top:8px; left:8px; z-index:10; display:flex; gap:6px; }}
+  #emptynote {{ position:absolute; left:50%; top:40%; transform:translate(-50%,-50%); z-index:10; display:none;
+                font-size:13px; color:var(--muted); background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; padding:8px 12px; }}
+  #emptynote.on {{ display:block; }}
+  #side {{ flex:0 0 34%; max-width:440px; border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; }}
+  #legend {{ padding:10px 14px; border-bottom:1px solid var(--line); font-size:12px; max-height:50%; overflow:auto; }}
+  #legend b.lh {{ display:block; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:8px 0 4px; }}
+  #legend ul {{ list-style:none; margin:0; padding:0; }}
+  #legend li {{ margin:0 0 6px; line-height:1.35; }}
+  #legend a.goal {{ color:var(--accent); text-decoration:none; font-weight:600; }}
+  #legend a.goal:hover {{ text-decoration:underline; }}
+  .lrow {{ display:inline-flex; align-items:center; gap:5px; margin:0 10px 5px 0; }}
+  .swl {{ width:20px; height:0; border-top-width:3px; border-top-style:solid; display:inline-block; }}
+  .swn {{ width:12px; height:12px; display:inline-block; border:1.5px solid #475569; background:#cbd5e1; border-radius:2px; }}
+  .swn.cited {{ border-style:dashed; background:#fff; }}
+  #detail {{ flex:1; overflow:auto; padding:12px 14px; font-size:13px; }}
+  #detail .placeholder {{ color:var(--muted); font-style:italic; }}
+  #detail h2 {{ font-size:14px; margin:0 0 4px; }}
+  #detail .pill {{ display:inline-block; font-size:11px; padding:1px 8px; border-radius:10px; color:#fff; margin-bottom:6px; }}
+  #detail dt {{ font-weight:650; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); margin-top:10px; }}
+  #detail dd {{ margin:2px 0 0; word-break:break-word; line-height:1.4; }}
+  #detail .cited {{ font-size:12px; margin:0 0 8px; padding:5px 8px; border:1px dashed #475569; border-radius:6px; }}
+  .mbadge {{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:middle; border:1px solid rgba(0,0,0,.15); }}
+  .navbtn {{ display:inline-flex; align-items:center; gap:5px; margin:8px 0 2px; padding:6px 12px; font-size:12px; font-weight:600;
+            border:1px solid var(--accent); color:#fff; background:var(--accent); border-radius:6px; cursor:pointer; }}
+  .navbtn:hover {{ filter:brightness(1.08); }}
+  .hint {{ font-size:11px; color:var(--muted); }}
+  .tip {{ position:absolute; pointer-events:none; background:#111827; color:#f9fafb; font-size:12px; padding:6px 9px; border-radius:6px;
+         max-width:320px; line-height:1.35; z-index:20; box-shadow:0 4px 14px rgba(0,0,0,.25); opacity:0; transition:opacity .08s; white-space:pre-line; }}
+</style>
+</head>
+<body>
+<header>
+  <h1>Symposium community &middot; {corpus_title} &middot; goals</h1>
+  <div class="sub"><a class="uplink" href="index.html">&larr; reference graph</a> &middot; <a class="uplink" href="contents.html">contents</a> &middot; {navlinks}Each current <b>ResearchGoal</b> is a node. Click one for its graph: the goal, every artifact whose <code>serves_goals</code> names it, and what that work cites, with every link derived among them. The <b>Goals</b> link returns here.</div>
+</header>
+<div id="app">
+  <div id="graphwrap">
+    <div id="goalbar" role="region" aria-label="The goal shown"><button id="btn-allgoals" type="button">&larr; All goals</button><span class="gtitle" id="goaltitle"></span><span class="gcount" id="goalcount"></span><a class="uplink" id="goalpage" href="#">goal page &rarr;</a></div>
+    <div id="pane">
+      <div class="toolbar"><button id="btn-fit" type="button">Fit</button></div>
+      <div id="emptynote" role="status">No artifact serves this goal yet.</div>
+      <div id="cy"></div>
+      <div id="tip" class="tip"></div>
+    </div>
+  </div>
+  <div id="side">
+    <div id="legend"></div>
+    <div id="detail"></div>
+  </div>
+</div>
+<script src="{cyto_src}"></script>
+<script id="goals-data" type="application/json">{goals_json}</script>
+<script>
+(function () {{
+  var DATA = JSON.parse(document.getElementById('goals-data').textContent);
+  var REL_COLORS = DATA.rel_colors;
+  var detail = document.getElementById('detail');
+{detail_js}
+  var byId = {{}};
+  DATA.goals.forEach(function (g) {{ byId[g.id] = g; }});
+  var cy = cytoscape({{
+    container: document.getElementById('cy'),
+    wheelSensitivity: 0.2,
+    style: [
+{cy_style},
+      {{ selector:'node[relation="cited"]', style: {{ 'border-style':'dashed', 'border-width':2, 'border-color':'#475569' }} }},
+      {{ selector:'node[ntype="Goal"]', style: {{ 'width':'data(size)', 'height':'data(size)', 'font-size':12,
+        'font-weight':600, 'text-max-width':180, 'shape':'star' }} }}
+    ]
+  }});
+
+  var tip = document.getElementById('tip');
+  function showTip(evt, t) {{ tip.textContent = t; tip.style.opacity = 1; var r = evt.renderedPosition || evt.position;
+    tip.style.left = (r.x + 14) + 'px'; tip.style.top = (r.y + 10) + 'px'; }}
+  cy.on('mouseover', 'node,edge', function (e) {{ showTip(e, e.target.data('tooltip') || ''); }});
+  cy.on('mouseout', 'node,edge', function () {{ tip.style.opacity = 0; }});
+  cy.on('drag pan zoom', function () {{ tip.style.opacity = 0; }});
+  function highlight(ele) {{ cy.elements().removeClass('hi faded');
+    if (!ele) return; var nb = ele.closedNeighborhood(); cy.elements().not(nb).addClass('faded'); ele.addClass('hi'); }}
+
+  function counts(g) {{ return g.owned + ' serve it · ' + g.cited + ' cited'; }}
+  function goalHash(id) {{ return '#goal=' + encodeURIComponent(id); }}
+  // The goal the URL names, or null: an unknown name shows the list of goals.
+  function chosen() {{
+    var m = /^#goal=(.+)$/.exec(location.hash);
+    var id = m ? decodeURIComponent(m[1]) : null;
+    return id && byId[id] ? id : null;
+  }}
+  var legend = document.getElementById('legend');
+  var bar = document.getElementById('goalbar'), empty = document.getElementById('emptynote');
+  var view = null;
+
+  function showCluster() {{
+    view = null;
+    bar.classList.remove('on'); empty.classList.remove('on');
+    var most = Math.max.apply(null, DATA.goals.map(function (g) {{ return g.owned; }}).concat([1]));
+    cy.elements().remove();
+    cy.add(DATA.goals.map(function (g) {{
+      return {{ group:'nodes', data: {{ id:g.id, ntype:'Goal', label:g.title, owner_color:g.color, shape:'star',
+        size: 40 + 50 * Math.sqrt(g.owned / most), tooltip: g.label + ' · ' + counts(g) }} }};
+    }}));
+    cy.layout({{ name:'grid', avoidOverlap:true, padding:60, fit:true }}).run();
+    var html = '<b class="lh">Goals (' + DATA.goals.length + ')</b><ul>';
+    DATA.goals.forEach(function (g) {{
+      html += '<li><a class="goal" href="' + goalHash(g.id) + '">' + esc(g.label) + ': ' + esc(g.title) + '</a>'
+        + '<div class="hint">' + counts(g) + '</div></li>';
+    }});
+    legend.innerHTML = html + '</ul>';
+    detail.innerHTML = '<p class="placeholder">Click a goal, here or on the graph, to see its graph: the goal, '
+      + 'the work serving it, and the work that work cites.</p>';
+  }}
+
+  function showGoal(id) {{
+    view = id;
+    var g = byId[id], graph = DATA.graphs[id];
+    document.getElementById('goaltitle').textContent = g.label + ': ' + g.title;
+    document.getElementById('goalcount').textContent = counts(g);
+    document.getElementById('goalpage').setAttribute('href', g.href);
+    bar.classList.add('on');
+    empty.classList.toggle('on', g.owned === 0);
+    cy.elements().remove();
+    cy.add(graph.elements);
+    cy.layout({{ name:'preset', padding:50, fit:true, positions:function (n) {{ return n.data('_pos'); }} }}).run();
+    var rels = {{}};
+    graph.elements.edges.forEach(function (e) {{ rels[e.data.rel] = (rels[e.data.rel] || 0) + 1; }});
+    var html = '<b class="lh">Artifact types</b>';
+    (graph.meta.types || []).forEach(function (t) {{
+      html += '<span class="lrow">' + esc(t.type) + ' (' + t.count + ') · ' + esc(t.shape) + '</span>';
+    }});
+    html += '<b class="lh">Nodes</b><span class="lrow"><span class="swn"></span>serves the goal</span>'
+      + '<span class="lrow"><span class="swn cited"></span>cited by work serving it</span>';
+    html += '<b class="lh">Links (' + graph.elements.edges.length + ')</b>';
+    Object.keys(rels).sort().forEach(function (r) {{
+      html += '<span class="lrow"><span class="swl" style="border-top-color:' + (REL_COLORS[r] || '#94a3b8') + '"></span>'
+        + esc(r) + ' (' + rels[r] + ')</span>';
+    }});
+    legend.innerHTML = html;
+    detail.innerHTML = '<p class="placeholder">Click an artifact for its detail, and open its own page from there.</p>';
+  }}
+
+  function route() {{ var id = chosen(); if (id) showGoal(id); else showCluster(); }}
+  cy.on('tap', 'node', function (e) {{
+    var d = e.target.data();
+    if (view === null) {{ location.hash = goalHash(d.id); return; }}
+    renderNode(d);
+    if (d.relation === 'cited') detail.insertAdjacentHTML('afterbegin',
+      '<p class="cited">Cited: work serving this goal rests on it, and it serves another goal or none.</p>');
+    highlight(e.target);
+  }});
+  cy.on('tap', 'edge', function (e) {{ renderEdge(e.target.data()); highlight(e.target); }});
+  cy.on('tap', function (e) {{ if (e.target === cy) cy.elements().removeClass('hi faded'); }});
+  // Clearing the hash shows the list of goals; Back returns to the goal.
+  document.getElementById('btn-allgoals').onclick = function () {{ location.hash = ''; }};
+  document.getElementById('btn-fit').onclick = function () {{ cy.fit(undefined, 40); }};
+  window.addEventListener('hashchange', route);
+  route();
+}})();
+{live_reload_js}
+</script>
+</body>
+</html>
+"""
+
+
+def render_goals_html(
+    data,
+    cytoscape_rel_path,
+    corpus_title="community record",
+    has_rounds=False,
+    has_lineage=False,
+):
+    """The Goals page: a cluster of the current goals, and each goal's graph, chosen by
+    `#goal=<name>`. `data` is browse.goal_views' {goals, graphs}."""
+    payload = {**data, "rel_colors": OVERVIEW_REL_COLORS}
+    return GOALS_TEMPLATE.format(
+        cyto_src=_html.escape(cytoscape_rel_path),
+        corpus_title=_html.escape(corpus_title),
+        navlinks=nav_links(has_rounds, has_lineage, True),
+        cy_style=CY_STYLE,
+        detail_js=DETAIL_JS,
+        live_reload_js=LIVE_RELOAD_JS,
+        # `</` cannot close the script element the data sits in
+        goals_json=_json.dumps(payload, ensure_ascii=False).replace("</", "<\\/"),
     )
 
 
@@ -2103,7 +2341,11 @@ CONTENTS_HIDDEN = ("Message", "AnalysisPlan", "ResearchGoal", "Data")
 
 
 def render_contents_html(
-    entries, corpus_title="community record", has_rounds=False, has_lineage=False
+    entries,
+    corpus_title="community record",
+    has_rounds=False,
+    has_lineage=False,
+    has_goals=False,
 ):
     """A plain reading list of the record.
 
@@ -2197,7 +2439,7 @@ def render_contents_html(
         sections="".join(out),
         chips="".join(chips),
         index=data,
-        roundslink=nav_links(has_rounds, has_lineage),
+        roundslink=nav_links(has_rounds, has_lineage, has_goals),
         hidden_note=hidden_note,
         defaults=_json.dumps({t: True for t in CONTENTS_HIDDEN}),
     )
@@ -2319,7 +2561,7 @@ ROUNDS_TEMPLATE = """<!doctype html>
 <header>
   <h1>Symposium community &middot; {corpus_title} &middot; rounds</h1>
   <div class="sub"><a class="uplink" href="index.html">&larr; reference graph</a> &middot;
-  <a class="uplink" href="contents.html">contents</a> &middot; {lineagelink}
+  <a class="uplink" href="contents.html">contents</a> &middot; {navlinks}
   One column per <b>ResearchGoal</b>, oldest first, holding the artifacts whose
   <code>serves_goals</code> name it, grouped by type. An artifact naming several goals is in each
   of their columns, marked <span class="shared">shared</span>. The first column holds what names
@@ -2331,10 +2573,13 @@ ROUNDS_TEMPLATE = """<!doctype html>
 """
 
 
-def render_rounds_html(columns, corpus_title="community record", has_lineage=False):
+def render_rounds_html(
+    columns, corpus_title="community record", has_lineage=False, has_goals=False
+):
     """The Rounds page (R3): `columns` = [{label, title, href, count, entries, corpus}]."""
     out = []
     for c in columns:
+        label = c["label"] + (" · withdrawn" if c.get("withdrawn") else "")
         head = (
             f'<a href="{_html.escape(c["href"])}">{_html.escape(c["title"])}</a>'
             if c.get("href")
@@ -2342,8 +2587,8 @@ def render_rounds_html(columns, corpus_title="community record", has_lineage=Fal
         )
         out.append(
             f'<section class="rcol{" corpus" if c.get("corpus") else ""}" '
-            f'aria-label="{_html.escape(c["label"])}"><h2><span class="rnum">'
-            f"{_html.escape(c['label'])}</span>{head}</h2>"
+            f'aria-label="{_html.escape(label)}"><h2><span class="rnum">'
+            f"{_html.escape(label)}</span>{head}</h2>"
             f'<div class="rcount">{c["count"]} artifact{"" if c["count"] == 1 else "s"}'
             f"{(' &middot; ' + _html.escape(c['created'][:16])) if c.get('created') else ''}</div>"
             + grouped_entries_html(c["entries"])
@@ -2353,7 +2598,7 @@ def render_rounds_html(columns, corpus_title="community record", has_lineage=Fal
         corpus_title=_html.escape(corpus_title),
         columns="".join(out),
         round_css=ROUND_CSS,
-        lineagelink=LINEAGE_LINK if has_lineage else "",
+        navlinks=nav_links(False, has_lineage, has_goals),
     )
 
 
@@ -2417,7 +2662,7 @@ LINEAGE_TEMPLATE = """<!doctype html>
 <header>
   <h1>Symposium community &middot; {corpus_title} &middot; lineage</h1>
   <div class="sub"><a class="uplink" href="index.html">&larr; reference graph</a> &middot;
-  <a class="uplink" href="contents.html">contents</a> &middot; {roundslink}{summary} Each line
+  <a class="uplink" href="contents.html">contents</a> &middot; {navlinks}{summary} Each line
   is a chain of <b>Arguments</b>, oldest on the left, each following the earlier one it
   supersedes, rests a Ground under its primary Assertion on, or cites in prose. A line never
   branches: a second follower starts a line of its own, and the link between the two lines is
@@ -2473,7 +2718,9 @@ LINEAGE_GAP = (26, 46)  # between columns, and between lines (room for a line's 
 LINEAGE_PAD = 8
 
 
-def render_lineage_html(lin, nodes, corpus_title="community record", has_rounds=False):
+def render_lineage_html(
+    lin, nodes, corpus_title="community record", has_rounds=False, has_goals=False
+):
     """The Lineage page (F3): every Argument once, one lane per line, placed left to right
     by publication time, with every drawn link; then, per line, its Arguments in
     publication order with their verdict openings and every link each one states."""
@@ -2652,7 +2899,7 @@ def render_lineage_html(lin, nodes, corpus_title="community record", has_rounds=
     )
     return LINEAGE_TEMPLATE.format(
         corpus_title=esc(corpus_title),
-        roundslink=ROUNDS_LINK if has_rounds else "",
+        navlinks=nav_links(has_rounds, False, has_goals),
         summary=summary,
         legend=legend,
         link_css=lineage_link_css(),

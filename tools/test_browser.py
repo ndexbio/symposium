@@ -49,8 +49,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import browse  # noqa: E402
+import goals as G  # noqa: E402
 import templates as T  # noqa: E402
-from validate import parse_address  # noqa: E402
+from validate import build_index, parse_address  # noqa: E402
 
 RECORDS = [
     HERE.parent / "examples" / "record",
@@ -817,7 +818,7 @@ def _overview_of(rec):
     """
     arts = browse.load_record(str(rec))
     colors = browse.member_colors(arts)
-    index = browse.build_index(arts)
+    index = build_index(arts)
     pages = {
         a["artifact"]["name"]: browse.page_name(a["artifact"]["name"]) for a in arts
     }
@@ -1359,6 +1360,317 @@ def case_z_goal_versions_are_one_round(dists):
     return not bad, "a goal's versions are one round, each version's page linking the others", bad
 
 
+def _fixture_art(name, typ, t, **props):
+    """A minimal artifact for the goal fixtures, published by @lead at minute `t`."""
+    return {
+        "artifact": {"name": name, "type": typ, "specification_version": "1.0",
+                     "published_by": "@lead", "created": f"2026-03-01T00:{t:02d}:00+00:00",
+                     "title": f"Fixture {name}", **props},
+        "objects": [], "relationships": [],
+    }
+
+
+def withdrawn_goal_record(root):
+    """Two goals: goal one, served by fx_w_work and then withdrawn by @lead in its v2; goal two,
+    current, served by fx_k_work."""
+    root.mkdir(parents=True, exist_ok=True)
+    docs = [
+        _fixture_art("fx_w_goal_v1", "ResearchGoal", 1, groundable=False, text="Withdrawn one."),
+        _fixture_art("fx_w_work", "Data", 2, serves_goals=["@fx_w_goal_v1"], import_method="m",
+                     text="t"),
+        _fixture_art("fx_k_goal_v1", "ResearchGoal", 3, groundable=False, text="Kept one."),
+        _fixture_art("fx_k_work", "Data", 4, serves_goals=["@fx_k_goal_v1"], import_method="m",
+                     text="t"),
+        _fixture_art("fx_w_goal_v2", "ResearchGoal", 5, groundable=False, text="Withdrawn one.",
+                     supersedes=["@fx_w_goal_v1"],
+                     supersedes_rationale="Withdrawn by @lead: answered"),
+    ]
+    for d in docs:
+        (root / f"{d['artifact']['name']}.json").write_text(json.dumps(d))
+    return root, docs
+
+
+def case_withdrawn_goal_keeps_its_round(dists):
+    """A withdrawn goal keeps its Rounds column, marked withdrawn, holding the work that served
+    it; the goal after it keeps its number."""
+    dist0 = next(iter(dists.values()))
+    rec, docs = withdrawn_goal_record(dist0.parent / "_withdrawn_goal")
+    dist = dist0.parent / "build__withdrawn_goal"
+    browse.compile_record(str(rec), str(dist), quiet=True)
+    by_page = {browse.page_name(d["artifact"]["name"]): d["artifact"]["name"] for d in docs}
+    cols = _columns((dist / "rounds.html").read_text(), by_page)
+    want = {
+        "Corpus and unassigned": {"fx_w_goal_v1", "fx_w_goal_v2", "fx_k_goal_v1"},
+        "Goal 1 · withdrawn": {"fx_w_work"},
+        "Goal 2": {"fx_k_work"},
+    }
+    bad = [] if cols == want else [f"columns {cols}, want {want}"]
+    return not bad, "a withdrawn goal keeps its round, marked withdrawn", bad
+
+
+def _goal_views(rec):
+    """A record directory's Goals page data, built as compile_record builds it."""
+    arts = browse.load_record(str(rec))
+    record = G.Record.from_artifacts(arts)
+    colors = browse.member_colors(arts)
+    pages = {a["artifact"]["name"]: browse.page_name(a["artifact"]["name"]) for a in arts}
+    findings = browse.run_validator(arts, set(colors))
+    views = browse.goal_views(record, colors, pages, findings, browse.goal_labels(record))
+    return record, views
+
+
+def _goal_versions_record(root):
+    """goal v1 served by fx_work_one; goal v2, superseding it, served by fx_work_two."""
+    root.mkdir(parents=True, exist_ok=True)
+    docs = [
+        _fixture_art("fx_goal_v1", "ResearchGoal", 1, groundable=False, text="First wording."),
+        _fixture_art("fx_work_one", "Data", 2, serves_goals=["@fx_goal_v1"], import_method="m",
+                     text="t"),
+        _fixture_art("fx_goal_v2", "ResearchGoal", 3, groundable=False, text="Second wording.",
+                     supersedes=["@fx_goal_v1"], supersedes_rationale="Clearer."),
+        _fixture_art("fx_work_two", "Data", 4, serves_goals=["@fx_goal_v2"], import_method="m",
+                     text="t"),
+    ]
+    for d in docs:
+        (root / f"{d['artifact']['name']}.json").write_text(json.dumps(d))
+    return root
+
+
+def _rounds_rec(dists):
+    return next(k for k in dists if k.name == "_rounds_record")
+
+
+def case_goal_graphs_are_goal_graph(dists):
+    """Each goal's graph on the Goals page holds exactly what `goals.goal_graph` gives it, each
+    node with its relation; a goal's versions are one goal, by its latest version."""
+    bad = []
+    tmp = next(iter(dists.values())).parent
+    for rec in (_rounds_rec(dists), _goal_versions_record(tmp / "_goal_versions_graph")):
+        record, views = _goal_views(rec)
+        for entry in views["goals"]:
+            want = {
+                e["name"]: e["relation"]
+                for e in G.goal_graph(record, [entry["id"]])["artifacts"]
+            }
+            got = {
+                n["data"]["id"]: n["data"]["relation"]
+                for n in views["graphs"][entry["id"]]["elements"]["nodes"]
+            }
+            if got != want:
+                bad.append(f"{rec.name} {entry['id']}: {got}, want {want}")
+        if rec.name == "_goal_versions_graph":
+            ids = [e["id"] for e in views["goals"]]
+            if ids != ["fx_goal_v2"]:
+                bad.append(f"goal versions listed as {ids}, want ['fx_goal_v2']")
+    return not bad, "each goal's graph is goals.goal_graph, node for node", bad
+
+
+def case_goal_graph_holds_cited_work(dists):
+    """An artifact serving no goal that a goal's Argument grounds on is in that goal's graph as
+    cited, with the grounded_by edge to it; an Argument of another goal given as testimony is
+    cited too."""
+    _, views = _goal_views(_rounds_rec(dists))
+    bad = []
+
+    def graph(goal):
+        els = views["graphs"][goal]["elements"]
+        rel = {n["data"]["id"]: n["data"]["relation"] for n in els["nodes"]}
+        edges = {(e["data"]["source"], e["data"]["target"], e["data"]["rel"]) for e in els["edges"]}
+        return rel, edges
+
+    rel, edges = graph("fx_goal_one")
+    if rel.get("fx_import_table") != "cited":
+        bad.append(f"fx_import_table in goal one as {rel.get('fx_import_table')}, want cited")
+    if ("fx_arg_one", "fx_import_table", "grounded_by") not in edges:
+        bad.append("no grounded_by edge from fx_arg_one to fx_import_table")
+    rel, edges = graph("fx_goal_two")
+    if rel.get("fx_arg_one") != "cited":
+        bad.append(f"fx_arg_one in goal two as {rel.get('fx_arg_one')}, want cited")
+    if not any(s == "fx_arg_two" and t == "fx_arg_one" for s, t, _ in edges):
+        bad.append("no edge from fx_arg_two to fx_arg_one")
+    return not bad, "a goal's graph holds the work it cites, with the edges to it", bad
+
+
+def case_goal_graph_edges_stay_inside(dists):
+    """Every edge of a goal's graph joins two of its nodes, and the overview drawn from part of
+    the record draws no edge to an artifact left out."""
+    bad = []
+    record, views = _goal_views(_rounds_rec(dists))
+    for gid, g in views["graphs"].items():
+        ids = {n["data"]["id"] for n in g["elements"]["nodes"]}
+        for e in g["elements"]["edges"]:
+            if e["data"]["source"] not in ids or e["data"]["target"] not in ids:
+                bad.append(f"{gid}: edge {e['data']['id']} leaves the graph")
+    arts = [a for a in record.artifacts if a["artifact"]["name"] != "fx_import_table"]
+    colors = browse.member_colors(record.artifacts)
+    pages = {a["artifact"]["name"]: browse.page_name(a["artifact"]["name"]) for a in arts}
+    elements, _ = browse.build_overview(arts, record.index, colors, pages, {})
+    if any(e["data"]["target"] == "fx_import_table" for e in elements["edges"]):
+        bad.append("an overview of part of the record draws an edge to an artifact left out")
+    return not bad, "edges join only the artifacts drawn", bad
+
+
+def case_goals_list_is_current_goals(dists):
+    """The Goals page lists the current goals: a withdrawn goal is left out, and the goal after it
+    keeps the number it has on the Rounds page."""
+    tmp = next(iter(dists.values())).parent
+    rec, _ = withdrawn_goal_record(tmp / "_withdrawn_goal_list")
+    _, views = _goal_views(rec)
+    got = [(e["id"], e["label"]) for e in views["goals"]]
+    want = [("fx_k_goal_v1", "Goal 2")]
+    bad = [] if got == want else [f"goals {got}, want {want}"]
+    return not bad, "the Goals page lists current goals by their Rounds labels", bad
+
+
+def case_overview_counts_sessions(dists):
+    """Two bursts of publishing more than the session gap apart are two sessions."""
+    root = next(iter(dists.values())).parent / "_two_sessions"
+    root.mkdir(exist_ok=True)
+    for name, t in (("fx_s_one", 1), ("fx_s_two", 2), ("fx_s_three", 45)):
+        d = _fixture_art(name, "Data", t, import_method="m", text="t")
+        (root / f"{name}.json").write_text(json.dumps(d))
+    _, meta = _overview_of(root)
+    n = meta["counts"]["sessions"]
+    return n == 2, f"{n} session(s), want 2", [] if n == 2 else [f"sessions {n}"]
+
+
+def case_goal_graph_in_publication_order(dists):
+    """A goal's graph is drawn from its artifacts in publication order, so the layout breaks
+    ties as the overview does."""
+    record, views = _goal_views(_rounds_rec(dists))
+    order = {a["artifact"]["name"]: i for i, a in enumerate(record.artifacts)}
+    bad = []
+    for gid, g in views["graphs"].items():
+        ids = [n["data"]["id"] for n in g["elements"]["nodes"]]
+        if ids != sorted(ids, key=order.__getitem__):
+            bad.append(f"{gid}: {ids}")
+    return not bad, "goal graphs are drawn in publication order", bad
+
+
+def case_goal_graphs_come_from_addresses(dists):
+    """Renaming every artifact changes nothing about any goal's graph but the names."""
+    rec = _rounds_rec(dists)
+    renamed = next(iter(dists.values())).parent / "_rounds_renamed_goals"
+    new = renamed_copy(rec, renamed)
+    _, before = _goal_views(rec)
+    _, after = _goal_views(renamed)
+
+    def shape(views, rename):
+        out = {}
+        for gid, g in views["graphs"].items():
+            nodes = {(rename(n["data"]["id"]), n["data"]["relation"]) for n in g["elements"]["nodes"]}
+            edges = {
+                (rename(e["data"]["source"]), rename(e["data"]["target"]), e["data"]["rel"])
+                for e in g["elements"]["edges"]
+            }
+            out[rename(gid)] = (nodes, edges)
+        return out
+
+    want = shape(before, lambda n: new[n])
+    got = shape(after, lambda n: n)
+    bad = [] if got == want else ["the renamed record's goal graphs differ"]
+    return not bad, "goal graphs come from addresses: the same under any names", bad
+
+
+def _goals_page_data(page):
+    m = re.search(
+        r'<script id="goals-data" type="application/json">(.*?)</script>', page, re.S
+    )
+    return json.loads(m.group(1)) if m else None
+
+
+def case_goals_page_only_with_current_goals(dists):
+    """A record with a current ResearchGoal has a Goals page, and every page with a nav links to
+    it; a record without one has neither. A record whose only goal is withdrawn has none."""
+    bad = []
+    tmp = next(iter(dists.values())).parent
+    only_withdrawn = tmp / "_only_withdrawn"
+    only_withdrawn.mkdir(exist_ok=True)
+    for d in (
+        _fixture_art("fx_o_goal_v1", "ResearchGoal", 1, groundable=False, text="One."),
+        _fixture_art("fx_o_goal_v2", "ResearchGoal", 2, groundable=False, text="One.",
+                     supersedes=["@fx_o_goal_v1"],
+                     supersedes_rationale="Withdrawn by @lead: answered"),
+    ):
+        (only_withdrawn / f"{d['artifact']['name']}.json").write_text(json.dumps(d))
+    builds = dict(dists)
+    builds[only_withdrawn] = tmp / "build__only_withdrawn"
+    browse.compile_record(str(only_withdrawn), str(builds[only_withdrawn]), quiet=True)
+    for rec, dist in builds.items():
+        has = bool(G.Record(rec).current())
+        exists = (dist / "goals.html").is_file()
+        if has != exists:
+            bad.append(f"{rec.name}: current goal={has}, goals.html={exists}")
+        for page in ("index.html", "contents.html", "rounds.html", "lineage.html"):
+            if (dist / page).is_file():
+                linked = 'href="goals.html"' in (dist / page).read_text()
+                if linked != has:
+                    bad.append(f"{rec.name} {page}: current goal={has}, linked={linked}")
+    return not bad, "only a record with a current goal has a Goals page, linked from every nav", bad
+
+
+def case_goals_page_data(dists):
+    """The Goals page carries goal_views' data, and every node it can open has a page."""
+    rec = _rounds_rec(dists)
+    dist = dists[rec]
+    data = _goals_page_data((dist / "goals.html").read_text())
+    _, views = _goal_views(rec)
+    bad = []
+    if data is None:
+        return False, "no goal data on the page", ["no goals-data script"]
+    if {k: data[k] for k in ("goals", "graphs")} != json.loads(json.dumps(views)):
+        bad.append("the page's goal data differs from goal_views")
+    for gid, g in data["graphs"].items():
+        for n in g["elements"]["nodes"]:
+            f = n["data"].get("nav_file")
+            if f and not (dist / f).is_file():
+                bad.append(f"{gid}: {n['data']['id']} opens {f}, which was not written")
+    labels = [(e["label"], e["title"]) for e in data["goals"]]
+    want = [("Goal 1", "Does the effect hold?"), ("Goal 2", "Does it hold more narrowly?")]
+    if labels != want:
+        bad.append(f"goals {labels}, want {want}")
+    return not bad, "the Goals page holds each current goal and its graph", bad
+
+
+def case_goals_page_wiring(dists):
+    """The Goals page loads Cytoscape, chooses its view from #goal=, follows hashchange, returns
+    to the list from All goals and from its own Goals link, says when nothing serves a goal, and
+    reloads when serve rebuilds; the overview keeps the scripts the two pages share."""
+    rec = _rounds_rec(dists)
+    page = (dists[rec] / "goals.html").read_text()
+    overview = (dists[rec] / "index.html").read_text()
+    checks = {
+        "loads vendor/cytoscape.min.js": '<script src="vendor/cytoscape.min.js"></script>' in page,
+        "reads #goal= from the hash": "#goal=" in page and "location.hash" in page,
+        "follows hashchange": "addEventListener('hashchange', route)" in page,
+        "All goals clears the hash": "btn-allgoals').onclick = function () { location.hash = ''; }"
+        in page,
+        "nav links goals.html with no hash": 'href="goals.html">Goals' in page,
+        "nav links the reference graph and contents": 'href="index.html"' in page
+        and 'href="contents.html"' in page,
+        "says when nothing serves a goal": "No artifact serves this goal yet." in page,
+        "reloads on a rebuild": "fetch('__build'" in page,
+        "the overview keeps the shared style": T.CY_STYLE in overview,
+        "the overview keeps the shared detail panel": T.DETAIL_JS in overview,
+        "the overview keeps live reload": T.LIVE_RELOAD_JS in overview,
+    }
+    bad = [k for k, ok in checks.items() if not ok]
+    return not bad, "the Goals page's views, routes and shared scripts are wired", bad
+
+
+def case_goal_nobody_serves_has_an_empty_graph(dists):
+    """A goal nothing serves is listed, with a graph of the goal alone."""
+    root = next(iter(dists.values())).parent / "_unserved_goal"
+    root.mkdir(exist_ok=True)
+    d = _fixture_art("fx_u_goal_v1", "ResearchGoal", 1, groundable=False, text="Open.")
+    (root / "fx_u_goal_v1.json").write_text(json.dumps(d))
+    _, views = _goal_views(root)
+    g = views["graphs"].get("fx_u_goal_v1")
+    got = None if g is None else [n["data"]["id"] for n in g["elements"]["nodes"]]
+    ok = views["goals"][0]["owned"] == 0 and got == ["fx_u_goal_v1"]
+    return ok, f"nodes {got}", [] if ok else [f"nodes {got}, owned {views['goals'][0]['owned']}"]
+
+
 def case_p_rounds_come_from_addresses(dists):
     """The Rounds columns hold exactly what `serves_goals` names (R3), and only that: renaming
     every artifact changes nothing about where anything is placed or what cites it (N4)."""
@@ -1841,7 +2153,7 @@ def case_x_claim_map_legend_is_read_from_the_graph(dists):
     bad, graphs = [], 0
     for rec, dist in dists.items():
         arts = browse.load_record(str(rec))
-        index = browse.build_index(arts)
+        index = build_index(arts)
         colors = browse.member_colors(arts)
         findings = browse.run_validator(arts, set(colors))
         pages = {
@@ -2008,7 +2320,7 @@ def case_y_edges_found_in_review(dists):
     # one finding that names two claims is on both, and is one finding
     for rec in dists:
         arts = browse.load_record(str(rec))
-        index = browse.build_index(arts)
+        index = build_index(arts)
         colors = browse.member_colors(arts)
         pages = {
             a["artifact"]["name"]: browse.page_name(a["artifact"]["name"]) for a in arts
@@ -2087,7 +2399,7 @@ def case_w_overview_legend_says_what_each_type_is(dists):
     bad, rows = [], 0
     for rec, dist in dists.items():
         arts = browse.load_record(str(rec))
-        index = browse.build_index(arts)
+        index = build_index(arts)
         pages = {
             a["artifact"]["name"]: browse.page_name(a["artifact"]["name"]) for a in arts
         }
@@ -2171,6 +2483,21 @@ CASES = [
         case_p_rounds_come_from_addresses,
     ),
     ("only a record with a goal has a Rounds page", case_q_no_goals_no_rounds_page),
+    (
+        "a withdrawn goal keeps its Rounds column, marked withdrawn",
+        case_withdrawn_goal_keeps_its_round,
+    ),
+    ("each goal's graph is goals.goal_graph", case_goal_graphs_are_goal_graph),
+    ("a goal's graph holds the work it cites", case_goal_graph_holds_cited_work),
+    ("a goal's graph draws edges among its own nodes", case_goal_graph_edges_stay_inside),
+    ("the Goals page lists the current goals", case_goals_list_is_current_goals),
+    ("the overview counts publishing sessions", case_overview_counts_sessions),
+    ("a goal's graph is drawn in publication order", case_goal_graph_in_publication_order),
+    ("goal graphs come from addresses, not names", case_goal_graphs_come_from_addresses),
+    ("only a record with a current goal has a Goals page", case_goals_page_only_with_current_goals),
+    ("the Goals page holds each current goal and its graph", case_goals_page_data),
+    ("the Goals page's views and links are wired", case_goals_page_wiring),
+    ("a goal nothing serves has a graph of the goal alone", case_goal_nobody_serves_has_an_empty_graph),
     (
         "a link target lands below the sticky header",
         case_r_link_targets_clear_the_sticky_header,

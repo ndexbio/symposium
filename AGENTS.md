@@ -101,6 +101,13 @@ To check an artifact without publishing it:
 It runs the same validator the gate runs, against the current record, so a
 pass means the gate will accept. A rejection should be a surprise.
 
+Before a change to the skill is merged to `main`, run its rehearsal locally,
+`skills/symposium/rehearsal/rehearse.sh`, after `make lint` and `make test` pass, and have it pass:
+it is the only check that runs the skill live with an LLM, so the only one that shows the change
+works and nothing regressed ([README](README.md), "Rehearsing the skill before a merge"). A change
+that alters what the skill does updates the rehearsal in the same pull request. It costs real
+money: an agent runs it only when the user asks.
+
 ## Running a community
 
 The skill's [`README.md`](skills/symposium/README.md) covers deploying a data

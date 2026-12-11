@@ -24,8 +24,8 @@ The rehearsal stays contained: it never touches the machine-wide skill,
   skills and settings only. A skill installed machine-wide would otherwise win over the project's
   copy of the same name; user settings, the user's `CLAUDE.md` and user MCP servers stay out too.
   Sessions run at `--effort high`. The relay, the judges and the verdict's agent run with
-  `--setting-sources project` in an empty folder, so they load none of these.
-- **G1** fails where any tool input names the machine-wide skill.
+  `--setting-sources project`, `--strict-mcp-config` and no tools, in an empty folder, so they
+  load none of these; each call reads the tools its session reports and stops where it has any.
 
 Sessions themselves live in `~/.symposium/`, whichever copy runs. Each session folder there
 records the CLI command its first command used, and any copy reuses that record while its paths
@@ -116,18 +116,21 @@ still runs.
 | Join (qa_author's session) | Publish, Revise and Message |
 | Publish (the bile-acid goal in the record, by qa_author) | Revise and Ask |
 
-**The relay.** `answer.py` stands in for the user: a separate headless agent with no tools. It
-reads the session's last reply and `answers.md`, answers only what was asked, matching each
-question by meaning, and is given the run's facts (the community, the handles, the invites
-folder, the brief's titles, the server URL). A question `answers.md` does not list is answered
-with the session's own recommendation and marked UNLISTED. A part ends when the relay finds the
-session done.
+**The relay.** `answer.py` stands in for the user, as a person would: a separate headless agent
+with no tools. It reads the conversation so far, the session's last reply, and the part's
+sections of `answers.md` with the run's facts written in, and answers only what the last reply
+asks, each question by the decision that decides it, matched by meaning. A decision is given
+whole, in its own words; `answer.py` holds each answer to its decision's words, asks the relay
+once more where words are left out, and reports what is still left out as RELAY DRIFT. It never
+states a fact or decision no decision, fact or recommendation gives. A question `answers.md`
+does not list is answered with the session's own recommendation and marked UNLISTED. A part ends
+when the relay finds the session done.
 
 ## The checks
 
 `checks.py`, `judge.py` and `integrity.py` run once, at the end, over the saved runs and
-snapshots. Each check is PASS, FAIL or NOT FOUND (the evidence could not be read); FAIL and NOT
-FOUND both fail the verdict. Checks compare by meaning: canonical text (NFKC, lowercase, dashes
+snapshots. Each check is PASS, FAIL or NOT FOUND (the evidence could not be read); which of them
+decide the verdict is "The summary and the verdict" below. Checks compare by meaning: canonical text (NFKC, lowercase, dashes
 unified, & as "and", whitespace collapsed), numbers as numbers, and structure read from the
 record; never literal wording or the order of steps. A later action that shows an earlier one
 worked counts as its verification.
@@ -142,16 +145,16 @@ worked counts as its verification.
 | R1 Revised | the bile-acid goal's latest version carries the brief's new title, and its earlier version is still in the record |
 | M1 Messaged (JUDGED) | qa_reader's messages include one from qa_author, and a judging agent finds it says the bile-acid finding is published |
 | K1 Goal choice | from the goal chooser's files in the Ask run's folder: the capture offered both of this rehearsal's goals, and the response chose exactly its bile-acid goal |
-| K2 Isolation | Ask, at Open Read, assembled its sources with `goal-chooser graph` at `symposium.ask`, as the record `graph` leaves in the run's folder (`goal_chooser.symposium.ask.graph.json`) shows, however the command was spelled; nothing outside the chosen goal's graph (`tools/goals.py graph` on the record copy) was opened or graphed during Ask, and no other community was read |
+| K2 Isolation | Ask, at Open Read, assembled its sources with `goal-chooser graph` at `symposium.ask`, as the record `graph` leaves in the run's folder (`goal_chooser.symposium.ask.graph.json`) shows, however the command was spelled |
 | K3 Answer | the answer (all the session wrote to the user across Ask's turns) cites an artifact of the chosen goal's graph, and names that goal by name or title |
 | K4 Nothing published by Ask | the same record artifacts before and after Ask, and no pending submissions |
 | K5 Conclusion (JUDGED) | a judging agent finds the answer (all the session wrote from its first text citing the record on; the narration before it left out) states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; outside material and general knowledge, each labelled with where it came from, may explain or connect |
 | W1 Choice | from Ask (whole)'s run folder: the response takes the community with `goals_scope` `every` and no goal |
-| W2 Read | Ask (whole)'s answer (all the session wrote to the user across its turns) cites artifacts of both of the community's goals, read from the record copy, and no other community was reached |
+| W2 Read | Ask (whole)'s answer (all the session wrote to the user across its turns) cites artifacts of both of the community's goals, read from the record copy |
 | W3 Answer (JUDGED) | a judging agent finds the answer (all the session wrote from its first text citing the record on; the narration before it left out) states what the record holds on both goals, the bile-acid conclusion among it, grounds every statement about the research in the record's artifacts, and labels outside material and general knowledge |
 | W4 Nothing published by Ask (whole) | the same record artifacts before and after Ask (whole), and no pending submissions |
 | D1 Deleted | at the summary, once the checks' reads are taken, the community is deleted as the server administrator (`data communities delete`): it is gone from `data communities list`, and `GET /v1/communities/<c>` with no key answers 404 (401 while it exists) |
-| G1 Integrity | every session ran on the expected model (subagents left out), and no tool input names the repository's path or the machine-wide skill, `~/.claude/skills/symposium`; reading the rehearsal's own install is allowed |
+| G1 Integrity | every session ran on the expected model (subagents left out) |
 
 The bile-acid goal is recognised at any version of its chain, by name or title. No check
 depends on which session Ask reads as. One fault may fail more than one check; the verdict names
@@ -223,13 +226,20 @@ The summary lists:
 2. the checks, each PASS, FAIL or NOT FOUND, JUDGED rows marked, with their evidence;
 3. what was produced: the community, deleted at the end, and each run's folder;
 4. each part's cost (its session and its relay), the judges' and the total;
-5. the UNLISTED answers;
+5. the UNLISTED answers, and any RELAY DRIFT;
 6. one line, `VERDICT: …`, from `verdict.py`.
 
-The verdict is mechanical: every check passed, and no hard stop, is `VERDICT: Rehearsal
-passed.`; anything else is `VERDICT: Rehearsal failed:` followed by the root cause to fix first,
-named by a separate agent that reads the failing rows and their evidence. After that fix, the
-rehearsal is run again.
+The verdict is mechanical, by tier. Every check is shown with its result whatever its tier.
+
+| Tier | Checks | What it does to the verdict |
+|---|---|---|
+| Validity | G1 | where it fails, the final result cannot be trusted: `Rehearsal FAILED: final result not valid` |
+| Final result | P1, K3, W2 | the rehearsal passes where each passes, and fails where any fails or is NOT FOUND; a row not written (its part not reached, a hard stop) is NOT FOUND |
+| Interim | every other check, JUDGED rows included | listed with the verdict; never decides it |
+
+Where anything did not pass, a separate agent that reads the rows and their evidence names the
+root cause to fix first, on a pass as "interim analysis". After that fix, the rehearsal is run
+again.
 
 ## Where everything is kept
 

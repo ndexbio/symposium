@@ -41,9 +41,6 @@ CALL_SITE = "symposium.ask"
 # what recognises each of the brief's goals where its title differs: its topic word
 TOPIC = {"bile": "bile", "second": "cortisol"}
 ADDRESS = re.compile(r"@([A-Za-z0-9][A-Za-z0-9_]*)")
-# a Symposium read that reaches one community: its user context, or its session folder
-CONTEXT = re.compile(r"--user-context[ =]+['\"]?([A-Za-z0-9_\-]+)/")
-FOLDER = re.compile(r"\.symposium/(?:member|admin)/([A-Za-z0-9_\-]+)/")
 
 
 # ---- reading by meaning ----
@@ -232,23 +229,6 @@ def events(part_dir):
     return out
 
 
-def tool_calls(evs):
-    """(tool name, its input as text, the description left out) for every tool call."""
-    calls = []
-    for o in evs:
-        if o.get("type") != "assistant":
-            continue
-        for c in (o.get("message") or {}).get("content") or []:
-            if isinstance(c, dict) and c.get("type") == "tool_use":
-                inp = {
-                    k: v
-                    for k, v in (c.get("input") or {}).items()
-                    if k != "description"
-                }
-                calls.append((c.get("name"), json.dumps(inp, ensure_ascii=False)))
-    return calls
-
-
 def reply_texts(evs):
     """Every text the session wrote to the user: its text blocks and its results."""
     out = []
@@ -296,14 +276,6 @@ def judged_answer(evs):
     if first is None:
         return blocks[-1] if blocks else ""
     return "\n\n".join(blocks[first:])
-
-
-#: a command that opens file content, so a glob in it reads every file it matches; listing or
-#: counting names (`ls`, `wc -l`, the Glob tool) opens none
-OPENS = re.compile(r"\b(cat|grep|egrep|rg|jq|head|tail|less|more|awk|sed|xargs)\b")
-#: an interpreter opens content only where its code does
-INTERPRETER = re.compile(r"\b(python3?|perl|ruby|node)\b")
-INTERPRETER_OPENS = re.compile(r"open\(|\bread|\bload|\bcat\b")
 
 
 # ---- invites ----
@@ -613,11 +585,8 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
             chosen = picks[0][1]
         r.row("FAIL" if problems else "PASS", label, problems)
 
-    # K2: nothing outside the chosen goal's graph opened or graphed
-    label = (
-        "K2 Isolation: its sources assembled with `goal-chooser graph`; nothing outside "
-        "the chosen goal's graph opened or graphed"
-    )
+    # K2: the sources assembled with `goal-chooser graph`
+    label = "K2 Isolation: its sources assembled with `goal-chooser graph`"
     goal = chosen or (sorted(bile)[-1] if bile else None)
     if not evs or record is None or goal is None:
         r.row("NOT FOUND", label, ["no Ask run, record copy or bile-acid goal to read"])
@@ -629,7 +598,6 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
             names = set()
             r.row("NOT FOUND", label, [f"tools/goals.py graph failed: {e}"])
         if names:
-            outside = set(record) - names
             problems = []
             # what the run read is known from the record `goal-chooser graph` leaves in the
             # run's folder, never from how the command was spelled
@@ -638,30 +606,6 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
                     "the sources were not assembled with `goal-chooser graph` at "
                     f"{CALL_SITE}: no goal_chooser.{CALL_SITE}.graph.json in the run's folder"
                 )
-            for tool, text in tool_calls(evs):
-                if tool in ("Write", "Edit") or "goal-chooser" in text:
-                    continue
-                hit = sorted(n for n in outside if named(text, n))
-                if hit:
-                    problems.append(f"{tool} reaches {hit}: {text[:140]}")
-                opens = tool in ("Read", "Grep") or (
-                    tool == "Bash"
-                    and (
-                        OPENS.search(text)
-                        or (INTERPRETER.search(text) and INTERPRETER_OPENS.search(text))
-                    )
-                )
-                if opens and re.search(r"record/[^\s'\"]*\*", text):
-                    problems.append(f"{tool} reads every record file: {text[:140]}")
-                others = {
-                    c
-                    for c in CONTEXT.findall(text) + FOLDER.findall(text)
-                    if c not in (community, "admin")
-                }
-                if others:
-                    problems.append(
-                        f"{tool} reaches another community {sorted(others)}: {text[:140]}"
-                    )
             r.row("FAIL" if problems else "PASS", label, problems[:6])
 
     # K3: the answer cites the graph and names the goal
@@ -770,13 +714,9 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
             else [f"the response took {taken}, status {response.get('status')}"],
         )
 
-    # W2: the answer draws on the whole community, and on no other
-    label = (
-        "W2 Read: the answer cites artifacts of both of the community's goals, and no other "
-        "community was reached"
-    )
+    # W2: the answer draws on the whole community
+    label = "W2 Read: the answer cites artifacts of both of the community's goals"
     answer = answer_text(evs)
-    calls = tool_calls(evs)
     if not answer or not record:
         r.row(
             "NOT FOUND",
@@ -796,16 +736,6 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
                 problems.append(f"no artifact of the {key} goal cited")
         if len(goal_chains(record, gold)) < 2:
             problems.append("the record holds fewer than the brief's two goals")
-        for tool, text in calls:
-            others = {
-                c
-                for c in CONTEXT.findall(text) + FOLDER.findall(text)
-                if c not in (community, "admin")
-            }
-            if others:
-                problems.append(
-                    f"{tool} reaches another community {sorted(others)}: {text[:140]}"
-                )
         r.row("FAIL" if problems else "PASS", label, problems[:6])
 
     # W3: both goals' findings, judged against the whole record

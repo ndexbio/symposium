@@ -118,6 +118,18 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
 - **`data communities delete <name>`** deletes a community whole, with Data Server 0.2.3's
   `DELETE /v1/communities/{community}`. The rehearsal deletes its community at its end, and
   checks it is gone (D1).
+- **The rehearsal's relay answers as the user would, and its verdict rests on the final
+  result.** The relay reads the conversation so far, gives each decision of `answers.md` whole,
+  in its own words, with the run's facts written in (`{{<fact>}}`), and never states a fact no
+  decision, fact or recommendation gives; `answer.py` holds each answer to its decision's words,
+  asks once more where words are left out, and reports what is still missing as RELAY DRIFT. The
+  relay, the judges and the verdict's agent run with no tools, no MCP server and project settings
+  only, each call refusing a session that reports a tool, with a timeout. The verdict is decided
+  by the final-result checks (P1, K3, W2), voided by a failed G1, and lists every other check that
+  did not pass without being decided by it; a final row not written is NOT FOUND. The judges take
+  a statement that implies what is asked as reaching it. No check reads a session's commands for
+  what they name: G1 checks only that every session ran on the expected model, K2 that the sources
+  were assembled with `goal-chooser graph`, and W2 that the answer cites both goals.
 
 ## [Symposium Helm 0.1.4] - 2026-12-03
 

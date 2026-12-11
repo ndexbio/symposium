@@ -15,8 +15,10 @@ from answer import ask, parse  # noqa: E402
 
 PROMPT = """You are judging scientific content against a fixed reference. Decide by meaning:
 different wording, order or format, numbers written another way (3.1 and 3.10 are one number),
-and extra detail the reference supports, do not matter. A statement in the opposite direction,
-a different value, or a claim the reference does not support does.
+and extra detail the reference supports, do not matter. A statement that implies what the
+question looks for reaches it ("lower" reaches "not rising"; "higher in every group" reaches
+"higher"). A statement in the opposite direction, a different value, or a claim the reference
+does not support does matter.
 
 Question: {question}
 

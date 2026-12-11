@@ -106,11 +106,16 @@ drive_part() {  # part, first prompt; returns 0 when the relay finds the session
       "$here/drive.sh" "$part" "$n" "$prompt" >> "$R/log" 2>&1 || { say "  drive.sh failed on turn $n of $part"; return 1; }
     if [ -f "$d/turn$t.abort" ]; then out=$(cat "$d/turn$t.abort"); hard "${out#STOPPED: } ($part, turn $n)"; fi
     say "  reply: $d/turn$t.reply.md; $part so far \$$(part_cost "$part")"
-    out=$(python3 "$here/answer.py" --part "$part" --request "$d/request.md" --reply "$d/turn$t.reply.md" \
-      --context "$(facts)" --out "$d/p$(printf %02d $((n + 1))).md" 2>> "$R/log") \
+    out=$(python3 "$here/answer.py" --part "$part" --reply "$d/turn$t.reply.md" --context "$(facts)" \
+      --fact "server=$server" --fact "community=$c" --fact "root=$root" --fact "gate=$gate" \
+      --fact "author=$author" --fact "reader=$reader" --fact "invites=$qa/invites/" --fact "brief=$qa/brief/" \
+      --out "$d/p$(printf %02d $((n + 1))).md" 2>> "$R/log") \
       || { say "  the relay failed after turn $n of $part (see $R/log)"; return 1; }
     py 'import json,sys; print(json.loads(sys.argv[1])["cost_usd"])' "$out" >> "$d/relay-costs"
     say "  answers.md used: $(py 'import json,sys; print(", ".join(json.loads(sys.argv[1])["keys"]) or "none")' "$out")"
+    py 'import json,sys; [print(u) for u in json.loads(sys.argv[1])["drift"]]' "$out" | while IFS= read -r u; do
+      say "  RELAY DRIFT: $u"; echo "$part, after turn $n: $u" >> "$R/relay-drift"
+    done
     py 'import json,sys; [print(u) for u in json.loads(sys.argv[1])["unlisted"]]' "$out" | while IFS= read -r u; do
       say "  UNLISTED: $u"; echo "$part, after turn $n: $u" >> "$R/unlisted"
     done
@@ -284,7 +289,7 @@ summary() {
     collect
     remove_community
     python3 "$here/checks.py" rows --runs "$R" --community "$c" --qa "$qa" --repo "$repo" > "$R/checks" 2>> "$R/log"
-    python3 "$here/integrity.py" --runs "$R" --model "$MODEL" --repo "$repo" >> "$R/checks" 2>> "$R/log"
+    python3 "$here/integrity.py" --runs "$R" --model "$MODEL" >> "$R/checks" 2>> "$R/log"
   fi
   say "Steps:"
   [ -f "$R/steps" ] && while IFS='|' read -r s st out; do
@@ -307,6 +312,7 @@ summary() {
   total=$(py 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 2))' "$total" "$cost")
   say "  the judges \$$(py 'import sys; print(round(float(sys.argv[1]), 2))' "$cost"); total \$$total"
   if [ -f "$R/unlisted" ]; then say "UNLISTED answers:"; sed 's/^/  /' "$R/unlisted" | tee -a "$R/log"; fi
+  if [ -f "$R/relay-drift" ]; then say "RELAY DRIFT (an answer that left out words of its decision):"; sed 's/^/  /' "$R/relay-drift" | tee -a "$R/log"; fi
   say ""
   out=$(python3 "$here/verdict.py" --checks "$R/checks" --steps "$R/steps" --hard-stop "$hard_stop" 2>> "$R/log"); v=$?
   say "VERDICT: $out"

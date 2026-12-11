@@ -353,7 +353,7 @@ class Publishing:
         sized = {}
         if state.get("size_classes"):
             self.symposium(["sync", "--user-context", context])
-            doc, moved = self.sized(state, doc, publisher, context, store=True)
+            doc, moved = self.sized(state, doc, publisher, context, True, file)
             Path(file).expanduser().write_text(json.dumps(doc, indent=2) + "\n")
             sized = {"moved": moved}
         if is_goal:
@@ -386,10 +386,10 @@ class Publishing:
         }
 
     # ── sizing ──────────────────────────────────────────────────────────────────────────
-    def sized(self, state, doc, publisher, context, store) -> tuple:
-        """`doc` sized as SIZING.md sets out -> (the thin artifact, the `moved` list). With
-        `store` false nothing is stored or rewritten: the plan is returned as `moved`, each
-        entry without a citation."""
+    def sized(self, state, doc, publisher, context, store, file) -> tuple:
+        """`doc`, read from `file`, sized as SIZING.md sets out -> (the thin artifact, the
+        `moved` list); its summary file is read beside `file`. With `store` false nothing is
+        stored or rewritten: the plan is returned as `moved`, each entry without a citation."""
         validate = validator()
         try:
             classes = sizing.load(
@@ -412,7 +412,7 @@ class Publishing:
                 )
             short = state["goal_short_name_default"]
             if not store:
-                decided = sizing.plan(doc, classes, short, validate.EMBED_REVIEW)
+                decided = sizing.plan(doc, classes, short, validate.EMBED_REVIEW, file)
                 return doc, [
                     {**m, "file": sizing.file_name(doc["artifact"]["name"], m)}
                     for m in decided["moves"]
@@ -469,6 +469,7 @@ class Publishing:
                 lookup,
                 put,
                 {"skill": state["skill"], "goal": state.get("published_goal_name")},
+                file,
             )
         except sizing.Refused as e:
             self.refuse(**e.report)
@@ -491,7 +492,7 @@ class Publishing:
         )
         context = publisher.user_context()
         self.symposium(["sync", "--user-context", context])
-        _, moves = self.sized(state, doc, publisher, context, store=False)
+        _, moves = self.sized(state, doc, publisher, context, False, file)
         return {"artifact": doc["artifact"]["name"], "would_move": moves}
 
     def submit(self, context, role, file, state=None) -> str:

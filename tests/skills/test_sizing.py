@@ -1,6 +1,7 @@
 """Sizing what a run publishes (skills/symposium/scripts/sizing.py, reference/SIZING.md): the
 size-classes file against its schema, with its optional limits; each class's limit, at the limit
-and one byte over; the thin form; the summary; stored files reused or refused; and `publishing
+and one byte over; the thin form, which changes nothing but the parts it moves; the summary file;
+stored files reused or refused; and `publishing
 start --size-classes`, `publishing publish` and `publishing size` on the stand-ins of
 tests/skills/test_publishing.py, with `data find name` and `data put` added."""
 
@@ -103,16 +104,17 @@ def data_doc(prop, value, name=f"qa_member_analyst_{SHORT}_data_scores_v1"):
     }
 
 
-def report_doc(text, summary="What we found, in brief.", **more):
+SUMMARY = "What we found, in brief."
+
+
+def report_doc(text, topic="report", **more):
     head = header(
-        f"qa_member_scout_{SHORT}_report_v1",
+        f"qa_member_scout_{SHORT}_{topic}_v1",
         "NonGroundable",
         title="Report",
         text=text,
         **more,
     )
-    if summary is not None:
-        head["summary"] = summary
     return {
         "artifact": head,
         "objects": [
@@ -153,8 +155,29 @@ class Store:
         return stat
 
 
-def sized(doc, classes, tmp_path, store=None):
+def on_disk(doc, tmp_path, summary=SUMMARY):
+    """`doc` written as its artifact file, with its summary file beside it (none for None)."""
+    folder = tmp_path / "artifacts"
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{doc['artifact']['name']}.json"
+    path.write_text(json.dumps(doc))
+    beside = sizing.summary_path(path)
+    if summary is None:
+        beside.unlink(missing_ok=True)
+    else:
+        beside.write_text(summary)
+    return path
+
+
+def planned(doc, classes, tmp_path, summary=SUMMARY):
+    return sizing.plan(
+        doc, classes, SHORT, EMBED_REVIEW, on_disk(doc, tmp_path, summary)
+    )
+
+
+def sized(doc, classes, tmp_path, store=None, summary=SUMMARY):
     store = store or Store()
+    file = on_disk(doc, tmp_path, summary)
     out, moved = sizing.size(
         doc,
         classes,
@@ -164,6 +187,7 @@ def sized(doc, classes, tmp_path, store=None):
         store.lookup,
         store.store,
         {"skill": "symposium-example", "goal": GOAL},
+        file,
     )
     return out, moved, store
 
@@ -204,6 +228,21 @@ def test_the_schema_refuses_a_malformed_file(change, fault):
     doc = classes_doc()
     change(doc)
     assert any(fault in f for f in faults(doc, SCHEMA)), faults(doc, SCHEMA)
+
+
+@pytest.mark.parametrize("prop", ["body", "summary", "*"])
+def test_load_refuses_a_narrative_rule_on_any_property_but_text(tmp_path, prop):
+    rules = [
+        {"topic": "report", "property": prop, "class": "narrative"},
+        {"topic": "*", "property": "*", "class": "other"},
+    ]
+    with pytest.raises(sizing.Refused, match="narrative rule on a property other than"):
+        loaded(rules=rules, tmp_path=tmp_path)
+
+
+def test_load_takes_a_narrative_rule_on_text(tmp_path):
+    rules = [{"topic": "report", "property": "text", "class": "narrative"}]
+    assert loaded(rules=rules, tmp_path=tmp_path)["rules"] == rules
 
 
 def test_load_refuses_a_limit_over_embed_review(tmp_path):
@@ -252,13 +291,9 @@ def test_each_limit_holds_at_the_limit_and_moves_one_byte_over(tmp_path, limits)
     narrative = classes["limits"]["NARRATIVE_LIMIT"]
     part = classes["limits"]["PART_LIMIT"]
 
-    at = sizing.plan(
-        report_doc(exactly(narrative["value"])), classes, SHORT, EMBED_REVIEW
-    )
-    assert at["moves"] == [] and at["summary"] == "drop"
-    over = sizing.plan(
-        report_doc(exactly(narrative["value"] + 1)), classes, SHORT, EMBED_REVIEW
-    )
+    at = planned(report_doc(exactly(narrative["value"])), classes, tmp_path)
+    assert at["moves"] == [] and at["summary"] == SUMMARY
+    over = planned(report_doc(exactly(narrative["value"] + 1)), classes, tmp_path)
     assert [m["part"] for m in over["moves"]] == ["text"]
     assert over["moves"][0]["limit"] == "NARRATIVE_LIMIT"
     assert over["moves"][0]["limit_value"] == narrative["value"]
@@ -287,10 +322,7 @@ def test_one_override_leaves_the_other_limit_at_its_default(tmp_path):
         == []
     )
     classes = loaded(limits={"PART_LIMIT": 900}, tmp_path=tmp_path)
-    assert (
-        sizing.plan(report_doc(exactly(1000)), classes, SHORT, EMBED_REVIEW)["moves"]
-        == []
-    )
+    assert planned(report_doc(exactly(1000)), classes, tmp_path)["moves"] == []
 
 
 # ── the classes ──────────────────────────────────────────────────────────────────────────
@@ -302,14 +334,13 @@ def test_within_limits_nothing_moves_and_nothing_is_stored(tmp_path):
     assert out == doc
 
 
-def test_a_narrative_moves_and_its_summary_becomes_text(tmp_path):
+def test_a_narrative_moves_and_its_summary_file_becomes_text(tmp_path):
     classes = loaded(tmp_path=tmp_path)
     body = "# Report\n\n" + exactly(NARRATIVE + 10, "b")
     out, moved, store = sized(
-        report_doc(body, summary="The short answer."), classes, tmp_path
+        report_doc(body), classes, tmp_path, summary="The short answer."
     )
     assert out["artifact"]["text"] == "The short answer."
-    assert "summary" not in out["artifact"]
     download = next(o for o in out["objects"] if o["name"] == "text_download")
     assert download["groundable"] is False
     assert download["location"] == moved[0]["citation"]
@@ -321,27 +352,236 @@ def test_a_narrative_moves_and_its_summary_becomes_text(tmp_path):
     assert store.files[moved[0]["file"]]["metadata"]["content"] == "text_download"
 
 
-def test_a_short_narrative_keeps_its_text_and_drops_its_summary(tmp_path):
-    out, moved, _ = sized(
-        report_doc("Short body."), loaded(tmp_path=tmp_path), tmp_path
-    )
-    assert moved == [] and out["artifact"]["text"] == "Short body."
-    assert "summary" not in out["artifact"]
+def test_a_short_narrative_is_unchanged_and_its_summary_file_unused(tmp_path):
+    doc = report_doc("Short body.")
+    out, moved, _ = sized(doc, loaded(tmp_path=tmp_path), tmp_path)
+    assert moved == [] and out == doc
 
 
-@pytest.mark.parametrize("summary", [None, "", "   "])
-def test_a_narrative_without_a_summary_is_refused(tmp_path, summary):
-    with pytest.raises(sizing.Refused, match="carries a `summary`"):
+@pytest.mark.parametrize(
+    "summary, fault",
+    [(None, "needs its summary file"), ("", "is blank"), ("  \n ", "is blank")],
+)
+def test_a_narrative_without_a_usable_summary_file_is_refused(tmp_path, summary, fault):
+    with pytest.raises(sizing.Refused, match=fault) as e:
         sized(
-            report_doc("Short.", summary=summary), loaded(tmp_path=tmp_path), tmp_path
+            report_doc("Short."), loaded(tmp_path=tmp_path), tmp_path, summary=summary
+        )
+    assert e.value.report["summary_file"].endswith(
+        f"qa_member_scout_{SHORT}_report_v1.summary.md"
+    )
+
+
+def test_a_summary_file_over_the_narrative_limit_is_refused(tmp_path):
+    classes = loaded(limits={"NARRATIVE_LIMIT": 50}, tmp_path=tmp_path)
+    with pytest.raises(sizing.Refused, match="over NARRATIVE_LIMIT") as e:
+        sized(report_doc("x" * 200), classes, tmp_path, summary="s" * 51)
+    assert e.value.report["limit_source"] == "file"
+    assert e.value.report["limit_value"] == 50
+
+
+def test_a_summary_file_at_the_narrative_limit_is_taken(tmp_path):
+    classes = loaded(limits={"NARRATIVE_LIMIT": 50}, tmp_path=tmp_path)
+    out, moved, _ = sized(report_doc("x" * 200), classes, tmp_path, summary="s" * 50)
+    assert out["artifact"]["text"] == "s" * 50 and moved[0]["part"] == "text"
+
+
+def test_a_summary_file_with_an_image_is_refused(tmp_path):
+    with pytest.raises(sizing.Refused, match="summary file .* embeds an image"):
+        sized(
+            report_doc("Short."),
+            loaded(tmp_path=tmp_path),
+            tmp_path,
+            summary="see data:image/png;base64,iVBORw0KGgo=",
         )
 
 
-def test_a_summary_over_the_narrative_limit_is_refused(tmp_path):
-    classes = loaded(limits={"NARRATIVE_LIMIT": 50}, tmp_path=tmp_path)
-    with pytest.raises(sizing.Refused, match="over NARRATIVE_LIMIT") as e:
-        sized(report_doc("x" * 200, summary="s" * 51), classes, tmp_path)
-    assert e.value.report["limit_source"] == "file"
+@pytest.mark.parametrize("artifact_file", [None, "report.txt"])
+def test_a_narrative_read_from_no_json_file_is_refused(tmp_path, artifact_file):
+    with pytest.raises(sizing.Refused, match="must end in `.json`"):
+        sizing.plan(
+            report_doc("Short."),
+            loaded(tmp_path=tmp_path),
+            SHORT,
+            EMBED_REVIEW,
+            artifact_file and str(tmp_path / artifact_file),
+        )
+
+
+def test_an_artifact_with_no_narrative_needs_no_summary_file(tmp_path):
+    doc = data_doc("scores", csv_of(PART + 1))
+    out, moved, _ = sized(doc, loaded(tmp_path=tmp_path), tmp_path, summary=None)
+    assert [m["part"] for m in moved] == ["scores"]
+
+
+# ── nothing changes but what moves ───────────────────────────────────────────────────────
+def csv_content(prop):
+    return {
+        "name": f"{prop}_csv",
+        "type": "Content",
+        "groundable": True,
+        "description": f"the table {prop}",
+        "addressing_method": "row=<row_id>&col=<column name>",
+    }
+
+
+def assert_only_the_moved_parts_changed(before, after, moved, summary):
+    """Properties after = before - moved, with `text` replaced by the summary only where it
+    moved; Contents after = before - each moved table's `<p>_csv` + one `<p>_download` per
+    move; everything else as it was."""
+    parts = {m["part"] for m in moved}
+    b, a = before["artifact"], after["artifact"]
+    kept = set(b) - parts
+    if "text" in parts:
+        kept.add("text")
+        assert a["text"] == summary
+    assert set(a) == kept
+    for prop in kept - {"text"} if "text" in parts else kept:
+        assert a[prop] == b[prop], prop
+    tables = {m["part"] for m in moved if m["file"].endswith(".csv")}
+    gone = {f"{p}_csv" for p in tables}
+    expected = (names(before) - gone) | {f"{p}_download" for p in parts}
+    assert names(after) == expected
+    for o in before["objects"]:
+        if o["name"] not in gone:
+            assert o in after["objects"], o["name"]
+    assert after["relationships"] == before["relationships"]
+
+
+def matrix_doc(kind, size):
+    if kind == "narrative":
+        return report_doc(exactly(size))
+    if kind == "table":
+        return data_doc("scores", csv_of(size))
+    if kind == "cited":
+        return data_doc(
+            "rows", csv_of(size), f"qa_member_importer_{SHORT}_pointer_rows_v1"
+        )
+    doc = {
+        "artifact": header(
+            f"qa_member_principal_{SHORT}_goal_v1", "ResearchGoal", text="q"
+        ),
+        "objects": [],
+        "relationships": [],
+    }
+    doc["artifact"]["description"] = exactly(size)
+    return doc
+
+
+@pytest.mark.parametrize("kind", ["narrative", "table", "cited", "other"])
+@pytest.mark.parametrize("where", [-1, 0, 1])  # within, at, one byte over the limit
+@pytest.mark.parametrize("summary_property", [False, True])
+@pytest.mark.parametrize("summary_file", [False, True])
+def test_sizing_changes_nothing_but_the_parts_it_moves(
+    tmp_path, kind, where, summary_property, summary_file
+):
+    classes = loaded(tmp_path=tmp_path)
+    limit = NARRATIVE if kind == "narrative" else PART
+    doc = matrix_doc(kind, limit + where)
+    if summary_property:  # a skill's own table named `summary`: an ordinary property
+        doc["artifact"]["summary"] = "row_id,value\nr1,1\n"
+        doc["objects"].append(csv_content("summary"))
+    file_summary = "The short answer." if summary_file else None
+    refused = (kind == "narrative" and not summary_file) or (
+        kind == "other" and where == 1
+    )
+    if refused:
+        with pytest.raises(sizing.Refused):
+            sized(doc, classes, tmp_path, summary=file_summary)
+        return
+    out, moved, _ = sized(doc, classes, tmp_path, summary=file_summary)
+    should_move = kind in ("narrative", "table") and where == 1
+    assert bool(moved) == should_move
+    assert_only_the_moved_parts_changed(doc, out, moved, file_summary)
+    if summary_property:
+        assert out["artifact"]["summary"] == doc["artifact"]["summary"]
+        assert "summary_csv" in names(out)
+
+
+# ── the shapes the skills publish ────────────────────────────────────────────────────────
+def test_a_network_classes_shape_moves_only_its_large_table(tmp_path):
+    name = f"qa_member_analyst_{SHORT}_data_network_classes_v1"
+    doc = data_doc("summary", "metric,value\nnodes,412\nedges,377\n", name)
+    doc["artifact"]["unclassified"] = csv_of(41 * 1024)
+    doc["objects"].append(csv_content("unclassified"))
+    out, moved, _ = sized(doc, loaded(tmp_path=tmp_path), tmp_path, summary=None)
+    assert [m["part"] for m in moved] == ["unclassified"]
+    assert out["artifact"]["summary"] == doc["artifact"]["summary"]
+    assert {"summary_csv", "unclassified_download"} <= names(out)
+    assert "unclassified_csv" not in names(out)
+    assert_only_the_moved_parts_changed(doc, out, moved, None)
+
+
+def test_a_summary_table_over_its_limit_moves_as_a_table(tmp_path):
+    name = f"qa_member_analyst_{SHORT}_data_sensitivity_v1"
+    doc = data_doc("summary", csv_of(PART + 1), name)
+    out, moved, _ = sized(doc, loaded(tmp_path=tmp_path), tmp_path, summary=None)
+    assert [m["part"] for m in moved] == ["summary"]
+    assert moved[0]["file"].endswith(".summary_download.csv")
+    assert "summary" not in out["artifact"] and "summary_csv" not in names(out)
+    assert "summary_download" in names(out)
+
+
+def test_a_report_with_a_summary_table_moves_its_text_and_keeps_the_table(tmp_path):
+    doc = report_doc(exactly(10 * 1024), topic="technical_report")
+    doc["artifact"]["summary"] = "metric,value\nfeatures,1200\n"
+    doc["objects"].append(csv_content("summary"))
+    rules = [
+        {"topic": "technical_report", "property": "text", "class": "narrative"},
+        {"topic": "technical_report", "property": "*", "class": "table"},
+    ]
+    out, moved, _ = sized(
+        doc, loaded(rules=rules, tmp_path=tmp_path), tmp_path, summary="In brief."
+    )
+    assert [m["part"] for m in moved] == ["text"]
+    assert out["artifact"]["text"] == "In brief."
+    assert out["artifact"]["summary"] == doc["artifact"]["summary"]
+    assert "summary_csv" in names(out)
+    assert_only_the_moved_parts_changed(doc, out, moved, "In brief.")
+
+
+CONJECTURE_RULES = [
+    {"topic": "conjecture_*", "property": "text", "class": "narrative"},
+    {"topic": "conjecture_*", "property": "*", "class": "other"},
+]
+
+
+def test_a_short_conjecture_with_its_summary_file_is_unchanged(tmp_path):
+    doc = report_doc("A short conjecture.", topic="conjecture_bile_acids")
+    classes = loaded(rules=CONJECTURE_RULES, tmp_path=tmp_path)
+    out, moved, _ = sized(doc, classes, tmp_path, summary="In brief.")
+    assert moved == [] and out == doc
+
+
+def test_a_short_conjecture_without_its_summary_file_is_refused_naming_it(tmp_path):
+    doc = report_doc("A short conjecture.", topic="conjecture_bile_acids")
+    classes = loaded(rules=CONJECTURE_RULES, tmp_path=tmp_path)
+    with pytest.raises(sizing.Refused, match="conjecture_bile_acids_v1.summary.md"):
+        sized(doc, classes, tmp_path, summary=None)
+
+
+def test_text_under_a_table_rule_without_csv_is_other_and_needs_no_summary(tmp_path):
+    doc = report_doc(exactly(1200), topic="proposed_tests")
+    doc["artifact"]["tests"] = "rank,claim_id\n1,C1\n"
+    doc["objects"].append(csv_content("tests"))
+    rules = [{"topic": "proposed_tests", "property": "*", "class": "table"}]
+    out, moved, _ = sized(
+        doc, loaded(rules=rules, tmp_path=tmp_path), tmp_path, summary=None
+    )
+    assert moved == [] and out == doc
+
+
+def test_publishing_the_thin_form_again_changes_nothing(tmp_path):
+    classes = loaded(tmp_path=tmp_path)
+    doc = report_doc(exactly(NARRATIVE * 3))
+    doc["artifact"]["findings"] = csv_of(PART + 1)
+    doc["objects"].append(csv_content("findings"))
+    first, moved, store = sized(doc, classes, tmp_path, summary="In brief.")
+    assert {m["part"] for m in moved} == {"text", "findings"}
+    again, moved_again, store = sized(
+        first, classes, tmp_path, store, summary="In brief."
+    )
+    assert moved_again == [] and again == first
 
 
 def test_a_table_moves_and_its_csv_content_goes(tmp_path):
@@ -616,9 +856,10 @@ def test_publish_moves_a_large_table_stores_it_and_submits_the_thin_form(
 def test_publish_refuses_an_artifact_the_rules_refuse(publishing, symposium, tmp_path):
     started(publishing, tmp_path)
     path = tmp_path / "report.json"
-    path.write_text(json.dumps(report_doc(exactly(NARRATIVE + 1), summary=None)))
+    path.write_text(json.dumps(report_doc(exactly(NARRATIVE + 1))))
     code, answer = publishing("publish", "--publisher-handle", "qa_member", str(path))
-    assert code == 1 and "carries a `summary`" in answer["error"]
+    assert code == 1 and "needs its summary file" in answer["error"]
+    assert answer["summary_file"] == str(tmp_path / "report.summary.md")
     assert not any(c[0] == "publish" and str(path) in c for c in symposium.calls)
 
 
@@ -648,3 +889,33 @@ def test_size_reports_what_would_move_and_changes_nothing(
     assert answer["would_move"][0]["limit_source"] == "file"
     assert json.loads(path.read_text()) == doc
     assert not any(c[:2] == ["data", "put"] for c in symposium.calls)
+
+
+def test_publish_reads_the_summary_file_beside_the_artifact_file(
+    publishing, symposium, tmp_path
+):
+    started(publishing, tmp_path)
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(report_doc(exactly(NARRATIVE + 1))))
+    (tmp_path / "report.summary.md").write_text("The short answer.")
+    code, answer = publishing("publish", "--publisher-handle", "qa_member", str(path))
+    assert code == 0, answer
+    assert [m["part"] for m in answer["moved"]] == ["text"]
+    submitted = json.loads(path.read_text())
+    assert submitted["artifact"]["text"] == "The short answer."
+    assert "text_download" in names(submitted)
+
+
+def test_size_reads_the_summary_file_beside_the_artifact_file(
+    publishing, symposium, tmp_path
+):
+    started(publishing, tmp_path)
+    path = tmp_path / "report.json"
+    doc = report_doc(exactly(NARRATIVE + 1))
+    path.write_text(json.dumps(doc))
+    code, answer = publishing("size", "--publisher-handle", "qa_member", str(path))
+    assert code == 1 and answer["summary_file"] == str(tmp_path / "report.summary.md")
+    (tmp_path / "report.summary.md").write_text("The short answer.")
+    code, answer = publishing("size", "--publisher-handle", "qa_member", str(path))
+    assert code == 0 and [m["part"] for m in answer["would_move"]] == ["text"]
+    assert json.loads(path.read_text()) == doc

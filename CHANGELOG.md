@@ -60,6 +60,10 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
   community — each artifact tagged with its community, and each link into another community
   marked `in_set` where it names an artifact in the set. The graph module puts the set together,
   in one place: `goal_graph` (what `graph` prints, unchanged) and `composite` in `tools/goals.py`.
+  Each time it gives a set it records that it ran, for each call site it read, in
+  `goal_chooser.<call site>.graph.json` in the run's folder — when, the call sites read together,
+  the parts and the names of the artifacts in the set — so what a run read is known from the run's
+  folder, as `capture` is from its own record; a refused `graph` records nothing.
 - **A Goals view in the record viewer.** `/symposium serve` has a **Goals** link in the top nav
   of every page, shown when the record has a current ResearchGoal. It opens a cluster with one
   node per current goal, and the list of goals beside it. Clicking a goal shows its graph, as
@@ -71,7 +75,10 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
   artifacts are kept small: each property is classed `narrative`, `table`, `cited` or `other` by
   the skill's size-classes file; a narrative body or a table over its limit is stored as a file
   in the community's `files` collection, cited from a `<part>_download` Content with its
-  `sha256`, and the artifact keeps its name, type, title, description and a short `summary`;
+  `sha256`, and the artifact keeps its name, type, title and description; nothing but the parts
+  that move changes, and no property name means anything to sizing. A narrative's summary is a
+  file beside the artifact file, `<artifact>.summary.md`, required where `text` is narrative and
+  taken as `text` where `text` moves; a `narrative` rule names `text` only;
   cited content never moves, and an artifact of it over `EMBED_REVIEW` is refused with the
   narrowing remedy. The limits are the constants `NARRATIVE_LIMIT` and `PART_LIMIT` in
   `scripts/sizing.py`; a size-classes file may override either under the optional `limits`,

@@ -1834,6 +1834,116 @@ def test_graph_of_several_call_sites_is_one_set(home, table, sessions, run_dir):
     assert sorted(sym.synced) == ["field_lab/qa_member", "other_lab/reader"]
 
 
+def graph_record(run_dir, call_site):
+    path = run_dir / f"goal_chooser.{call_site}.graph.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def test_graph_records_the_set_it_gave_for_its_call_site(
+    home, table, sessions, run_dir
+):
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            )
+        ],
+    )
+    assert code == 0, out
+    record = graph_record(run_dir, "review.sources")
+    assert record["call_site"] == "review.sources"
+    assert record["call_sites"] == ["review.sources"]
+    assert record["artifacts"] == sorted({a["name"] for a in out["artifacts"]})
+    assert record["parts"] == out["parts"] and record["type"] is None
+    assert isinstance(record["ran_ns"], int) and record["ran_ns"] > 0
+
+
+def test_graph_of_several_call_sites_records_each(home, table, sessions, run_dir):
+    prior = {**SOURCES, "call_site": "review.prior"}
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            ),
+            (
+                "review.prior",
+                prior,
+                answer_for(
+                    "review.prior",
+                    community("other_lab", "other_lab/reader", "chosen", [READER_GOAL]),
+                ),
+            ),
+        ],
+        call_sites=("review.sources", "review.prior"),
+    )
+    assert code == 0, out
+    for site in ("review.sources", "review.prior"):
+        record = graph_record(run_dir, site)
+        assert record["call_site"] == site
+        assert record["call_sites"] == ["review.sources", "review.prior"]
+        assert "reader_other_table_v1" in record["artifacts"]
+
+
+def test_a_refused_graph_records_nothing(home, table, sessions, run_dir):
+    saved = [
+        (
+            "review.sources",
+            SOURCES,
+            answer_for(
+                "review.sources",
+                community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+            ),
+        )
+    ]
+    failing = Syncing(sessions, {}, failing_sync=["field_lab/qa_member"])
+    (code, _), _ = graphed(home, table, sessions, run_dir, saved, symposium=failing)
+    assert code == 1 and graph_record(run_dir, "review.sources") is None
+    output = {
+        **SOURCES,
+        "call_site": "review.output",
+        "access": "publish",
+        "communities": "exactly_one",
+        "goals_per_community": "none",
+    }
+    output.pop("goal_filter")
+    (code, _), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.output",
+                output,
+                answer_for(
+                    "review.output",
+                    community("field_lab", "field_lab/qa_member", "none"),
+                ),
+            )
+        ],
+        call_sites=("review.output",),
+    )
+    assert code == 1 and graph_record(run_dir, "review.output") is None
+
+
 def test_graph_refuses_a_publish_call_site(home, table, sessions, run_dir):
     output = {
         **SOURCES,

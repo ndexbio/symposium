@@ -105,7 +105,9 @@ A skill that passes `--size-classes <file>` to `publishing start` has every arti
 publishes sized as [`SIZING.md`](SIZING.md) sets out: each property is classed by the skill's
 size-classes file, a part over its limit is stored as a file in the community's `files`
 collection and cited from a `<part>_download` Content, and the artifact is rewritten as its thin
-form before it is submitted. `publishing publish` does it, before Symposium's `publish`, and its
+form before it is submitted. A narrative's summary is read from the file beside the artifact
+file, `<artifact file>` with `.json` replaced by `.summary.md` ([`SIZING.md`](SIZING.md), "The
+summary"). `publishing publish` does it, before Symposium's `publish`, and its
 result lists what moved as `moved`; `publishing size` says what would move, storing and rewriting
 nothing. The file's path is recorded as `size_classes`, and the file is read and checked against
 [`size_classes.schema.json`](size_classes.schema.json) at `start` and at every `publish`. A run
@@ -200,7 +202,8 @@ one-goal faults, Symposium's `publish` output, the `check-goal` report).
 | a second `ResearchGoal` at `ready` | `publish` | none |
 | a bad handle, or a name without the short name | `publish` | corrects it and resubmits |
 | the artifact breaks the one-goal rule | `publish` | corrects the artifact |
-| sizing refuses the artifact: no rule for its topic, a narrative topic with no `summary` or too long a one, a property over its limit that does not move, cited content over `EMBED_REVIEW`, an embedded image, a validator failure as built, or a stored file of the same name with other content | `publish`, `size` | corrects the artifact as the refusal names ([`SIZING.md`](SIZING.md)); a changed artifact already stored is a new `_v<N>` |
+| `--size-classes` naming a file with a `narrative` rule on a property other than `text` | `start`, and `publish` where the file has changed since | corrects the file; runs the command again |
+| sizing refuses the artifact: no rule for its topic, a narrative `text` whose summary file (`<artifact file>.summary.md` in place of `.json`) is missing, blank, over `NARRATIVE_LIMIT` or holds an image, an artifact file not ending in `.json` where its `text` is narrative, a property over its limit that does not move, cited content over `EMBED_REVIEW`, an embedded image, a validator failure as built, or a stored file of the same name with other content | `publish`, `size` | corrects the artifact as the refusal names ([`SIZING.md`](SIZING.md)); a changed artifact already stored is a new `_v<N>` |
 | a refusal from Symposium's `publish` | `publish` (its output passed through as `publish_output`) | corrects what it names |
 | `finish` before `ready`, or `check-goal` fails | `finish` | activates `active_step`, or corrects what `check-goal` names |
 
@@ -209,7 +212,7 @@ one-goal faults, Symposium's `publish` output, the `check-goal` report).
 - **The skill** establishes its community (founds and joins it where new); settles the gate and
   passes `--gate-handle` or `--no-gate`; passes `--goal-short-name` where the user gives another
   short name; passes `--role-types` for the types of its own it publishes; passes `--size-classes` with its
-  size-classes file, and builds each narrative artifact with its `summary`; supplies the other
+  size-classes file, and writes each narrative artifact's summary file beside its artifact file; supplies the other
   flags; builds its goal and artifacts; names the handle that
   publishes each artifact.
 - **Symposium** checks the community session, the gate handle, the short name, the role types and

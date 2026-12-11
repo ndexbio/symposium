@@ -23,7 +23,7 @@ from pathlib import Path
 
 from goal_chooser import faults, load_schema
 
-#: a narrative body (`text`) over this many bytes moves to a file; the summary is held to it too
+#: a narrative body (`text`) over this many bytes moves to a file; its summary file is held to it
 NARRATIVE_LIMIT = 3 * 1024
 #: a table over this many bytes moves to a file; any other property over it is refused
 PART_LIMIT = 16 * 1024
@@ -55,6 +55,9 @@ HEADER = {
     "extraction_method",
 }
 EXTENSION = {"narrative": "md", "table": "csv"}
+#: the one property a narrative rule may name: the body, which the summary file stands in for
+NARRATIVE_PROPERTY = "text"
+SUMMARY_SUFFIX = ".summary.md"
 VERSION = re.compile(r"_v\d+$")
 #: an image embedded as encoded text: a data URI, or a long unbroken run of base64
 IMAGE = re.compile(r"data:[\w.+-]+/[\w.+-]+;base64,|[A-Za-z0-9+/]{2000,}={0,2}")
@@ -86,6 +89,17 @@ def load(path, embed_review: int, reference: Path) -> dict:
     if found:
         raise Refused(
             f"the size-classes file {path} breaks {SCHEMA}", schema_faults=found
+        )
+    wrong = [
+        f"topic {r['topic']!r}, property {r['property']!r}"
+        for r in doc["rules"]
+        if r["class"] == "narrative" and r["property"] != NARRATIVE_PROPERTY
+    ]
+    if wrong:
+        raise Refused(
+            f"the size-classes file {path} has a narrative rule on a property other than "
+            f"`{NARRATIVE_PROPERTY}` ({'; '.join(wrong)}): only the body `text` is narrative "
+            "(SIZING.md, Classes and limits)"
         )
     given = doc.get("limits", {})
     over = sorted(k for k, v in given.items() if v > embed_review)
@@ -145,10 +159,67 @@ def measure(doc: dict) -> int:
     return len(json.dumps(doc))
 
 
-def plan(doc: dict, classes: dict, short: str, embed_review: int) -> dict:
+def summary_path(artifact_file) -> Path:
+    """The summary file of an artifact file: beside it, `.json` replaced by `.summary.md`."""
+    path = Path(artifact_file)
+    return path.with_name(path.name[: -len(".json")] + SUMMARY_SUFFIX)
+
+
+def read_summary(doc: dict, top: str, rules: list, artifact_file, narrative: dict):
+    """The summary file's text where the artifact's `text` is narrative (SIZING.md, The
+    summary), else None. Refused where it is needed and missing, blank, over NARRATIVE_LIMIT or
+    holding an image, or where the artifact file is not `*.json`."""
+    header = doc.get("artifact", {})
+    body = header.get(NARRATIVE_PROPERTY)
+    if (
+        not isinstance(body, str)
+        or classify(rules, top, NARRATIVE_PROPERTY) != "narrative"
+    ):
+        return None
+    name = header.get("name", "")
+    if artifact_file is None or not str(artifact_file).endswith(".json"):
+        raise Refused(
+            f"{name}: its `text` is narrative, so its summary is read from the file beside "
+            f"the artifact file, `<name>{SUMMARY_SUFFIX}`; the artifact file must end in "
+            f"`.json` (given: {artifact_file})"
+        )
+    path = summary_path(Path(artifact_file).expanduser())
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise Refused(
+            f"{name}: its `text` is narrative, so it needs its summary file {path} "
+            "(SIZING.md, The summary)",
+            summary_file=str(path),
+        ) from e
+    if not text.strip():
+        raise Refused(
+            f"{name}: its summary file {path} is blank", summary_file=str(path)
+        )
+    if nbytes(text) > narrative["value"]:
+        raise Refused(
+            f"{name}: its summary file {path} is {nbytes(text)} bytes, over NARRATIVE_LIMIT "
+            f"({narrative['value']}, {narrative['source']})",
+            summary_file=str(path),
+            limit="NARRATIVE_LIMIT",
+            limit_value=narrative["value"],
+            limit_source=narrative["source"],
+        )
+    if IMAGE.search(text):
+        raise Refused(
+            f"{name}: its summary file {path} embeds an image as encoded text",
+            summary_file=str(path),
+        )
+    return text
+
+
+def plan(
+    doc: dict, classes: dict, short: str, embed_review: int, artifact_file=None
+) -> dict:
     """What sizing does to `doc`, deciding without changing it: {"topic", "moves": [{part,
-    class, bytes, limit, limit_source}], "summary": "into_text" | "drop" | None}. Refuses what
-    the rules refuse."""
+    class, bytes, limit, limit_source}], "summary": the summary file's text where `text` is
+    narrative, else None}. Refuses what the rules refuse. Nothing but the moved parts changes:
+    `text`, where it moves, takes the summary file's text."""
     header = doc.get("artifact", {})
     name = header.get("name", "")
     top = topic(name, short)
@@ -161,13 +232,9 @@ def plan(doc: dict, classes: dict, short: str, embed_review: int) -> dict:
     narrative = limits["NARRATIVE_LIMIT"]
     part = limits["PART_LIMIT"]
     moves, cited = [], False
-    narrative_props = [
-        p
-        for p in header
-        if p != "summary" and p not in HEADER and classify(rules, top, p) == "narrative"
-    ]
+    summary = read_summary(doc, top, rules, artifact_file, narrative)
     for prop, value in header.items():
-        if prop == "summary" or not isinstance(value, str):
+        if not isinstance(value, str):
             continue
         if IMAGE.search(value):
             raise Refused(
@@ -204,26 +271,6 @@ def plan(doc: dict, classes: dict, short: str, embed_review: int) -> dict:
                 "limit_source": limit["source"],
             }
         )
-    summary = None
-    if narrative_props:
-        given = header.get("summary")
-        if not isinstance(given, str) or not given.strip():
-            raise Refused(
-                f"{name}: its topic `{top}` is narrative, so it carries a `summary` "
-                "(SIZING.md, The summary)"
-            )
-        if nbytes(given) > narrative["value"]:
-            raise Refused(
-                f"{name}: its `summary` is {nbytes(given)} bytes, over NARRATIVE_LIMIT "
-                f"({narrative['value']}, {narrative['source']})",
-                limit="NARRATIVE_LIMIT",
-                limit_value=narrative["value"],
-                limit_source=narrative["source"],
-            )
-        moved = any(m["class"] == "narrative" for m in moves)
-        summary = "into_text" if moved else "drop"
-    elif "summary" in header:
-        summary = "drop"
     if cited:
         after = thin(doc, moves, summary, {})
         total = measure(after)
@@ -256,7 +303,8 @@ def file_name(artifact: str, move: dict) -> str:
 
 def thin(doc: dict, moves: list, summary, stored: dict) -> dict:
     """`doc` rewritten as its thin form: each moved part replaced by its `<part>_download`
-    Content, whose location and sha256 `stored[part]` gives (left out where it has none)."""
+    Content, whose location and sha256 `stored[part]` gives (left out where it has none); a
+    moved `text` replaced by `summary`, the summary file's text. Nothing else changes."""
     header = dict(doc["artifact"])
     objects = [dict(o) for o in doc.get("objects", [])]
     non_groundable = header.get("groundable") is False or header.get("type") in (
@@ -305,10 +353,8 @@ def thin(doc: dict, moves: list, summary, stored: dict) -> dict:
                 ),
             )
         objects.append(entry)
-    if summary == "into_text":
-        header["text"] = header.pop("summary")
-    elif summary == "drop":
-        header.pop("summary", None)
+        if move["class"] == "narrative":
+            header[NARRATIVE_PROPERTY] = summary
     return {**doc, "artifact": header, "objects": objects}
 
 
@@ -321,14 +367,16 @@ def size(
     lookup,
     store,
     metadata: dict,
+    artifact_file=None,
 ) -> tuple:
     """Size `doc` and store each moved part -> (the thin artifact, the `moved` list).
 
     `lookup(name)` returns the stored file's stat, or None; `store(path, name, metadata)`
     stores a file in `files` and returns its stat (`citation`, `sha256`). A name already stored
     with the same content is reused; with other content it is refused: a change is a new
-    `_v<N>`."""
-    decided = plan(doc, classes, short, embed_review)
+    `_v<N>`. `artifact_file` is the file the artifact was read from: its summary file lies
+    beside it."""
+    decided = plan(doc, classes, short, embed_review, artifact_file)
     artifact = doc["artifact"]["name"]
     upload = Path(run_folder) / "upload"
     stored, moved = {}, []

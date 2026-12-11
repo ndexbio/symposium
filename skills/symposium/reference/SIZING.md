@@ -5,7 +5,7 @@ A skill whose run passes `--size-classes <file>` to `publishing start`
 the run publishes sized before it is submitted. Each property is classed by the skill's
 size-classes file; a part over its limit is stored as a file in the community's `files`
 collection and cited from the artifact, which keeps its name, its type, its title, its
-description and a short summary. This adds to the community's policy on embedding and size
+description and, for a narrative, a short summary. Nothing but the parts that move changes. This adds to the community's policy on embedding and size
 ([`embedding-and-size.md`](../toolchain/tools/policy/embedding-and-size.md)), which sets how a
 result over the limit is published, and restates none of it.
 
@@ -42,26 +42,31 @@ that matches its topic and its name. A size is the UTF-8 bytes of one property.
 
 | Class | For | Limit | Over the limit |
 |---|---|---|---|
-| `narrative` | the body of an artifact that orients a reader, normally `text` | `NARRATIVE_LIMIT` | moves to `<part>_download` (`.md`), and `text` becomes the artifact's `summary` |
+| `narrative` | `text`, the body of an artifact that orients a reader; no other property | `NARRATIVE_LIMIT` | moves to `text_download` (`.md`), and `text` becomes the artifact's summary file ("The summary") |
 | `table` | a table: a property with a `<part>_csv` Content; a property without one is measured as `other` | `PART_LIMIT` | moves to `<part>_download` (`.csv`), and its `<part>_csv` Content is removed |
 | `cited` | content a Ground or a link addresses to the cell or the quotation | none of its own | never moves, because the gate checks a Ground on it to the cell; an artifact over `EMBED_REVIEW` is refused: narrow to the rows or the passages the claims turn on |
 | `other` | every other property | `PART_LIMIT` | never moves: refused, to be shortened |
 
 - **Header properties** (`name`, `type`, `title`, `description`, `serves_goals`, `inputs`, …)
   never move and are measured as `other`. `text` is the exception: a `narrative` rule moves it.
+- **Nothing changes but what moves.** A property that does not move, and every Content but a
+  moved table's `<part>_csv`, is published exactly as built. No property name has a meaning to
+  sizing: a property named `summary`, like any other, is classed by the rules.
 - **An image embedded as encoded text** (a `data:` URI, or a long run of base64) is refused in
   every class. A figure is a file, cited beside the table it plots, as the policy on embedding
   and size sets out.
 
 ## 4. The summary
 
-- **Every artifact whose topic has a `narrative` rule carries a `summary` property**, no longer
-  than `NARRATIVE_LIMIT`, written when the artifact is built, so that it is there when the user
-  approves the work.
-- Where the body moves, the summary becomes `text`. Where the body stays, the summary is
-  removed. It is never published as a property of its own.
-- An artifact whose topic is narrative and that has no `summary`, or one over the limit, is
-  refused.
+- **The summary is a file beside the artifact file, never a property:** the artifact file's name
+  with `.json` replaced by `.summary.md`, so `<artifact name>.json` has `<artifact name>.summary.md`.
+  It is written when the artifact is built, so that it is there when the user approves the work.
+- **Every artifact with a `text` its rules class `narrative` has one**, short or long, of at most
+  `NARRATIVE_LIMIT`. It is read at every `publish` and `size`. Where it is missing or blank,
+  over the limit or holding an image, or where the artifact file does not end in `.json`, the
+  artifact is refused, and the refusal names the file.
+- Where `text` moves, `text` becomes the summary file's text. Where `text` stays, the file is not
+  used and the artifact is published as built.
 - **It holds:** the question, linked to the goal; what was found, linked to the findings, the
   claims or the analyses that hold it; how far to trust it; and one line saying that the full
   text is the file behind `text_download` and how to fetch it.
@@ -72,7 +77,7 @@ that matches its topic and its name. A size is the UTF-8 bytes of one property.
   as built, so a link in a body about to become a file is checked while the gate can still see
   it. A failure is refused, and nothing is stored.
 - **A link to a table that moved addresses its file:** `@<artifact>#<part>_download`, the whole
-  file. A link to a row of it is no longer possible.
+  file. A row of it cannot be addressed.
 - **What moved** is listed in the publish result as `moved`, one entry per part, so the links of
   an artifact built later can be written to match.
 
@@ -115,6 +120,8 @@ A JSON file the skill keeps, satisfying [`size_classes.schema.json`](size_classe
   `moved` entry names the limit that applied and whether it came from the file or the constant.
 - **The topic** is the artifact's name with `<account>_<role>_<goal short name>_` and `_v<N>`
   taken off.
+- **A `narrative` rule names `text`.** A `narrative` rule on any other property, `*` included,
+  is refused.
 - **Matching:** the rules are read in order and the first that matches wins. `<prefix>_*`
   matches every topic beginning `<prefix>_`; `*` matches anything.
 - **An artifact whose topic no rule matches is refused**, so every topic a skill publishes is

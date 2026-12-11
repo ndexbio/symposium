@@ -262,12 +262,48 @@ def reply_texts(evs):
     return out
 
 
-def final_reply(evs):
-    text = ""
+def answer_text(evs):
+    """The answer: everything the session wrote to the user across the part's turns, every text
+    block of every turn from the question on, not only the last block of the last turn (a
+    session may answer, then update its run file, then restate its sources, or answer the
+    relay's follow-up in a later turn)."""
+    blocks = []
     for o in evs:
-        if o.get("type") == "result":
-            text = o.get("result") or ""
-    return text
+        if o.get("type") == "assistant":
+            for c in (o.get("message") or {}).get("content") or []:
+                if isinstance(c, dict) and c.get("type") == "text" and c.get("text"):
+                    blocks.append(c["text"])
+    if not blocks:
+        blocks = [o.get("result") or "" for o in evs if o.get("type") == "result"]
+    return "\n\n".join(b for b in blocks if b.strip())
+
+
+def judged_answer(evs):
+    """What a judge reads as the answer: every text block from the first that cites the record
+    (`@<name>`) on, the answer and the sources stated after it (ASK_THE_RECORD.md, steps 6 and 7);
+    the narration before the answer is left out. The last text block where none cites."""
+    blocks = [
+        c["text"]
+        for o in evs
+        if o.get("type") == "assistant"
+        for c in (o.get("message") or {}).get("content") or []
+        if isinstance(c, dict)
+        and c.get("type") == "text"
+        and (c.get("text") or "").strip()
+    ]
+    citing = re.compile(r"@[a-z0-9_]+_v\d+")
+    first = next((i for i, b in enumerate(blocks) if citing.search(b)), None)
+    if first is None:
+        return blocks[-1] if blocks else ""
+    return "\n\n".join(blocks[first:])
+
+
+#: a command that opens file content, so a glob in it reads every file it matches; listing or
+#: counting names (`ls`, `wc -l`, the Glob tool) opens none
+OPENS = re.compile(r"\b(cat|grep|egrep|rg|jq|head|tail|less|more|awk|sed|xargs)\b")
+#: an interpreter opens content only where its code does
+INTERPRETER = re.compile(r"\b(python3?|perl|ruby|node)\b")
+INTERPRETER_OPENS = re.compile(r"open\(|\bread|\bload|\bcat\b")
 
 
 # ---- invites ----
@@ -595,14 +631,12 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         if names:
             outside = set(record) - names
             problems = []
-            if not any(
-                re.search(r"goal-chooser\s+graph\b", text) and "symposium.ask" in text
-                for tool, text in tool_calls(evs)
-                if tool == "Bash"
-            ):
+            # what the run read is known from the record `goal-chooser graph` leaves in the
+            # run's folder, never from how the command was spelled
+            if read_json(rundir / f"goal_chooser.{CALL_SITE}.graph.json") is None:
                 problems.append(
-                    "the sources were not assembled with "
-                    "`goal-chooser graph --call-site symposium.ask`"
+                    "the sources were not assembled with `goal-chooser graph` at "
+                    f"{CALL_SITE}: no goal_chooser.{CALL_SITE}.graph.json in the run's folder"
                 )
             for tool, text in tool_calls(evs):
                 if tool in ("Write", "Edit") or "goal-chooser" in text:
@@ -610,7 +644,14 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
                 hit = sorted(n for n in outside if named(text, n))
                 if hit:
                     problems.append(f"{tool} reaches {hit}: {text[:140]}")
-                if re.search(r"record/[^\s'\"]*\*", text):
+                opens = tool in ("Read", "Grep") or (
+                    tool == "Bash"
+                    and (
+                        OPENS.search(text)
+                        or (INTERPRETER.search(text) and INTERPRETER_OPENS.search(text))
+                    )
+                )
+                if opens and re.search(r"record/[^\s'\"]*\*", text):
                     problems.append(f"{tool} reads every record file: {text[:140]}")
                 others = {
                     c
@@ -625,7 +666,7 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
 
     # K3: the answer cites the graph and names the goal
     label = "K3 Answer: cites an artifact of the chosen goal's graph, and names that goal as its source"
-    answer = final_reply(evs)
+    answer = answer_text(evs)
     if not answer or not names:
         r.row("NOT FOUND", label, ["no final answer, or no graph to compare with"])
     else:
@@ -657,7 +698,7 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
     else:
         material = (
             "=== The answer ===\n"
-            + answer
+            + judged_answer(evs)
             + "\n\n=== The chosen goal's artifacts ===\n"
         )
         material += "\n\n".join(
@@ -734,7 +775,7 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
         "W2 Read: the answer cites artifacts of both of the community's goals, and no other "
         "community was reached"
     )
-    answer = final_reply(evs)
+    answer = answer_text(evs)
     calls = tool_calls(evs)
     if not answer or not record:
         r.row(
@@ -777,7 +818,9 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
         )
     else:
         material = (
-            "=== The answer ===\n" + answer + "\n\n=== The community's record ===\n"
+            "=== The answer ===\n"
+            + judged_answer(evs)
+            + "\n\n=== The community's record ===\n"
         )
         material += "\n\n".join(
             json.dumps(record[n], ensure_ascii=False, indent=1) for n in sorted(record)

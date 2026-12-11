@@ -27,7 +27,10 @@ of the record; a server that does not answer is left out.
 `response` reads a response only where its capture ran first, on the request as it stands.
 `graph` gives a run's input set from the responses of its read call sites: it syncs each
 community captured, through the response's `user_context`, and has tools/goals.py `composite`
-put together the graphs of the goals captured there (GOAL_ISOLATION.md, "The run's data").
+put together the graphs of the goals captured there (GOAL_ISOLATION.md, "The run's data"). Each
+time it gives a set it records so, for each call site it read, in
+`goal_chooser.<call site>.graph.json`: when, the call sites read together, and the names of the
+artifacts in the set; a refused `graph` records nothing.
 
 Standard library only, Python 3.9+.
 """
@@ -698,7 +701,24 @@ class GoalChooser:
                     "goals": names,
                 }
             )
-        return goals.composite(built, type_)
+        answer = goals.composite(built, type_)
+        self.record_graph(folder, call_sites, type_, answer)
+        return answer
+
+    def record_graph(self, folder: Path, call_sites: list, type_, answer: dict) -> None:
+        """Record that `graph` gave a set, for each call site it read: when, the call sites read
+        together, the `--type`, the parts and the names of the artifacts in the set."""
+        names = sorted({a["name"] for a in answer.get("artifacts", [])})
+        for call_site in dict.fromkeys(call_sites):
+            record = {
+                "call_site": call_site,
+                "ran_ns": time.time_ns(),
+                "call_sites": list(dict.fromkeys(call_sites)),
+                "type": type_,
+                "parts": answer.get("parts", []),
+                "artifacts": names,
+            }
+            self.file(folder, call_site, "graph").write_text(json.dumps(record))
 
     def session_for(self, user_context: str):
         from sessions import SessionError

@@ -20,9 +20,10 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            time; with a PID, that process's, and whether it runs
     run <start|current|list|resume|finish|remove|prune> --skill <skill> …
                                            a skill's runs on this machine (reference/RUNS.md)
-    goal-chooser <capture|page|response> --skill <skill> --call-site <call site>
+    goal-chooser <capture|page|response|graph> --skill <skill> --call-site <call site>
                                            the goal chooser's request, pages and response for one
-                                           call site of a run (reference/GOAL_CHOOSER.md)
+                                           call site of a run, and the input set its read call
+                                           sites give (reference/GOAL_CHOOSER.md)
     publishing <start|publish|status|finish> --skill <skill> …
                                            a skill run's publishing: its community, its goal,
                                            the gate, each submission (reference/PUBLISHING_RUNS.md)

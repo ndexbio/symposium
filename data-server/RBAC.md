@@ -38,7 +38,7 @@ succeeds when the caller holds it where the request acts.
 | `gate` | read every submission, accept one into the record, or reject it with a reply | the community |
 | `members` | invite people into the community; give and take away community roles; remove users; replace a user's lost key; flag a user's writes after a time; list and revoke any API key in the community | the community |
 | `export` | export the community, as a backup or to move it to another server | the community |
-| `communities` | list every community; create one, naming its first community admin; import an exported community; port a community's record from NDEx (port-ndex); store files without a quota | the whole server |
+| `communities` | list every community; create one, naming its first community admin; delete one, with everything in it; import an exported community; port a community's record from NDEx (port-ndex); store files without a quota | the whole server |
 | `delegate` | invite server admins, list the server-level users with their roles and pending invites, give or take away the `server-admin` role, and remove server-level users | the whole server |
 
 `inbox` is never reached through `read`, `write` or `manage`: submissions go in with `publish`,

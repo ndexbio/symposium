@@ -34,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
+import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -246,6 +247,21 @@ app.add_exception_handler(NotFound, _refusal(404))
 app.add_exception_handler(Forbidden, _refusal(403))
 app.add_exception_handler(Conflict, _refusal(409))
 app.add_exception_handler(Invalid, _refusal(400))
+
+
+@app.exception_handler(psycopg.errors.ForeignKeyViolation)
+async def _community_gone(request: Request, error):
+    """A write that raced the deletion of its community: 404, as a request after it gets.
+    Any other foreign-key failure is a fault, and stays one."""
+    name = request.path_params.get("community")
+
+    def gone() -> bool:
+        with db.connection() as conn:
+            return records.community_name(conn, name) is None
+
+    if name and valid_community(name) and await run_in_threadpool(gone):
+        return JSONResponse(body_for(404, f"no community '{name}'"), status_code=404)
+    raise error
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -1517,6 +1533,25 @@ def get_community(
         }
 
 
+@app.delete("/v1/communities/{community}", status_code=204)
+def delete_community(
+    caller: Annotated[Caller, Depends(authorize("deleteCommunity"))], community: str
+):
+    """Delete a community and everything in it: its record, files, users, keys, invites and
+    ports, in one transaction. Its stored payloads are marked purging, and the janitor frees
+    their bytes. Artifacts are never deleted one by one; only a whole community goes."""
+    with db.connection() as conn:
+        name = community_of(conn, community)
+        freed = records.delete_community(conn, name)
+    log.info(
+        "%s deleted community %s; the janitor frees %d payload(s)",
+        caller.handle,
+        name,
+        len(freed),
+    )
+    return Response(status_code=204)
+
+
 # ── API keys: a signed-in user issues keys for applications ─────────────────────────────────
 class ApiKeyIn(BaseModel):
     label: str = Field(min_length=1, max_length=200)
@@ -1974,7 +2009,14 @@ async def put_file(
     def commit():
         with db.connection() as conn:
             try:
-                records.claim_reservation(conn, file_id, handle)
+                try:
+                    records.claim_reservation(conn, file_id, handle)
+                except Conflict:
+                    # the community was deleted while the bytes streamed: as after it, 404
+                    conn.rollback()
+                    if records.community_name(conn, community) != community:
+                        refuse(404, f"no community '{community}'")
+                    raise
                 n, duplicate = commit_version(
                     conn,
                     community,

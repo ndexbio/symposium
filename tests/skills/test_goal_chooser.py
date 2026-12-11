@@ -871,7 +871,9 @@ def test_the_commands_table_names_capture_page_and_response():
     assert names == [
         "/symposium goal-chooser capture",
         "/symposium goal-chooser page --at <key>",
+        "/symposium goal-chooser page --community <host>/<community> [--at <key>]",
         "/symposium goal-chooser response",
+        "/symposium goal-chooser graph [--call-site <c> …] [--type <type>]",
     ]
     assert "live communities only" in rows[0] and "the first page of items" in rows[0]
 
@@ -1574,3 +1576,599 @@ def test_a_community_on_no_server_is_not_live(home, table, sessions, run_dir):
     assert answer["user_provided"]["communities"] == [
         {"community": "nowhere", "eligible": False}
     ]
+
+
+# ── graph: the run's input set from its read call sites ──────────────────────────────────
+def record_doc(name, type_, **header):
+    return {
+        "artifact": {
+            "name": name,
+            "type": type_,
+            "created": "2026-11-01T00:00:00+00:00",
+            **header,
+        },
+        "objects": [],
+        "relationships": [],
+    }
+
+
+SURVEY = "qa_member_principal_soil_drought_survey_goal_v1"
+SAMPLES = "qa_member_principal_soil_drought_samples_goal_v1"
+READER_GOAL = "reader_principal_soil_other_goal_v1"
+
+
+def field_lab_record():
+    """field_lab: a survey goal (this skill's) owning a table that cites a paper; a samples goal
+    (another skill's) owning its own table; a note no goal owns."""
+    return [
+        record_doc(
+            SURVEY, "ResearchGoal", skill=SKILL, mode="survey", short_name="survey"
+        ),
+        record_doc(
+            SAMPLES,
+            "ResearchGoal",
+            skill="another-skill",
+            mode="collect",
+            short_name="samples",
+        ),
+        record_doc("qa_member_paper_v1", "ScientificPublication", authors=["x"]),
+        record_doc(
+            "qa_member_survey_table_v1",
+            "Data",
+            serves_goals=[f"@{SURVEY}"],
+            inputs=["@qa_member_paper_v1"],
+        ),
+        record_doc("qa_member_samples_table_v1", "Data", serves_goals=[f"@{SAMPLES}"]),
+        record_doc("qa_member_loose_note_v1", "Data"),
+    ]
+
+
+def other_lab_record():
+    return [
+        record_doc(
+            READER_GOAL, "ResearchGoal", skill=SKILL, mode="survey", short_name="other"
+        ),
+        record_doc("reader_other_table_v1", "Data", serves_goals=[f"@{READER_GOAL}"]),
+    ]
+
+
+class Syncing(Symposium):
+    """Also stands in for `/symposium sync`: it writes each community's record copy into the
+    session's `record/`, and records which sessions it synced."""
+
+    def __init__(self, sessions, records, failing_sync=(), **kw):
+        super().__init__(**kw)
+        self.sessions_ = sessions
+        self.records = records
+        self.failing_sync = set(failing_sync)
+        self.synced = []
+
+    def __call__(self, argv):
+        if argv[:1] != ["sync"]:
+            return super().__call__(argv)
+        context = argv[argv.index("--user-context") + 1]
+        self.synced.append(context)
+        if context in self.failing_sync:
+            return 1, {"error": "the data server did not answer"}
+        session, _ = self.sessions_.selected(["--user-context", context])
+        record = session.directory / "record"
+        record.mkdir(parents=True, exist_ok=True)
+        for d in self.records[context]:
+            (record / f"{d['artifact']['name']}.json").write_text(json.dumps(d))
+        return 0, {"synced": context}
+
+
+def graphed(
+    home,
+    table,
+    sessions,
+    run_dir,
+    saved,
+    call_sites=("review.sources",),
+    more=(),
+    symposium=None,
+):
+    """Save each (call site, request, response), capture each, then run graph."""
+    symposium = symposium or Syncing(
+        sessions,
+        {
+            "field_lab/qa_member": field_lab_record(),
+            "other_lab/reader": other_lab_record(),
+        },
+    )
+    for call_site, request, response in saved:
+        save(run_dir, call_site, "request", request)
+        code, answer = chooser(
+            ["capture", "--skill", SKILL, "--call-site", call_site],
+            home,
+            table,
+            sessions,
+            symposium,
+        )
+        assert code == 0, answer
+        save(run_dir, call_site, "response", response)
+    argv = ["graph", "--skill", SKILL]
+    for c in call_sites:
+        argv += ["--call-site", c]
+    return chooser([*argv, *more], home, table, sessions, symposium), symposium
+
+
+def answer_for(call_site, *communities):
+    return {
+        "call_site": call_site,
+        "status": "captured",
+        "communities": list(communities),
+    }
+
+
+def community(name, context, scope, goals=()):
+    return {
+        "community": name,
+        "new": False,
+        "user_context": context,
+        "goals_scope": scope,
+        "goals": [
+            {"name": g, "title": "", "created": "2026-11-01T00:00:00+00:00"}
+            for g in goals
+        ],
+    }
+
+
+def test_graph_of_chosen_goals_is_their_graphs_and_nothing_else(
+    home, table, sessions, run_dir
+):
+    (code, out), sym = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            )
+        ],
+    )
+    assert code == 0, out
+    names = {a["name"] for a in out["artifacts"]}
+    assert names == {SURVEY, "qa_member_survey_table_v1", "qa_member_paper_v1"}
+    assert {a["key"] for a in out["artifacts"]} == {f"{HOST_A}/field_lab"}
+    assert out["parts"] == [
+        {
+            "key": f"{HOST_A}/field_lab",
+            "community": "field_lab",
+            "user_context": "field_lab/qa_member",
+            "goals_scope": "chosen",
+            "goals": [SURVEY],
+        }
+    ]
+    assert sym.synced == ["field_lab/qa_member"]
+
+
+def test_graph_of_every_goal_uses_the_requests_filter(home, table, sessions, run_dir):
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "every"),
+                ),
+            )
+        ],
+    )
+    assert code == 0, out
+    # only the survey goal carries skill=example-skill and mode=survey
+    assert out["parts"][0]["goals"] == [SURVEY]
+    assert "qa_member_samples_table_v1" not in {a["name"] for a in out["artifacts"]}
+
+
+def test_graph_of_a_community_captured_whole_is_everything_in_it(
+    home, table, sessions, run_dir
+):
+    whole = {**SOURCES, "goals_per_community": "none"}
+    whole.pop("goal_filter")
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                whole,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "none"),
+                ),
+            )
+        ],
+    )
+    assert code == 0, out
+    assert len(out["artifacts"]) == len(field_lab_record())
+    assert out["parts"][0]["goals"] is None and out["parts"][0]["goals_scope"] == "none"
+
+
+def test_graph_of_several_call_sites_is_one_set(home, table, sessions, run_dir):
+    prior = {**SOURCES, "call_site": "review.prior"}
+    (code, out), sym = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            ),
+            (
+                "review.prior",
+                prior,
+                answer_for(
+                    "review.prior",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                    community("other_lab", "other_lab/reader", "chosen", [READER_GOAL]),
+                ),
+            ),
+        ],
+        call_sites=("review.sources", "review.prior"),
+    )
+    assert code == 0, out
+    pairs = [(a["community"], a["name"]) for a in out["artifacts"]]
+    assert len(pairs) == len(set(pairs))
+    assert ("other_lab", "reader_other_table_v1") in pairs
+    assert [p["community"] for p in out["parts"]] == ["field_lab", "other_lab"]
+    assert sorted(sym.synced) == ["field_lab/qa_member", "other_lab/reader"]
+
+
+def graph_record(run_dir, call_site):
+    path = run_dir / f"goal_chooser.{call_site}.graph.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def test_graph_records_the_set_it_gave_for_its_call_site(
+    home, table, sessions, run_dir
+):
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            )
+        ],
+    )
+    assert code == 0, out
+    record = graph_record(run_dir, "review.sources")
+    assert record["call_site"] == "review.sources"
+    assert record["call_sites"] == ["review.sources"]
+    assert record["artifacts"] == sorted({a["name"] for a in out["artifacts"]})
+    assert record["parts"] == out["parts"] and record["type"] is None
+    assert isinstance(record["ran_ns"], int) and record["ran_ns"] > 0
+
+
+def test_graph_of_several_call_sites_records_each(home, table, sessions, run_dir):
+    prior = {**SOURCES, "call_site": "review.prior"}
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            ),
+            (
+                "review.prior",
+                prior,
+                answer_for(
+                    "review.prior",
+                    community("other_lab", "other_lab/reader", "chosen", [READER_GOAL]),
+                ),
+            ),
+        ],
+        call_sites=("review.sources", "review.prior"),
+    )
+    assert code == 0, out
+    for site in ("review.sources", "review.prior"):
+        record = graph_record(run_dir, site)
+        assert record["call_site"] == site
+        assert record["call_sites"] == ["review.sources", "review.prior"]
+        assert "reader_other_table_v1" in record["artifacts"]
+
+
+def test_a_refused_graph_records_nothing(home, table, sessions, run_dir):
+    saved = [
+        (
+            "review.sources",
+            SOURCES,
+            answer_for(
+                "review.sources",
+                community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+            ),
+        )
+    ]
+    failing = Syncing(sessions, {}, failing_sync=["field_lab/qa_member"])
+    (code, _), _ = graphed(home, table, sessions, run_dir, saved, symposium=failing)
+    assert code == 1 and graph_record(run_dir, "review.sources") is None
+    output = {
+        **SOURCES,
+        "call_site": "review.output",
+        "access": "publish",
+        "communities": "exactly_one",
+        "goals_per_community": "none",
+    }
+    output.pop("goal_filter")
+    (code, _), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.output",
+                output,
+                answer_for(
+                    "review.output",
+                    community("field_lab", "field_lab/qa_member", "none"),
+                ),
+            )
+        ],
+        call_sites=("review.output",),
+    )
+    assert code == 1 and graph_record(run_dir, "review.output") is None
+
+
+def test_graph_refuses_a_publish_call_site(home, table, sessions, run_dir):
+    output = {
+        **SOURCES,
+        "call_site": "review.output",
+        "access": "publish",
+        "communities": "exactly_one",
+        "goals_per_community": "none",
+    }
+    output.pop("goal_filter")
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.output",
+                output,
+                answer_for(
+                    "review.output",
+                    community("field_lab", "field_lab/qa_member", "none"),
+                ),
+            )
+        ],
+        call_sites=("review.output",),
+    )
+    assert code == 1 and "publish into" in out["error"]
+
+
+def test_graph_refuses_an_uncaptured_or_invalid_response(
+    home, table, sessions, run_dir
+):
+    save(run_dir, "review.sources", "request", SOURCES)
+    code, out = chooser(
+        ["graph", "--skill", SKILL, "--call-site", "review.sources"],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 1 and "no response" in out["error"]
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                {"call_site": "review.sources", "status": "done"},
+            )
+        ],
+    )
+    assert code == 1 and "invalid" in out["error"]
+    code, out = chooser(["graph", "--skill", SKILL], home, table, sessions)
+    assert code == 1 and "--call-site" in out["error"]
+
+
+def test_graph_reports_a_failed_sync_and_a_goal_not_in_the_copy(
+    home, table, sessions, run_dir
+):
+    saved = [
+        (
+            "review.sources",
+            SOURCES,
+            answer_for(
+                "review.sources",
+                community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+            ),
+        )
+    ]
+    failing = Syncing(sessions, {}, failing_sync=["field_lab/qa_member"])
+    (code, out), _ = graphed(home, table, sessions, run_dir, saved, symposium=failing)
+    assert code == 1 and "sync of field_lab/qa_member failed" in out["error"]
+    stale = Syncing(sessions, {"field_lab/qa_member": other_lab_record()})
+    (code, out), _ = graphed(home, table, sessions, run_dir, saved, symposium=stale)
+    assert code == 1 and SURVEY in out["error"]
+
+
+def test_graph_with_type_keeps_one_type(home, table, sessions, run_dir):
+    (code, out), _ = graphed(
+        home,
+        table,
+        sessions,
+        run_dir,
+        [
+            (
+                "review.sources",
+                SOURCES,
+                answer_for(
+                    "review.sources",
+                    community("field_lab", "field_lab/qa_member", "chosen", [SURVEY]),
+                ),
+            )
+        ],
+        more=("--type", "Data"),
+    )
+    assert code == 0, out
+    assert {a["type"] for a in out["artifacts"]} == {"Data", "ResearchGoal"}
+
+
+# ── zero or more goals per community: the communities first, then each one's goals ──────
+ZERO_OR_MORE = {**ANY_SKILL, "goals_per_community": "zero_or_more"}
+FIELD, OTHER = f"{HOST_A}/field_lab", f"{HOST_A}/other_lab"
+
+
+def zero_or_more_offer(home, table, sessions, run_dir, request=None):
+    """field_lab holds two goals; other_lab is live and holds none."""
+    symposium = Symposium(
+        served={"field_lab/qa_member": [TITLED, UNTITLED_GOAL], "other_lab/reader": []}
+    )
+    answer, _ = offer(
+        home, table, sessions, run_dir, request or ZERO_OR_MORE, symposium
+    )
+    return answer
+
+
+def record(run_dir):
+    return json.loads((run_dir / "goal_chooser.review.goals.capture.json").read_text())
+
+
+def paged(home, table, sessions, *more):
+    return chooser(
+        ["page", "--skill", SKILL, "--call-site", "review.goals", *more],
+        home,
+        table,
+        sessions,
+    )
+
+
+def test_zero_or_more_offers_every_live_community_first_and_keeps_the_pairs(
+    home, table, sessions, run_dir
+):
+    answer = zero_or_more_offer(home, table, sessions, run_dir)
+    assert answer["page"]["display"] == f"- `{FIELD}`\n- `{OTHER}`\n"
+    saved = record(run_dir)
+    assert [c["key"] for c in saved["communities"]] == [FIELD, OTHER]
+    assert [i["goal"] for i in saved["items"]] == [
+        TITLED["artifact"]["name"],
+        UNTITLED_GOAL["artifact"]["name"],
+    ]
+    code, again = paged(home, table, sessions, "--at", FIELD)
+    assert code == 0 and again == answer["page"]
+
+
+def test_other_requests_record_no_community_list(home, table, sessions, run_dir):
+    zero_or_more_offer(home, table, sessions, run_dir, ANY_SKILL)
+    assert "communities" not in record(run_dir)
+
+
+def test_page_community_lists_one_communitys_goals_or_says_it_holds_none(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    code, field = paged(home, table, sessions, "--community", FIELD)
+    assert code == 0, field
+    assert field == page(record(run_dir)["items"])
+    assert {i["community"] for i in field["items"]} == {"field_lab"}
+    code, other = paged(home, table, sessions, "--community", OTHER)
+    assert code == 0, other
+    assert other["items"] == [] and other["next"] is None and other["prev"] is None
+    assert other["display"] == (
+        f"No goal in `{OTHER}` carries any properties (every research goal).\n"
+    )
+
+
+def test_page_community_refuses_an_unknown_community_and_another_kind_of_request(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    code, answer = paged(home, table, sessions, "--community", f"{HOST_A}/nowhere")
+    assert code == 1 and "no community keyed" in answer["error"]
+    zero_or_more_offer(home, table, sessions, run_dir, ANY_SKILL)
+    code, answer = paged(home, table, sessions, "--community", FIELD)
+    assert code == 1 and "page --community is for a request" in answer["error"]
+
+
+def test_a_community_named_with_no_matching_goal_is_found_where_zero_or_more(
+    home, table, sessions, run_dir
+):
+    named = {**ZERO_OR_MORE, "user_provided": {"communities": ["other_lab"]}}
+    answer = zero_or_more_offer(home, table, sessions, run_dir, named)
+    assert answer["problems"] == []
+    [entry] = answer["user_provided"]["communities"]
+    assert entry["eligible"] and entry["user_context"] == "other_lab/reader"
+    assert entry["goals"] == []
+
+
+def test_a_zero_or_more_response_takes_goals_chosen_and_a_community_with_none(
+    home, table, sessions, run_dir
+):
+    zero_or_more_offer(home, table, sessions, run_dir)
+    _, field = paged(home, table, sessions, "--community", FIELD)
+    pair = field["items"][0]
+    written = {
+        "call_site": "review.goals",
+        "status": "captured",
+        "communities": [
+            {
+                "community": "field_lab",
+                "user_context": pair["user_context"],
+                "new": False,
+                "goals_scope": "chosen",
+                "goals": [
+                    {
+                        "name": pair["goal"],
+                        "title": pair["title"],
+                        "created": pair["created"],
+                    }
+                ],
+            },
+            {
+                "community": "other_lab",
+                "user_context": "other_lab/reader",
+                "new": False,
+                "goals_scope": "every",
+                "goals": [],
+            },
+        ],
+    }
+    save(run_dir, "review.goals", "response", written)
+    code, read = chooser(
+        ["response", "--skill", SKILL, "--call-site", "review.goals"],
+        home,
+        table,
+        sessions,
+    )
+    assert code == 0 and read == written

@@ -13,7 +13,8 @@ info:
 
     **The record is read-only here.** Artifacts are immutable. A correction is a new Artifact
     that supersedes the old one, published through `POST /communities/{community}/submissions` and decided
-    by the gate. The API offers no update and no delete of a recorded Artifact.
+    by the gate. The API offers no update and no delete of a recorded Artifact; a server admin
+    may delete a whole community (`DELETE /communities/{community}`), never one of its Artifacts.
 
     **Canonical URLs.** Every resource carries a `url`: an absolute URL on the data server that
     names it whichever host asks. An address maps to a URL by a fixed rule (see
@@ -1098,6 +1099,36 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteCommunity
+      tags:
+      - communities
+      summary: Delete a community and everything in it
+      description: |
+        Deletes the community whole, in one transaction: its record, its files and their versions, its collections, its users with their keys, sessions and invites, and its ports. A write into the community in progress finishes first; one after answers 404. Its stored payloads are marked purging, and the janitor frees their bytes. Artifacts are never changed or deleted one by one: only a whole community goes. A link into it from another community stays as written, and answers 404. The name may be used again; the community created under it is a new one. 409 while a port of the community runs.
+
+        Grants: communities.
+
+        Authentication: session key.
+      x-grants:
+      - communities
+      x-session: true
+      x-bounded: one community
+      security:
+      - apiKey: []
+      parameters:
+      - $ref: '#/components/parameters/community'
+      responses:
+        '204':
+          description: The community, deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /communities/{community}/archive:
     get:
       operationId: exportCommunity

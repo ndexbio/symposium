@@ -26,5 +26,5 @@ dist/
 # the data server Makefile's pinned helm, kind and kubectl
 data-server/.tools/
 
-# the ask-the-record driven check's runs; local to the machine that made them
-tests/ask/driver/runs/
+# the Symposium skill's rehearsal runs; local to the machine that made them
+skills/symposium/rehearsal/runs/

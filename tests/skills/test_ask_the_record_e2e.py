@@ -128,7 +128,14 @@ def test_asking_the_record_lists_every_skills_goals_and_reads_the_chosen_graph(
     ]
     code, captured = command(["capture", *argv], sessions=sessions, symposium=symposium)
     assert code == 0, captured
-    first = captured["page"]
+    # zero or more goals per community: the communities first, then each one's goals
+    assert captured["page"]["display"] == f"- `{host}/demo`\n"
+    code, first = command(
+        ["page", *argv, "--community", f"{host}/demo"],
+        sessions=sessions,
+        symposium=symposium,
+    )
+    assert code == 0, first
     assert [(i["goal"], i["title"]) for i in first["items"]] == [
         (ONE, "Bile acids"),
         (TWO, ""),

@@ -52,11 +52,20 @@ def test_the_eight_steps_are_stated_in_order():
     assert "Asking the record: <the question in brief>" in FLAT
 
 
-def test_artifacts_are_read_from_the_record_copy_and_only_the_chosen_graphs():
-    assert "`graph --goal" in FLAT or "graph --goal <goal>" in FLAT
-    assert "`record/<name>.json`" in FLAT
-    assert "no literature or web search" in FLAT
-    assert "reads only the chosen goals' graphs and publishes nothing" in FLAT
+def test_artifacts_are_read_from_the_record_copy_and_only_the_sources_chosen():
+    assert "goal-chooser graph --skill symposium --call-site symposium.ask" in FLAT
+    assert "use its parts whose `goals_scope` is `chosen`" in FLAT
+    assert '"Reading the set", says: by Search, or by Iterate' in FLAT
+    assert (
+        "Its record copy, brought up to date in step 4, is `<directory>/record/`"
+        in FLAT
+    )
+    assert "Search it for the question's terms" in FLAT
+    assert "never the whole record at once" in FLAT
+    assert (
+        "reads only the sources chosen, each community as its goals' graphs or as its "
+        "whole record, and publishes nothing" in FLAT
+    )
 
 
 def test_a_link_into_another_community_is_named_not_read():
@@ -66,7 +75,10 @@ def test_a_link_into_another_community_is_named_not_read():
 
 def test_the_answer_cites_by_address_and_states_the_sources_twice():
     assert "cited by its address" in FLAT
-    assert "community, goal (its artifact name), its `skill`" in FLAT
+    assert (
+        'community, goal (its artifact name, or "whole record" for a community taken '
+        "with no goal), its `skill`" in FLAT
+    )
     assert "and its `title` where it carries one" in FLAT
     assert "State the sources table again" in FLAT
 
@@ -138,5 +150,5 @@ def test_step_four_syncs_before_the_sources_table_reads_each_goals_skill():
         "the sources in one table"
     )
     assert "its `skill` (read from the goal in the synced record copy)" in four
-    five = section("The steps").split("5. **Read only those goals' graphs.**", 1)[1]
+    five = section("The steps").split("5. **Read the sources**", 1)[1]
     assert "sync" not in five.split("6. **", 1)[0]

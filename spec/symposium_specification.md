@@ -75,7 +75,7 @@ Artifact types defined below specify their own required or optional properties i
 
 Members may publish Artifacts of types not defined in this specification.
 
-An **Artifact** is a data structure that is `published_by` a Member to the Community. Its required `created` property records the time at which it was published. A published Artifact is immutable: its content must never be changed; it can only be superseded by a new version published at a later time. The act of publication implies that the Member in some way takes *responsibility* for the Artifact.
+An **Artifact** is a data structure that is `published_by` a Member to the Community. Its required `created` property records the time at which it was published. A published Artifact is immutable: its content must never be changed; it can only be superseded by a new version published at a later time. A server may delete a whole Community, its record with it; an Artifact is never changed or deleted on its own. The act of publication implies that the Member in some way takes *responsibility* for the Artifact.
 
 An Artifact must also declare the version of this specification under which it was published, in a required `specification_version` property (string). Communities are expected to adopt revised versions of the specification over time, and an Artifact published under one version remains in the record unchanged once later versions are in use. Declaring the version allows a Member examining an older Artifact to recognize the rules under which it was constructed, and to interpret its structure accordingly rather than by the rules currently in force.
 

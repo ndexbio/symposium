@@ -2,13 +2,22 @@
 that are unique ignoring case, users homed in one community each, and server-level users that
 work in every community."""
 
+import os
+import threading
+
 import pytest
 from conftest import (
     Owner,
+    assert_consistent,
+    community_with,
     create_community,
     enroll,
+    file_headers,
     init_root,
+    psql,
     set_quota,
+    steward_of,
+    until_sql,
 )
 from harness import HTTP
 
@@ -163,3 +172,148 @@ def test_a_holder_of_communities_writes_without_quota(server, root):
     assert (
         root.at("comm1").put("comm1", "files", "big.bin", b"x" * 100).status_code == 201
     )
+
+
+# ── deleting a community ────────────────────────────────────────────────────────────────────
+def delete(server, caller, name):
+    return HTTP.delete(f"{server.url}/v1/communities/{name}", headers=caller.headers())
+
+
+def stored(owner, community, name, data: bytes) -> dict:
+    r = owner.put(community, "files", name, data)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def left_in(server, name: str) -> dict:
+    """What the database still holds of a community, by table."""
+    counts = {
+        "communities": f"SELECT count(*) FROM communities WHERE name = '{name}'",
+        "collections": f"SELECT count(*) FROM collections WHERE community = '{name}'",
+        "files": f"SELECT count(*) FROM files WHERE community = '{name}'",
+        "users": f"SELECT count(*) FROM users WHERE home = '{name}'",
+        "api_keys": f"SELECT count(*) FROM api_keys WHERE community = '{name}'",
+        "invites": f"SELECT count(*) FROM invites WHERE home = '{name}'",
+        "ports": f"SELECT count(*) FROM ports WHERE community = '{name}'",
+        "api_index_position": (
+            f"SELECT count(*) FROM api_index_position WHERE community = '{name}'"
+        ),
+    }
+    return {table: int(psql(server, sql)) for table, sql in counts.items()}
+
+
+def test_a_server_admin_deletes_a_community_whole(server, root):
+    _, owners = community_with(server, ("lyra",), community="gone")
+    lyra = owners["lyra"]
+    _, kept = community_with(server, ("vega",), community="kept")
+    vega = kept["vega"]
+    stored(lyra, "gone", "a.txt", b"gone's bytes")
+    stored(lyra, "gone", "b.txt", b"more of gone's bytes")
+    keep = stored(vega, "kept", "c.txt", b"kept's bytes")
+    app = lyra.issue("app")
+    root.at("gone").invite(
+        "pending",
+        [{"role": "community-member", "collections": ["*"]}],
+        community="gone",
+    )
+
+    assert delete(server, root, "gone").status_code == 204
+    assert (
+        HTTP.get(
+            f"{server.url}/v1/communities/gone", headers=root.headers()
+        ).status_code
+        == 404
+    )
+    listed = HTTP.get(f"{server.url}/v1/communities", headers=root.headers()).json()
+    assert [c["name"] for c in listed["communities"]] == ["kept"]
+    assert not any(left_in(server, "gone").values()), left_in(server, "gone")
+    # its users' keys are gone with it
+    me = HTTP.get(
+        f"{server.url}/v1/me", headers={"Authorization": f"Bearer {app['key']}"}
+    )
+    assert me.status_code == 401
+    # its payloads are purging, and the janitor frees their bytes
+    states = (
+        "SELECT string_agg(DISTINCT state, ',') FROM payloads WHERE community = 'gone'"
+    )
+    assert psql(server, states) == "purging"
+    assert server.sweep() == 0
+    assert psql(server, states) == "purged"
+    assert_consistent(server)
+    # the other community is untouched
+    assert vega.get(keep["file_id"], 1).content == b"kept's bytes"
+    assert delete(server, root, "gone").status_code == 404
+
+
+def test_a_deleted_name_names_a_new_community_when_created_again(server, root):
+    _, owners = community_with(server, ("lyra",), community="again")
+    stored(owners["lyra"], "again", "a.txt", b"the first community's")
+    assert delete(server, root, "again").status_code == 204
+
+    made = create(server, root, "again")
+    assert made.status_code == 201 and made.json()["created"] is True
+    files = HTTP.get(
+        f"{server.url}/v1/communities/again/collections/files/changes",
+        headers=root.headers(),
+    )
+    assert files.status_code == 200 and files.json()["items"] == []
+    # a handle of the deleted community is free again
+    lyra = Owner(server, "lyra", community="again")
+    assert enroll(root.at("again"), lyra, "again").status_code == 201
+    assert stored(lyra, "again", "a.txt", b"the second community's")[
+        "citation"
+    ].endswith("@v1")
+
+
+def test_deleting_takes_communities_and_waits_for_a_port_of_it(server, root):
+    steward = steward_of(server, "demo")
+    assert delete(server, steward, "demo").status_code == 403
+    assert delete(server, root, "nowhere").status_code == 404
+    psql(
+        server,
+        "INSERT INTO ports (community, requested_by, source) "
+        "VALUES ('demo', 'root', 'https://source.example.org')",
+    )
+    refused = delete(server, root, "demo")
+    assert refused.status_code == 409 and "port" in refused.json()["detail"]
+    assert left_in(server, "demo")["communities"] == 1
+    psql(server, "UPDATE ports SET state = 'failed' WHERE community = 'demo'")
+    assert delete(server, root, "demo").status_code == 204
+
+
+def test_an_upload_racing_the_deletion_answers_404(server, root):
+    _, owners = community_with(server, ("lyra",), community="race")
+    lyra = owners["lyra"]
+    data = os.urandom(3 * 1024 * 1024)
+    streaming, resume = threading.Event(), threading.Event()
+
+    def body():
+        yield data[: 1024 * 1024]
+        streaming.set()
+        resume.wait(60)
+        yield data[1024 * 1024 :]
+
+    answer = {}
+
+    def upload():
+        answer["r"] = HTTP.put(
+            f"{server.url}/v1/communities/race/collections/files/files/big.bin",
+            content=body(),
+            headers={**lyra.headers(), **file_headers(data), "If-None-Match": "*"},
+        )
+
+    t = threading.Thread(target=upload)
+    t.start()
+    assert streaming.wait(60)
+    # the name is reserved before any bytes stream
+    until_sql(
+        server,
+        "SELECT count(*) FROM files WHERE community = 'race' AND state = 'reserved'",
+        "1",
+        "the upload's reservation",
+    )
+    assert delete(server, root, "race").status_code == 204
+    resume.set()
+    t.join(120)
+    assert answer["r"].status_code == 404, answer["r"].text
+    assert_consistent(server)

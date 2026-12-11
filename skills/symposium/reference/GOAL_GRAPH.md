@@ -35,6 +35,9 @@ what an artifact is called — the same resolver the record browser draws with. 
 artifact in another community, by its data-server location, is reported beside the graph and
 not followed: that artifact is in another record.
 
+The record browser (`/symposium serve`) draws this graph on its Goals page, one per current
+goal, with every link derived among the artifacts in it.
+
 ## The commands
 
 Each reads the copy of the record its session keeps (`record/`, brought up to date by `sync`),
@@ -94,13 +97,47 @@ submission takes, the `publish` grant, as publishing role `principal`.
   is not named as above; a goal file unreadable,
   empty or holding another key; and passes a refusal from `publish` through.
 
+## A run's input set
+
+A run reads what its read call sites captured as one set, which
+`/symposium goal-chooser graph --skill <skill> --call-site <c> …` prints
+([`GOAL_CHOOSER.md`](GOAL_CHOOSER.md)); [`GOAL_ISOLATION.md`](GOAL_ISOLATION.md), "The run's data",
+says it is the whole of what the run reasons over. The graph module puts it together, in one place
+(`composite` in `tools/goals.py`), from one part per community captured:
+
+- a community whose goals were captured gives those goals' graph, as `graph` gives several goals
+  together;
+- a community captured whole gives every artifact in its record copy, with the relation
+  `community`.
+
+It prints `parts` (each community: its `key`, `<host>/<community>`, `community`, `user_context`,
+`goals_scope` and the `goals` taken, `null` for the whole community), `artifacts` (each as `graph`
+gives it, with its `key` and `community`: the same name in two communities stays two artifacts),
+`counts` by relation, `external_links` (each with the `key` of the community holding the link, and
+`in_set`: true where it names an artifact in the set) and `unresolved` (by community). A run never
+puts this set together itself from separate `graph` calls.
+
+**Reading the set.** `goal-chooser graph` prints an index of the set, not its content; each
+artifact's content is in its part's record copy, `<directory>/record/<name>.json`. Never read the
+whole set into context at once, and read only the files the index names. Read it one of two ways:
+
+- **Search,** where the work has terms to look for, such as a question's entities or a claim's
+  subject: search the files the index names for them, and read only those that match.
+- **Iterate,** where the work must weigh every artifact, such as an evidence review or a full
+  tally: take the index in batches of up to 10 artifacts; read a batch, write what it yields to a
+  working file in the run's folder, then take the next. What carries forward is the working file,
+  not the artifacts read.
+
 ## For a skill built on Symposium
 
 - Mark the skill's goals with `skill` ([the canonical form](../toolchain/tools/CANONICAL.md),
   "skill") and any properties of the skill's own, and find them with `goals --where`.
-- Read what a goal may draw on with `graph`; narrow it with `--type`, for example the
-  `ScientificPublication` artifacts a goal holds or cites.
-- Ask `provenance` only for the one artifact whose making matters; it is not part of the graph.
+- State each call site's goal isolation level ([`GOAL_ISOLATION.md`](GOAL_ISOLATION.md)) by
+  name, and read what a read call site captured with `goal-chooser graph`, the run's input set
+  above; narrow it with `--type`, for example the `ScientificPublication` artifacts the goals hold
+  or cite.
+- Ask `provenance` only for an artifact the level allows reading, and read nothing it names
+  further; it is not part of the graph.
 - Before closing a run, `check-goal` its goal.
 - A run's own goal is never superseded within the run: `publishing publish` refuses a second
   `ResearchGoal`. A goal is revised or withdrawn with `goal-supersede`, outside any run.

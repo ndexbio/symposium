@@ -17,7 +17,9 @@ process's pointer (`run start` writes it), and stops where this process holds no
 |---|---|---|
 | `/symposium goal-chooser capture` | the skill, at the call site | validates the saved request; reads each data server this machine holds sessions on once (below), live communities only; records that the call site was captured (`goal_chooser.<call site>.capture.json`: when, the request captured, and the whole list of items); prints the run's folder, the request, the first page of items (`page`, see "Pages"), each `user_provided` name checked against the whole list, any problem found, and the path the response goes to. The agent then holds the dialog below and writes the response |
 | `/symposium goal-chooser page --at <key>` | the agent, in the dialog | prints the page that begins at the item keyed `<key>`, cut from the capture record ("Pages"); refuses a key not in the list, and a call site not captured |
+| `/symposium goal-chooser page --community <host>/<community> [--at <key>]` | the agent, in a `zero_or_more` dialog's step 3 | prints that community's goals, a page of its pairs cut from the capture record, from the first unless `--at` names one; where it holds no matching goal, an empty page whose `display` says so ("Pages"); refuses a community not captured, and a request whose `goals_per_community` is not `zero_or_more` |
 | `/symposium goal-chooser response` | the skill, wherever it needs what was captured | reads a response only where its call site was captured first, on the request as it stands: refuses one written without `capture`, one written before its capture, and one whose request changed since; validates the saved response against the response schema and prints it; prints `{"call_site": "<call site>", "status": "absent"}` where none is saved, and an error naming each fault where the saved file is invalid |
+| `/symposium goal-chooser graph [--call-site <c> …] [--type <type>]` | the skill, to read what its read call sites captured | the run's input set ([`GOAL_ISOLATION.md`](GOAL_ISOLATION.md), "The run's data"): reads each call site's response as `response` does, and refuses a call site whose request has `access: "publish"`; syncs each community captured, through its `user_context`; takes its goals — the chosen ones (`goals_scope: chosen`), the current goals carrying the request's `skill` and `goal_filter` (`every`), or the whole community (`none`) — and prints their graphs as one set, from `composite` in the graph module ([`GOAL_GRAPH.md`](GOAL_GRAPH.md), "A run's input set"). Several `--call-site` give one set, each community once. A community to be created holds nothing and adds nothing. What it prints is an index of the set, not its content, read as [`GOAL_GRAPH.md`](GOAL_GRAPH.md), "Reading the set", sets out. Each time it gives a set, it records that it ran, for each call site it read, in `goal_chooser.<call site>.graph.json`: when (`ran_ns`), the call sites read together, the `--type`, the parts and the names of the artifacts in the set. A refused `graph` records nothing |
 
 ### What `capture` reads: the data server, never a record copy
 
@@ -40,15 +42,17 @@ one that refuses the call, is left out and named in `problems` as `<url>: <reaso
 ### Pages
 
 `capture` makes one list of items, the same way for every call site, and the dialog sees it a page
-at a time.
+at a time. Where `goals_per_community` is `zero_or_more`, it also makes a list of community items,
+which the dialog sees first; each community's pairs are then paged with `page --community`.
 
 - **Items.** Where the request asks for goals, one item per community and goal pair: its key
   `<host>/<community>/<goal>`, `host` (the host and port of its data server's URL), `community`,
   `user_context` (the session to use there), `goal`, `title` (empty where the goal carries none)
   and `created`. A community holding no matching goal gives no item. Where the request asks for
   none (`goals_per_community: "none"`), one item per live community: its key `<host>/<community>`,
-  `host`, `community` and `user_context`. A community name means a different community on each
-  data server: the same name on two hosts is two items.
+  `host`, `community` and `user_context`. Where it asks `zero_or_more`, both: the pairs, and a
+  community item per live community, a community holding no matching goal included. A community
+  name means a different community on each data server: the same name on two hosts is two items.
 - **Order.** Pairs whose goal carries a `title` first, then the rest; within each, newest `created`
   first, then by community, goal name and host. Communities by name, then host.
 - **A page**: `items`, up to 10 items in order, each with the fields above; `display`, the same items
@@ -56,8 +60,11 @@ at a time.
   `` - `<host>/<community>` — `<goal>` `` where the goal carries no title, or
   `` - `<host>/<community>` `` for a community item); `next`, the key of the item that begins the following page, or null on the last;
   `prev`, the key of the item that begins the page before, or null on the first. `capture` prints
-  the first page; `/symposium goal-chooser page --skill <skill> --call-site <call site> --at <key>`
-  prints any other.
+  the first page, of the community items where the request asks `zero_or_more`;
+  `/symposium goal-chooser page --skill <skill> --call-site <call site> --at <key>` prints any
+  other. `page --community <host>/<community>` prints the first page of one community's pairs, and
+  `--at <key>` with it any other; where the community holds no matching goal, its page has no
+  items, and its `display` says that no goal there carries what the request asks.
 - **In the dialog.** Show a page's `display` word for word. Where the user asks for more, run `page
   --at <next>`, or `--at <prev>` to go back, and show that page the same way. The user chooses from
   any page shown, or names a community or goal not yet shown, which is checked against the whole
@@ -104,16 +111,24 @@ Held by the agent, from what `capture` printed.
 2. **The items.** Show the first page's `display` word for word, under the request's `purpose`,
    adding nothing that ranks, groups or suggests, and page on as the user asks ("Pages"). The user
    chooses items, or names a community to be created where `new_community` allows.
-   `preset_communities` are entered already; the user keeps or removes each.
+   `preset_communities` are entered already; the user keeps or removes each. Where
+   `goals_per_community` is `zero_or_more`, the items are communities, and the user chooses
+   communities here.
 3. **Goals.** Where `goals_per_community` is `"none"`, this step is skipped and no goal is asked.
-   Otherwise the goals chosen are the pairs chosen, as many per community as
-   `goals_per_community` allows. Where exactly one goal matches and the request wants exactly one,
-   say it is the one used. Where no item matches, say so and offer what
+   Where it is `zero_or_more`, for each community chosen, run `page --community
+   <host>/<community>` and show its `display` word for word, paging on as the user asks; the user
+   chooses none, one or more of its goals, and a goal the prompt named is entered already. Where
+   it holds no matching goal, the user may take it with none, or what `when_no_matching_goals`
+   names. Otherwise the goals chosen are the pairs chosen, as many per community as
+   `goals_per_community` allows. Where exactly one goal matches and the request wants exactly
+   one, say it is the one used. Where no item matches, say so and offer what
    `when_no_matching_goals` names.
 4. **Another community**, where `communities` allows more than one, then steps 2 and 3 again.
 5. **Write the response** as one JSON object satisfying the response schema to the path `capture`
    printed, each chosen community's `user_context`, and each chosen goal's `name` (the item's
-   `goal`), `title` and `created`, copied from the chosen items. Where the user stops, write `{"call_site": "<call site>", "status": "cancelled"}`.
+   `goal`), `title` and `created`, copied from the chosen items. In a `zero_or_more` dialog, a
+   community with goals chosen has `goals_scope` `chosen`, and one with none, `every`. Where the
+   user stops, write `{"call_site": "<call site>", "status": "cancelled"}`.
 
 ## Request model
 
@@ -192,13 +207,14 @@ Response:
 **Capturing research goals of any skill, for asking the record.** Symposium's own call site,
 `symposium.ask` ([`ASK_THE_RECORD.md`](ASK_THE_RECORD.md)), run with `--skill symposium`. The
 request names no `skill`, so the goals listed are every `ResearchGoal` in the community, whichever
-skill opened it; here the user chose two, opened by two skills, one without a `title`. Request:
+skill opened it. Here the user chose two goals in `field_lab`, opened by two skills, one without a
+`title`, and took `other_lab` with no goal. Request:
 
 ```json
 {"call_site": "symposium.ask", "purpose": "the research goals your question draws on",
  "goal_filter": {}, "access": "read", "communities": "one_or_more", "new_community": false,
- "goals_per_community": "one_or_more",
- "when_no_matching_goals": "another community, or say the record holds nothing on it",
+ "goals_per_community": "zero_or_more",
+ "when_no_matching_goals": "take it whole, or another community",
  "user_provided": {}}
 ```
 
@@ -212,5 +228,7 @@ Response:
      "title": "Soil samples from the drought plots",
      "created": "2026-11-29T19:52:04Z"},
     {"name": "qa_member_principal_soil_drought_review_goal_v1", "title": "",
-     "created": "2026-11-30T10:12:41Z"}]}]}
+     "created": "2026-11-30T10:12:41Z"}]},
+  {"community": "other_lab", "user_context": "other_lab/reader",
+   "new": false, "goals_scope": "every", "goals": []}]}
 ```

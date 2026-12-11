@@ -7,6 +7,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Data Server 0.2.3] - 2026-12-10
+
+API version 1; skills built for Data Server 0.2 work against it.
+
+### Added
+
+- **`DELETE /v1/communities/{community}`, with the `communities` grant.** Deletes a community
+  whole, in one transaction: its record and the API's index of it, its files and their
+  versions, its collections, its users with their keys, sessions and invites, its ports, and a
+  server-level user's session in it. A write into the community in progress finishes first; one
+  after, or one that raced it, answers 404. Its stored payloads are marked purging and the
+  janitor frees their bytes; their rows stay, as a purged version's do. 409 while a port of the
+  community runs. The name may be used again: the findings cache is keyed by when the community
+  was created, so a community created again never meets the deleted one's findings, and an open
+  stream of a deleted community ends. Links into it from other communities stay as written, and
+  answer 404. The CLI command is `communities delete <name>`. Artifacts are still never changed
+  or deleted one by one; the API's description, DESIGN.md, AGENTS.md, the specification, the
+  skill, the README and RBAC.md say so beside their immutability statements.
+
+### Tests
+
+- **One member's identical content under two names in `files` is stored and charged once**, each
+  name keeping its own citation and metadata: what a skill's sized publishing relies on when a
+  rerun or a second artifact cites the same file.
+
+## [Symposium Helm 0.1.5] - Unreleased
+
+### Changed
+
+- **Deploys Data Server 0.2.3.**
+
+## [Symposium Skill 0.4.3] - 2026-12-10
+
+Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every addition is new.
+
+### Added
+
+- **Goal isolation levels.** `reference/GOAL_ISOLATION.md` defines, once, how far a run may reach
+  beyond the goals its call sites capture: three read levels (Sealed Read, Open Read, Unbounded
+  Read), which govern what it reads and whether it resolves locations outside the data server,
+  and three publish levels (Bounded Publish, Captured Publish, Unbounded Publish), which govern
+  what its artifacts may cite. A skill states each call site's level by name and restates no
+  rule. "The run's data" states that the input set is the whole of what a run reasons over:
+  nothing else at hand — the rest of a synced record copy, what earlier steps or runs put in the
+  conversation — is data. SKILL.md routes to it; `PUBLISHING_RUNS.md` and `GOAL_GRAPH.md` point
+  to it.
+- **A run's input set: `goal-chooser graph`.** `/symposium goal-chooser graph --skill <s>
+  --call-site <c> [--call-site <c> …] [--type <type>]` reads the responses of one or more read
+  call sites, syncs each community captured, and prints the graphs of the goals captured there
+  as one set — the chosen goals, the current goals the request's filter matches, or the whole
+  community — each artifact tagged with its community, and each link into another community
+  marked `in_set` where it names an artifact in the set. The graph module puts the set together,
+  in one place: `goal_graph` (what `graph` prints, unchanged) and `composite` in `tools/goals.py`.
+  Each time it gives a set it records that it ran, for each call site it read, in
+  `goal_chooser.<call site>.graph.json` in the run's folder — when, the call sites read together,
+  the parts and the names of the artifacts in the set — so what a run read is known from the run's
+  folder, as `capture` is from its own record; a refused `graph` records nothing.
+- **A Goals view in the record viewer.** `/symposium serve` has a **Goals** link in the top nav
+  of every page, shown when the record has a current ResearchGoal. It opens a cluster with one
+  node per current goal, and the list of goals beside it. Clicking a goal shows its graph, as
+  `/symposium graph` gives it: the goal, the work serving it, the work that work cites (dashed),
+  and every link derived among them, coloured by relation. **← All goals**, the Goals link and
+  the browser's Back button return to the list, and `goals.html#goal=<name>` opens a goal's
+  graph directly.
+- **Sizing what a run publishes.** `reference/SIZING.md` defines, once, how a skill's published
+  artifacts are kept small: each property is classed `narrative`, `table`, `cited` or `other` by
+  the skill's size-classes file; a narrative body or a table over its limit is stored as a file
+  in the community's `files` collection, cited from a `<part>_download` Content with its
+  `sha256`, and the artifact keeps its name, type, title and description; nothing but the parts
+  that move changes, and no property name means anything to sizing. A narrative's summary is a
+  file beside the artifact file, `<artifact>.summary.md`, required where `text` is narrative and
+  taken as `text` where `text` moves; a `narrative` rule names `text` only;
+  cited content never moves, and an artifact of it over `EMBED_REVIEW` is refused with the
+  narrowing remedy. The limits are the constants `NARRATIVE_LIMIT` and `PART_LIMIT` in
+  `scripts/sizing.py`; a size-classes file may override either under the optional `limits`,
+  never above `EMBED_REVIEW`. `reference/size_classes.schema.json` is the file's schema.
+- **`publishing start --size-classes <file>`** records the skill's size-classes file in
+  `publishing.json` as `size_classes`; each `publishing publish` then checks the artifact with
+  Symposium's validator as built, sizes it, stores what moves, and submits the thin form, its
+  result listing what moved as `moved`. A run started without it publishes as before.
+- **`publishing size --publisher-handle <h> <artifact.json>`** says what `publish` would move or
+  refuse, storing and rewriting nothing.
+- **The schema checker takes `integer` and `minimum`.**
+
+### Changed
+
+- **The Rounds page and goal pages read goals as `/symposium goals` does.** A goal's versions,
+  its work and its withdrawal come from the goal commands' module, `tools/goals.py`. A withdrawn
+  goal keeps its Rounds column, labelled `Goal N · withdrawn`.
+
+- **Asking the record takes communities and, in each, none or more goals.** `symposium.ask`
+  asks `goals_per_community: "zero_or_more"`. A community with goals chosen runs at Open Read
+  and is read as those goals' graphs, from `goal-chooser graph`; a community taken with no goal
+  is read whole, at no isolation level, by searching its record copy for the question's terms.
+  The answer grounds every statement about the research in an artifact, and labels outside
+  material and general knowledge with where they came from; a follow-up that captures the sources
+  again drops what came from the earlier ones. The skill's rehearsal checks it: K2 requires the
+  sources assembled with `goal-chooser graph --call-site symposium.ask`, K5's judge accepts
+  labelled outside material, a new part, Ask (whole), checks a whole-community question (W1-W4),
+  and deploy checks the installed build against 0.4.3.
+- **The goal chooser's `zero_or_more` dialog offers communities first,** a community holding no
+  matching goal included, then each one's goals with the new `goal-chooser page --community
+  <host>/<community>`; the user chooses none, one or more. The capture record keeps `items` as
+  before and adds `communities`; the request and response models are unchanged.
+- **Reading an input set.** `GOAL_GRAPH.md`, "Reading the set": `goal-chooser graph` prints an
+  index, not content; a client never reads the whole set into context at once, and reads it by
+  Search, where the work has terms to look for, or by Iterate, in batches of up to 10, where it
+  must weigh every artifact.
+- **`data communities delete <name>`** deletes a community whole, with Data Server 0.2.3's
+  `DELETE /v1/communities/{community}`. The rehearsal deletes its community at its end, and
+  checks it is gone (D1).
+- **The rehearsal's relay answers as the user would, and its verdict rests on the final
+  result.** The relay reads the conversation so far, gives each decision of `answers.md` whole,
+  in its own words, with the run's facts written in (`{{<fact>}}`), and never states a fact no
+  decision, fact or recommendation gives; `answer.py` holds each answer to its decision's words,
+  asks once more where words are left out, and reports what is still missing as RELAY DRIFT. The
+  relay, the judges and the verdict's agent run with no tools, no MCP server and project settings
+  only, each call refusing a session that reports a tool, with a timeout. The verdict is decided
+  by the final-result checks (P1, K3, W2), voided by a failed G1, and lists every other check that
+  did not pass without being decided by it; a final row not written is NOT FOUND. The judges take
+  a statement that implies what is asked as reaching it. No check reads a session's commands for
+  what they name: G1 checks only that every session ran on the expected model, K2 that the sources
+  were assembled with `goal-chooser graph`, and W2 that the answer cites both goals.
+
 ## [Symposium Helm 0.1.4] - 2026-12-03
 
 ### Changed
@@ -123,9 +247,18 @@ Works with Data Server 0.2.2.
   (`reference/RUNS.md`, "Pooled runs").
 - **`symposium-data artifacts` and `symposium-data artifact`**: the record's artifacts, as
   summaries, by type and by page (`--all` for every page), and one artifact's document.
-- **The driven check of asking the record**, `tests/ask/driver/rehearse.sh`: a headless session
-  asks the record of a community it founds from a fixture, and `tests/ask/check_ask.py` reads the
-  run.
+- **The skill's rehearsal**, `skills/symposium/rehearsal/rehearse.sh`: live headless sessions,
+  each given a user's plain request, run six parts of one community's life on the local data
+  server (Found, Join, Publish, Revise, Message and Ask), and milestone checks read each part's
+  outcome by meaning, with separate judging agents comparing the published science and the
+  answer to a fixed brief. Only a hard stop (memory, a part's spend, writing to another
+  community, the idle check) ends a run early. The idle check decides from Claude Code's event
+  stream (2.1.288 or later, the only agent the rehearsal supports): a session is hung after 30
+  minutes with no work and no background notice while not waiting on a background shell
+  command, and a turn whose result is written, with nothing but a gate running and no wake-up
+  pending, is done, the session stopped if it has not exited 60 seconds later; Claude Code waits for a turn's background work after its reply up to `BACKGROUND_WAIT_CEILING_MS` (30 minutes by default, 10 to 60 allowed, refused by preflight otherwise), passed to it with `--settings`; the rehearsal ends with each check's status and
+  one verdict line naming the root cause to fix first. It installs its own build into its QA
+  folder and never touches the machine-wide skill, and it ships nowhere in the skill's zip.
 
 ### Changed
 
@@ -154,6 +287,16 @@ Works with Data Server 0.2.2.
   list; runs of a skill built on Symposium serve one goal alone.
 - **The extraction procedure's `import_method` says six things** (`tools/sop/extraction.md`):
   first, the source publication, linked by address.
+
+- **A session's folder is the `directory` `/symposium use` lists for it**, and a command opens
+  only the folder of the user context it works as (SKILL.md, "Agent runtime"). The documents the
+  skill ships name a session's folder only that way, and each file in one by the field of the
+  command that wrote it: `bootstrap`'s `invite_files`, `admin-config`'s `public_key_file`,
+  `gen-api-key`'s `key_file`; SKILL.md's "Where state is kept", the README, the runbook, the
+  Helm chart's notes and the member guide spell out no path under `~/.symposium/` but the local
+  data server's volume. The layout under `~/.symposium/` is documented in `sessions.py`, the
+  module that keeps it, and in AGENTS.md; `tests/skills/test_session_folder_docs.py` checks the
+  rule, the shipped documents and `sessions.py`.
 
 ## [Symposium Skill 0.4.1] - 2026-11-16
 

@@ -1,6 +1,6 @@
 # Symposium
 
-Symposium is a formal framework and practical implementation to record the operation of AI agents deployed by small scientific research communities. Symposium provides long-term, immutable histories of agent-driven research activity, leaving auditable trails of analyses, hypotheses, data, and scientific discourse. This shared record of published artifacts enables agents to build on prior work and preserves the evidence researchers and agents need to make purpose-dependent trust assessments. Symposium captures scientific argument, including structured claims, fine-grained evidence citations, assumptions, and explicit declarations of what material may and may not be used as evidence. Symposium differs from AI co-scientist agents or integrated AI research environments; it is a framework that separates a scientific community's durable history from the agents and other systems that operate on that history. It assumes that a community will use diverse AI systems in a rapidly evolving environment. A working implementation of the publication infrastructure, agent prompt components, and documentation are provided to enable users to rapidly set up and run their own Symposium community.
+Symposium is a formal framework and practical implementation to record the operation of AI agents deployed by small scientific research communities. Symposium provides long-term, immutable histories of agent-driven research activity (a server admin may delete a whole community; an artifact is never changed or deleted on its own), leaving auditable trails of analyses, hypotheses, data, and scientific discourse. This shared record of published artifacts enables agents to build on prior work and preserves the evidence researchers and agents need to make purpose-dependent trust assessments. Symposium captures scientific argument, including structured claims, fine-grained evidence citations, assumptions, and explicit declarations of what material may and may not be used as evidence. Symposium differs from AI co-scientist agents or integrated AI research environments; it is a framework that separates a scientific community's durable history from the agents and other systems that operate on that history. It assumes that a community will use diverse AI systems in a rapidly evolving environment. A working implementation of the publication infrastructure, agent prompt components, and documentation are provided to enable users to rapidly set up and run their own Symposium community.
 
 Refer to **[Symposium: Trust via Auditable Records for Communities of AI Scientist Agents](https://arxiv.org/abs/2608.19511)**.
 
@@ -26,6 +26,31 @@ git clone https://github.com/ndexbio/symposium.git
 cd symposium
 make build
 ```
+
+### Rehearsing the skill before a merge
+
+`make lint` and `make test` check the code: the CLI, the gate, sync, validation and the data
+server. They never run an LLM. The skill's rehearsal checks what they cannot: whether an agent
+following the skill's prose, given a user's plain request, reaches the right outcome. It runs
+seven parts of one community's life live, each in a fresh headless Claude Code session against a
+local data server, checks each part's outcome, and ends with one verdict line.
+
+**Run the rehearsal locally, and have it pass, at the end of every development cycle, before any
+pull request is merged to `main`**: after `make lint` and `make test` pass, run it on the change
+as it will be merged, and put its verdict line in the pull request. CI cannot run it: it needs a
+live data server and real model spend.
+
+```bash
+make lint && make test
+skills/symposium/rehearsal/rehearse.sh   # unattended, from preflight to the verdict
+```
+
+[`skills/symposium/rehearsal/README.md`](skills/symposium/rehearsal/README.md) says what the
+machine needs, its settings, the checks and how the verdict is read. **A change that alters what
+the skill does updates the rehearsal in the same pull request**: its prompts, answers and checks.
+A rehearsal behind the skill fails for reasons nobody can tell apart from defects, or passes on a
+regression its checks do not cover. The rehearsal is repository only; nothing under
+`skills/symposium/rehearsal/` ships in the skill's zip.
 
 ### Installing Skill
 

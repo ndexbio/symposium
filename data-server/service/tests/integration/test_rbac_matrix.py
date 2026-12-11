@@ -20,6 +20,8 @@ from harness import HTTP
 SERVER_ADMIN = [{"role": "server-admin", "collections": None}]
 GATE_KEEPER = [{"role": "gate-keeper", "collections": None}]
 UNIQUE = itertools.count()
+# root's headers, for the throwaway community each "delete community" probe deletes
+ROOT: dict = {}
 
 # the status of each operation when allowed; a refused one answers 403
 OPERATIONS = {
@@ -32,14 +34,15 @@ OPERATIONS = {
     "list invites": 200,
     "export": 200,
     "list communities": 200,
+    "delete community": 204,
 }
 
 # who may do what: lyra owns c1
 ALLOWED = {
     "root": {"read c1", "write c1", "manage c1", "read record", "create collection",
-             "list invites", "export", "list communities"},
+             "list invites", "export", "list communities", "delete community"},
     "server-admin": {"read c1", "write c1", "manage c1", "read record", "create collection",
-                     "list invites", "export", "list communities"},
+                     "list invites", "export", "list communities", "delete community"},
     "community-admin": {"read c1", "write c1", "manage c1", "read record",
                         "create collection", "list invites", "export"},
     "gate-keeper": {"read c1", "read record"},
@@ -91,6 +94,14 @@ def operate(name: str, headers: dict, url: str, fid: str) -> int:
         return HTTP.get(f"{demo}/archive", headers=headers).status_code
     if name == "list communities":
         return HTTP.get(f"{url}/v1/communities", headers=headers).status_code
+    if name == "delete community":
+        made = HTTP.post(
+            f"{url}/v1/communities",
+            json={"name": f"t{n}", "admin": "boss"},
+            headers=ROOT["headers"],
+        )
+        assert made.status_code == 201, made.text
+        return HTTP.delete(f"{url}/v1/communities/t{n}", headers=headers).status_code
     raise AssertionError(name)
 
 
@@ -118,6 +129,7 @@ def world(server) -> tuple[dict, str]:
     ana = ServerUser(server, "ana")
     assert ana.register(issued.json()["invite"]).status_code == 201
     create_community(server, root, "other")
+    ROOT["headers"] = root.headers()
 
     def member(value):
         return [{"role": "community-member", "collections": value}]

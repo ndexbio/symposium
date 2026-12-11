@@ -32,20 +32,18 @@ of **grants**, the last two taking a **collection value** (`:*`, `:` or `:c1,c2`
 grant it takes. The procedures are in the data server's runbook, "Roles and access"
 ([`toolchain/data-server/RUNBOOK.md`](toolchain/data-server/RUNBOOK.md#8-roles-and-access)).
 
-**Sessions are kept by the skill**, under `~/.symposium/`, so a command works from any
-directory and nobody creates or enters one:
-
-| Directory | What it is |
-|---|---|
-| `~/.symposium/admin/admin/<handle>/` | a server-level user's server-wide session (`admin-config` for root, with root's public key file `admin_pub_<handle>.key`; `setup` for a server admin) |
-| `~/.symposium/admin/<community>/<handle>/` | a server-level user's session for a community: `bootstrap` or `use-community` makes it, and `bootstrap` writes the invite files there |
-| `~/.symposium/member/<community>/<handle>/` | a community user's session (member, observer, gate-keeper or community admin): `setup` makes it from the invite |
+**Sessions are kept by the skill** on this machine, so a command works from any directory and
+nobody creates or enters one. `admin-config` makes root's server-wide session; `setup` makes a
+server admin's from a server invite, and a community user's (member, observer, gate-keeper or
+community admin) from a community invite; `bootstrap` and `use-community` make a server-level
+user's session for a community. Each session's folder is the `directory` `/symposium use` lists
+for it.
 
 Each holds the session's context (with the access the server resolved for it), its copy of the record (`record/`) and its event log. `setup`, `bootstrap` and `use-community` make the session they create the current one for the agent session that runs them; `/symposium use <community> <handle>` switches to another (`/symposium use <handle>` for a server-wide one), and `/symposium use` alone lists them all, each with the `user_context` that names it. Every user has their own sessions, so root and a server admin can share a machine: `bootstrap`, `use-community` and `import` work as the server-level user of the current session, and `--handle <h>` names another. Every other command works in the session its `--user-context <user_context>` names, else the current session, else the machine's only one. Each agent session keeps its own current session, and any command can name another for itself, so several agents work on one machine side by side and one agent works as several members at once: [SKILL.md](SKILL.md#agent-runtime), "Agent runtime", has the rules for working in parallel, on one machine and across machines. Every command names the session it worked in (`session` in its JSON, or a first line `session: <community>/<handle>`). A command the session's roles do not allow names the sessions on this machine that hold the grant it takes. Relative paths you give a command are read from the directory you are in.
 
 - **Server admins:** `/symposium bootstrap --community-file community.json` creates the
   community with its first community admin, invites any members it lists, and writes their
-  invite files, one `<community>-<handle>.invite` each, in `~/.symposium/admin/<community>/<your handle>/`,
+  invite files, one `<community>-<handle>.invite` each, listed in its `invite_files`,
   to hand over out of band (never through a chat). Run it again at any time: it invites only
   who is not invited yet, and rewrites the invite files of everyone still waiting.
 - **Everyone invited:** `/symposium setup --invite-file <file>`. The invite carries the handle,
@@ -73,7 +71,7 @@ the community's record.
 | `/symposium validate [--role <role>] <artifact.json>` | The same checks as `publish`, submitting nothing (`publish --check`). |
 | `/symposium sync [--watch [--take-over]\|--messages\|--replies]` | Bring the session's `record/` up to date from the record, in the server's order, and list the gate's replies addressed to you and each Message whose `recipients` include you, once. `--messages` then lists every Message addressed to you, newest first, marking the ones not listed before. `--watch` repeats every `SYMPOSIUM_POLL` seconds (default 30). |
 | `/symposium gate [--dry-run\|--verify\|--rebuild\|--watch [--take-over]]` | `community-admin` or `gate-keeper`: decide every submission waiting in `inbox`: accept it into the record, where the server stamps its `created`, or reply to its submitter. Every `download` held on the data server is verified. `--dry-run` decides and changes nothing; `--verify` compares the session's `record/` with the record; `--rebuild` rebuilds the session's `record/`'s cursor and the gate's state from the server; `--watch` runs a pass every `SYMPOSIUM_POLL` seconds (default 30), reporting each one that accepts or rejects something, until stopped. |
-| `/symposium serve [<record dir>] [--port N]` | Browse the session's `record/` (or the record directory given) at `http://localhost:8760` (or `--port`), titled with the session's community (or `--title`) and rebuilt whenever it changes. It stops with an error when there is no the session's `record/`: run `sync` first. |
+| `/symposium serve [<record dir>] [--port N]` | Browse the session's `record/` (or the record directory given) at `http://localhost:8760` (or `--port`), titled with the session's community (or `--title`) and rebuilt whenever it changes. Its **Goals** page shows each current ResearchGoal; clicking one shows the goal's graph ([`GOAL_GRAPH.md`](reference/GOAL_GRAPH.md)), and `goals.html#goal=<name>` opens it directly. It stops with an error when there is no the session's `record/`: run `sync` first. |
 | `/symposium data <command> …` | Direct data work through the CLI: `put`, `get`, `version`, `delete`, `stat`, `versions`, `changes`, `find name\|hash\|meta`, `verify`, `collection list\|create\|set-public`, `owner whoami\|rotate`. `/symposium data <command> --help` shows its options. |
 | `/symposium access` | Your access roles and grants in this session, and the six roles. |
 | `/symposium --help [--check-min-version <version>]` | The commands, the data server image and the local data server. With `--check-min-version`, the minimum Symposium skill version a skill built on this one declares: `version_check`, first, says whether this skill meets it and, in its `statement`, what to do; a mismatch is a warning, and versions other than plain `MAJOR.MINOR.PATCH` are not compared ([`SKILL.md`](SKILL.md), "Get Help"). |
@@ -160,7 +158,7 @@ built for. Every new server starts **non-operational**, until its root key is in
   # Kubernetes: add `adminKey: {handle: <root>}` to values.yaml, then (it restarts the server)
   helm upgrade symposium-data oci://registry-1.docker.io/ndexbio/symposium-helm \
     --version <chart version> -n symposium -f values.yaml \
-    --set-file adminKey.publicKey=$HOME/.symposium/admin/admin/<root>/admin_pub_<root>.key
+    --set-file adminKey.publicKey=<public_key_file>   # the file admin-config names
   ```
 
   The server's status then reports `root` and that fingerprint. `--new-key` replaces root's

@@ -2,7 +2,9 @@
 
     publishing start   --skill <s> --community <c> --goal-name-property <p>
                        (--gate-handle <h> | --no-gate) [--goal-short-name <n>]
+                       [--role-types <file>] [--size-classes <file>]
     publishing publish --skill <s> --publisher-handle <h> [--role <role>] <artifact.json>
+    publishing size    --skill <s> --publisher-handle <h> <artifact.json>
     publishing status  --skill <s>
     publishing finish  --skill <s> --publisher-handle <h>
 
@@ -23,6 +25,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import sizing
 from goal_chooser import faults, load_schema, run_symposium
 from runs import SHORT_NAME, RunError, Runs, option, write_json
 
@@ -31,7 +34,7 @@ REFERENCE = SKILL / "reference"
 DOCUMENT = REFERENCE / "PUBLISHING_RUNS.md"
 SCHEMA = "publishing_schema.json"
 TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
-USAGE = "/symposium publishing <start|publish|status|finish> --skill <skill> …"
+USAGE = "/symposium publishing <start|publish|size|status|finish> --skill <skill> …"
 #: the flags each command takes beside `--skill`, as PUBLISHING_RUNS.md's Flags table lists them
 FLAGS = {
     "start": (
@@ -41,8 +44,10 @@ FLAGS = {
         "--no-gate",
         "--goal-short-name",
         "--role-types",
+        "--size-classes",
     ),
     "publish": ("--publisher-handle", "--role"),
+    "size": ("--publisher-handle",),
     "status": (),
     "finish": ("--publisher-handle",),
 }
@@ -79,6 +84,14 @@ def chartered_roles() -> set:
         for p in (TOOLCHAIN / "tools" / "roles").glob("*.md")
         if p.stem != "README"
     }
+
+
+def validator():
+    """tools/symposium_rules/validate.py: the validator the gate runs, and EMBED_REVIEW."""
+    sys.path.insert(0, str(TOOLCHAIN / "tools"))
+    from symposium_rules import validate
+
+    return validate
 
 
 def one_goal_checker():
@@ -212,8 +225,27 @@ class Publishing:
             )
         return {role: sorted(set(types)) for role, types in sorted(given.items())}
 
+    def size_classes(self, file) -> str | None:
+        """The size-classes file `--size-classes <file>` names, checked against its schema, as
+        a full path. None where the flag is not given."""
+        if file is None:
+            return None
+        path = str(Path(file).expanduser().resolve())
+        try:
+            sizing.load(path, validator().EMBED_REVIEW, REFERENCE)
+        except sizing.Refused as e:
+            self.refuse(**{"error": e.report["error"], **e.report})
+        return path
+
     def start(
-        self, community, prop, gate_handle, no_gate, short, types_file=None
+        self,
+        community,
+        prop,
+        gate_handle,
+        no_gate,
+        short,
+        types_file=None,
+        classes_file=None,
     ) -> dict:
         if not community or not prop:
             self.refuse("start takes --community <c> and --goal-name-property <p>")
@@ -223,6 +255,7 @@ class Publishing:
                 "and --no-gate (it runs on another): settle which with the user"
             )
         role_types = self.role_types(types_file)
+        size_classes = self.size_classes(classes_file)
         existing = self.state()
         if existing is not None:
             same = (
@@ -231,11 +264,13 @@ class Publishing:
                 and existing["gate_handle"] == (gate_handle or None)
                 and short in (None, existing["goal_short_name_default"])
                 and existing.get("role_types") == role_types
+                and existing.get("size_classes") == size_classes
             )
             if not same:
                 self.refuse(
                     "this run publishes as its publishing.json records: a different "
-                    "community, gate setting, short name or role types is a new run"
+                    "community, gate setting, short name, size classes or role types is a "
+                    "new run"
                 )
             return self.view(existing)
         readers = self.sessions_in(community)
@@ -282,6 +317,8 @@ class Publishing:
         }
         if role_types is not None:
             state["role_types"] = role_types
+        if size_classes is not None:
+            state["size_classes"] = size_classes
         self.save(state)
         return self.view(state)
 
@@ -313,13 +350,19 @@ class Publishing:
                 f"the artifact name {name} does not carry the short name {short}"
             )
         context = publisher.user_context()
+        sized = {}
+        if state.get("size_classes"):
+            self.symposium(["sync", "--user-context", context])
+            doc, moved = self.sized(state, doc, publisher, context, True, file)
+            Path(file).expanduser().write_text(json.dumps(doc, indent=2) + "\n")
+            sized = {"moved": moved}
         if is_goal:
             prop = state["goal_name_property"]
             if header.get("skill") != state["skill"] or header.get(prop) != short:
                 self.refuse(
                     f"the goal carries `skill` {state['skill']} and `{prop}` {short}"
                 )
-            return self.open_goal(state, doc, file, context, role)
+            return {**self.open_goal(state, doc, file, context, role), **sized}
         self.symposium(["sync", "--user-context", context])
         goals = one_goal_checker()
         record = goals.Record(publisher.directory / "record")
@@ -335,7 +378,122 @@ class Publishing:
         output = self.submit(context, role, file, state)
         if step == "finished":
             self.save({**state, "finished": False, "active_step": "ready"})
-        return {"artifact": name, "decision": "submitted", "publish_output": output}
+        return {
+            "artifact": name,
+            "decision": "submitted",
+            "publish_output": output,
+            **sized,
+        }
+
+    # ── sizing ──────────────────────────────────────────────────────────────────────────
+    def sized(self, state, doc, publisher, context, store, file) -> tuple:
+        """`doc`, read from `file`, sized as SIZING.md sets out -> (the thin artifact, the
+        `moved` list); its summary file is read beside `file`. With `store` false nothing is
+        stored or rewritten: the plan is returned as `moved`, each entry without a citation."""
+        validate = validator()
+        try:
+            classes = sizing.load(
+                state["size_classes"], validate.EMBED_REVIEW, REFERENCE
+            )
+            record = one_goal_checker().load_record(
+                Path(publisher.directory) / "record"
+            )
+            members = {
+                r["artifact"]["published_by"].lstrip("@")
+                for r in record
+                if r.get("artifact", {}).get("published_by")
+            } | {publisher.handle}
+            found = sizing.link_faults(doc, record, members, validate.validate)
+            if found:
+                raise sizing.Refused(
+                    f"{doc['artifact'].get('name')} fails Symposium's validator as built, "
+                    "before anything moves to a file: correct what it names",
+                    findings=found,
+                )
+            short = state["goal_short_name_default"]
+            if not store:
+                decided = sizing.plan(doc, classes, short, validate.EMBED_REVIEW, file)
+                return doc, [
+                    {**m, "file": sizing.file_name(doc["artifact"]["name"], m)}
+                    for m in decided["moves"]
+                ]
+
+            def lookup(name):
+                code, answer = self.symposium(
+                    [
+                        "data",
+                        "find",
+                        "name",
+                        "--collection",
+                        sizing.COLLECTION,
+                        "--name",
+                        name,
+                        "--user-context",
+                        context,
+                    ]
+                )
+                return answer if code == 0 and isinstance(answer, dict) else None
+
+            def put(path, name, metadata):
+                code, answer = self.symposium(
+                    [
+                        "data",
+                        "put",
+                        str(path),
+                        "--collection",
+                        sizing.COLLECTION,
+                        "--name",
+                        name,
+                        "--metadata",
+                        json.dumps(metadata),
+                        "--user-context",
+                        context,
+                    ]
+                )
+                if (
+                    code != 0
+                    or not isinstance(answer, dict)
+                    or "citation" not in answer
+                ):
+                    raise sizing.Refused(
+                        f"the data server did not store {name}", data_output=answer
+                    )
+                return answer
+
+            return sizing.size(
+                doc,
+                classes,
+                short,
+                validate.EMBED_REVIEW,
+                self.folder,
+                lookup,
+                put,
+                {"skill": state["skill"], "goal": state.get("published_goal_name")},
+                file,
+            )
+        except sizing.Refused as e:
+            self.refuse(**e.report)
+
+    def size(self, handle, file) -> dict:
+        """`publishing size`: what `publish` would move or refuse for this artifact, storing
+        and rewriting nothing."""
+        state = self.require_state()
+        if not handle or not file:
+            self.refuse("size takes --publisher-handle <h> and an artifact file")
+        if not state.get("size_classes"):
+            self.refuse("this run was started without --size-classes: nothing is sized")
+        try:
+            doc = json.loads(Path(file).expanduser().read_text())
+            doc["artifact"]["name"]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.refuse(f"{file} is not an artifact file ({e})")
+        publisher = self.holding(
+            state["community"], handle, "read", "--publisher-handle"
+        )
+        context = publisher.user_context()
+        self.symposium(["sync", "--user-context", context])
+        _, moves = self.sized(state, doc, publisher, context, False, file)
+        return {"artifact": doc["artifact"]["name"], "would_move": moves}
 
     def submit(self, context, role, file, state=None) -> str:
         """Symposium's `publish`, as `context`; for a role the run registered types for, with
@@ -565,12 +723,17 @@ def command(
                 "--no-gate" in args,
                 option(args, "--goal-short-name"),
                 option(args, "--role-types"),
+                option(args, "--size-classes"),
             )
         elif sub == "publish":
             answer = publishing.publish(
                 option(args, "--publisher-handle"),
                 option(args, "--role"),
                 positional(args),
+            )
+        elif sub == "size":
+            answer = publishing.size(
+                option(args, "--publisher-handle"), positional(args)
             )
         elif sub == "status":
             answer = publishing.status()

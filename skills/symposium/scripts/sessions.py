@@ -12,10 +12,28 @@ no community may take, holds the server-wide sessions):
                                                  invite)
     ~/.symposium/current/<pid>.json              each agent session's current session
 
+Beside the sessions, under the same `~/.symposium/`:
+
+    ~/.symposium/keys/                           the keystore (keystore.py): each user's key
+    ~/.symposium/gate/                           each community's gate locks (gate.py): one gate
+                                                 decides for a community at a time
+    ~/.symposium/data-server-local/              the local data server's state, mounted on its
+                                                 container's /apps (main.py, LOCAL_DIRECTORY)
+
 A session directory holds what a working directory holds for the CLI and the tools: the context
 (`.symposium/context.json`, with the access the server resolved for its user), the runtime
 record, the copy of the record (`record/`), the invite files and the event log. The skill runs
-every command in its session's directory.
+every command in its session's directory, so what a command writes lands there: `bootstrap`
+writes the invite files, one `<community>-<handle>.invite` each, in the server admin's session
+for the community; `admin-config` writes root's public key file, `admin_pub_<handle>.key`, in
+root's server-wide session; `gen-api-key` writes each key value to a 0600 file in the session's
+`api-keys/`.
+
+This layout is documented here, and in the repository's AGENTS.md, and nowhere the skill ships
+for an agent to read. Its documents name a session's folder only as the `directory` `use` lists
+for it, and each file in one by the field of the command that wrote it: `bootstrap`'s
+`invite_files`, `admin-config`'s `public_key_file`, `gen-api-key`'s `key_file`. A change to the
+layout is made here, in the paths below, and keeps those fields.
 
 `setup`, `bootstrap`, `use-community`, `import` and `admin-config` name their session
 themselves; `bootstrap`, `use-community` and `import` work as the server-level user named

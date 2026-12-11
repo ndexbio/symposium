@@ -2204,6 +2204,15 @@ def test_every_route_of_the_server_answers_as_the_contract_says(world, suite, cl
     gone = check("getFileContent", "GET", f"{file_url}/versions/1", viewer, status=410)
     assert gone.json()["code"] == "gone" and gone.json()["file_id"] == fid
 
+    # deleting a community: a throwaway one, whole
+    doomed = {"name": "doomed", "admin": "boss"}
+    check("createCommunity", "POST", "/communities", root, doomed, 201)
+    check("deleteCommunity", "DELETE", "/communities/doomed", lyra, status=403)
+    check("deleteCommunity", "DELETE", "/communities/doomed", status=401)
+    check("deleteCommunity", "DELETE", "/communities/doomed", root, status=204)
+    check("deleteCommunity", "DELETE", "/communities/doomed", root, status=404)
+    check("getCommunity", "GET", "/communities/doomed", root, status=404)
+
     hand_written = {
         op["operationId"]
         for _, _, op in OPERATIONS.values()

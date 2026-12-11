@@ -14,7 +14,8 @@ Symposium is a specification and toolchain for a **CommunityRecord**: an
 append-only graph in which members of a scientific community publish immutable
 Artifacts, and every claim is connected to the material it rests on. Nothing is
 ever edited or deleted. A correction is a new Artifact that supersedes the old
-one, and the old one stays.
+one, and the old one stays. A server admin may delete a whole community; its
+Artifacts are never changed or deleted one by one.
 
 `spec/symposium_specification.md` is the normative document. Everything under
 `tools/` is the reference implementation.
@@ -68,7 +69,8 @@ Role charters live in `tools/roles/<name>.md`, standing rules in
   files. A transcript is written down and kept; a secret pasted into one has
   been disclosed.
 - **Never edit or delete an accepted Artifact.** The record is append-only.
-  Publish a superseding Artifact instead.
+  Publish a superseding Artifact instead. Only a whole community is ever deleted,
+  by a server admin.
 - **Never edit anything under `~/.symposium/` by hand.** `setup` or
   `bootstrap` writes a session's context, and `sync` (or the gate) keeps its
   record copy. `~/.symposium/data-server-local/` is the local data server's
@@ -98,6 +100,13 @@ To check an artifact without publishing it:
 
 It runs the same validator the gate runs, against the current record, so a
 pass means the gate will accept. A rejection should be a surprise.
+
+Before a change to the skill is merged to `main`, run its rehearsal locally,
+`skills/symposium/rehearsal/rehearse.sh`, after `make lint` and `make test` pass, and have it pass:
+it is the only check that runs the skill live with an LLM, so the only one that shows the change
+works and nothing regressed ([README](README.md), "Rehearsing the skill before a merge"). A change
+that alters what the skill does updates the rehearsal in the same pull request. It costs real
+money: an agent runs it only when the user asks.
 
 ## Running a community
 

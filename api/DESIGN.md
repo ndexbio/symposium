@@ -104,7 +104,8 @@ the one Artifact resource. Their type-specific properties are documented on
   header properties, read as they are. `published_by` is permanent. That is why [Who a key acts as](#who-a-key-acts-as) ties
   a publishing key to one user.
 - **Immutability.** No operation changes or deletes a recorded Artifact. The only writes
-  are a submission into `inbox` and API keys.
+  are a submission into `inbox` and API keys. A server admin may delete a whole community
+  (`deleteCommunity`, with `communities`); Artifacts are never deleted one by one.
 
 ### The index
 
@@ -268,6 +269,7 @@ signed-in user's session key, so only a signed-in user invites, assigns, issues 
 | listCommunities | GET /communities | `communities` | ✓ |  |
 | createCommunity | POST /communities | `communities` | ✓ |  |
 | getCommunity | GET /communities/{community} | any key; the handler decides |  |  |
+| deleteCommunity | DELETE /communities/{community} | `communities` | ✓ |  |
 | exportCommunity | GET /communities/{community}/archive | `export` | ✓ |  |
 | listUsers | GET /communities/{community}/users | any key; the handler decides |  |  |
 | getUser | GET /communities/{community}/users/{handle} | any key; the handler decides |  |  |

@@ -127,6 +127,33 @@ def test_identical_content_is_stored_once(demo):
     assert_consistent(server)
 
 
+def test_one_members_identical_content_under_two_names_is_charged_once(server):
+    # what a skill's sized publishing relies on: a rerun, or a second artifact citing the same
+    # file, stores no second copy and spends no more quota, and each name keeps its own record
+    set_quota(server, 1000)
+    _, owners = community_with(server, ("lyra",))
+    lyra = owners["lyra"]
+    data = os.urandom(400)
+    a = lyra.put("demo", "files", "run_a.part.csv", data, {"artifact": "a"})
+    b = lyra.put("demo", "files", "run_b.part.csv", data, {"artifact": "b"})
+    assert a.status_code == 201 and b.status_code == 201, b.text
+    a, b = a.json(), b.json()
+    assert a["sha256"] == b["sha256"]
+    assert a["citation"] != b["citation"]
+    assert (a["name"], b["name"]) == ("run_a.part.csv", "run_b.part.csv")
+    assert lyra.stat(a["file_id"], 1).json()["metadata"] == {"artifact": "a"}
+    assert lyra.stat(b["file_id"], 1).json()["metadata"] == {"artifact": "b"}
+    assert lyra.get(b["file_id"], 1).content == data
+    assert (
+        psql(server, f"SELECT count(*) FROM payloads WHERE sha256 = '{a['sha256']}'")
+        == "1"
+    )
+    # charged once: 400 + 500 fits the quota, where 400 + 400 + 500 would not
+    assert lyra.put("demo", "files", "c.bin", os.urandom(500)).status_code == 201
+    assert lyra.put("demo", "files", "d.bin", os.urandom(200)).status_code == 413
+    assert_consistent(server)
+
+
 def test_versions_links_and_metadata_rules(demo):
     _, _, owners = demo
     lyra = owners["lyra"]

@@ -106,6 +106,63 @@ class Records:
             "SELECT name, created FROM communities ORDER BY lower(name)"
         ).fetchall()
 
+    def community_created(self, conn, community: str):
+        """When the community was created, or None: a community created again under a
+        deleted one's name has a later instant, so (name, created) names one community."""
+        row = conn.execute(
+            "SELECT created FROM communities WHERE name = %s", (community,)
+        ).fetchone()
+        return row["created"] if row else None
+
+    def delete_community(self, conn, community: str) -> list:
+        """Delete a community and everything in it, in the caller's transaction. Its
+        collections are locked first, so a write into the community in progress finishes
+        before, and one after finds no collection. Its stored payloads move to 'purging', for
+        the janitor to free their bytes; their rows stay, as a purged version's do. -> the ids of those payloads. A Conflict while a port of the
+        community runs."""
+        self.lock_community(conn, community)
+        conn.execute(
+            "SELECT 1 FROM collections WHERE community = %s ORDER BY name FOR UPDATE",
+            (community,),
+        )
+        if conn.execute(
+            "SELECT 1 FROM ports WHERE community = %s AND state = 'running'",
+            (community,),
+        ).fetchone():
+            raise Conflict(f"a port of '{community}' is running")
+        freed = [
+            r["id"]
+            for r in conn.execute(
+                "UPDATE payloads SET state = 'purging' "
+                "WHERE community = %s AND state = 'ready' RETURNING id",
+                (community,),
+            ).fetchall()
+        ]
+        users = "SELECT id FROM users WHERE home = %(c)s"
+        for statement in (
+            # the record API's index of the community
+            "DELETE FROM api_index WHERE community = %(c)s",
+            "DELETE FROM api_citations WHERE community = %(c)s",
+            "DELETE FROM api_index_position WHERE community = %(c)s",
+            # its files, their versions and its collections
+            "DELETE FROM versions WHERE file_id IN "
+            "(SELECT id FROM files WHERE community = %(c)s)",
+            "DELETE FROM files WHERE community = %(c)s",
+            "DELETE FROM collections WHERE community = %(c)s",
+            # its users' roles, and every key in the community: its users' and a server-level
+            # user's session there (a key's own role assignments go with it)
+            f"DELETE FROM role_assignments WHERE user_id IN ({users})",
+            f"DELETE FROM api_keys WHERE community = %(c)s OR user_id IN ({users})",
+            f"DELETE FROM user_keys WHERE user_id IN ({users})",
+            f"DELETE FROM invites WHERE home = %(c)s OR user_id IN ({users})",
+            "DELETE FROM challenges WHERE home = %(c)s",
+            "DELETE FROM users WHERE home = %(c)s",
+            "DELETE FROM ports WHERE community = %(c)s",
+            "DELETE FROM communities WHERE name = %(c)s",
+        ):
+            conn.execute(statement, {"c": community})
+        return freed
+
     def holds_files(self, conn, community: str) -> bool:
         row = conn.execute(
             "SELECT 1 FROM files WHERE community = %s LIMIT 1", (community,)

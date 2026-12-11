@@ -3,7 +3,8 @@
 Each case writes a record copy of a few artifacts and checks what `goals`, `graph`,
 `provenance` and `check-goal` print: every clause of the graph's definition
 (skills/symposium/reference/GOAL_GRAPH.md), reuse across goals, a shared community with a
-decoy, a link into another community, superseded versions, the filters, and the one-goal rule.
+decoy, a link into another community, superseded versions, the filters, the one-goal rule, and
+`composite`, the input set of several goals in several communities.
 """
 
 from __future__ import annotations
@@ -186,6 +187,23 @@ def revised_record(withdraw=None):
         docs.append(goal("m_member_alpha_goal_v3", skill="s", short_name="alpha", title="Second wording",
                          supersedes=[f"@{g2}"], supersedes_rationale=withdraw, published_by="@m_member"))
     return g1, g2, docs
+
+
+def case_record_from_artifacts(tmp):
+    """A Record built from artifacts already loaded gives what a Record of their folder gives:
+    the goals, their versions and each goal's graph."""
+    sub = tmp / "from_artifacts"
+    sub.mkdir(exist_ok=True)
+    _, g2, docs = revised_record(withdraw="Withdrawn by @m_member: answered elsewhere")
+    rec_dir = write(sub, docs)
+    by_dir = goals.Record(rec_dir)
+    by_list = goals.Record.from_artifacts(goals.load_record(rec_dir))
+    same = (
+        by_list.groups() == by_dir.groups()
+        and by_list.current() == by_dir.current()
+        and goals.goal_graph(by_list, [g2]) == goals.goal_graph(by_dir, [g2])
+    )
+    return same, f"groups {by_list.groups()}; current {[g['name'] for g in by_list.current()]}"
 
 
 def case_versions_of_one_type(tmp):
@@ -376,6 +394,87 @@ def case_errors(tmp):
     return ok, f"exit codes {(rc1, rc2, rc3, rc4)}"
 
 
+def part(tmp, key_community, docs, goals_, scope="chosen"):
+    sub = tmp / key_community
+    sub.mkdir(exist_ok=True)
+    return {"key": f"h:8790/{key_community}", "community": key_community,
+            "user_context": f"{key_community}/m", "goals_scope": scope,
+            "record": goals.Record(write(sub, docs)), "goals": goals_}
+
+
+def case_composite_goals_in_one_community(tmp):
+    """Two goals of one community in one part: their graphs together, each artifact once,
+    tagged with the community; the same as `graph` with both goals."""
+    docs = record_two_goals()
+    out = goals.composite([part(tmp, "lib", docs, [GOAL_A, GOAL_B])])
+    rc, plain = run_cmd(tmp / "lib" / "record", "graph", "--goal", GOAL_A, "--goal", GOAL_B)
+    names = [a["name"] for a in out["artifacts"]]
+    ok = (rc == 0 and names == [e["name"] for e in plain["artifacts"]]
+          and len(names) == len(set(names)) and {a["key"] for a in out["artifacts"]} == {"h:8790/lib"}
+          and out["parts"][0]["goals"] == [GOAL_A, GOAL_B])
+    return ok, f"names {names}"
+
+
+def case_composite_two_communities(tmp):
+    """Goals in two communities: one set, each artifact tagged with its community; the same
+    name in both stays two artifacts; a link into the other community is in the set when it
+    names an artifact there, and not when it names one outside."""
+    link = lambda c, a: {"name": "link", "type": "Content", "groundable": False,  # noqa: E731
+                         "location": f"http://h:8790/v1/communities/{c}/artifacts/{a}"}
+    one = [art(GOAL_A, "ResearchGoal"),
+           art("m_x_shared_name_v1", "Data", serves_goals=[f"@{GOAL_A}"],
+               objects=[link("two", "m_y_table_v1")]),
+           art("m_x_out_v1", "Data", serves_goals=[f"@{GOAL_A}"],
+               objects=[link("two", "m_y_hidden_v1")])]
+    two = [art(GOAL_B, "ResearchGoal"),
+           art("m_x_shared_name_v1", "Data", serves_goals=[f"@{GOAL_B}"]),
+           art("m_y_table_v1", "Data", serves_goals=[f"@{GOAL_B}"]),
+           art("m_y_hidden_v1", "Data")]
+    out = goals.composite([part(tmp, "one", one, [GOAL_A]), part(tmp, "two", two, [GOAL_B])])
+    pairs = sorted((a["community"], a["name"]) for a in out["artifacts"])
+    ins = {x["artifact"]: x["in_set"] for x in out["external_links"]}
+    ok = (("one", "m_x_shared_name_v1") in pairs and ("two", "m_x_shared_name_v1") in pairs
+          and ("two", "m_y_hidden_v1") not in pairs
+          and ins == {"m_y_table_v1": True, "m_y_hidden_v1": False}
+          and all(x["key"] == "h:8790/one" for x in out["external_links"]))
+    return ok, f"pairs {pairs}; in_set {ins}"
+
+
+def case_composite_shared_citation_once(tmp):
+    """An artifact two chosen goals both cite is in the set once."""
+    docs = [art(GOAL_A, "ResearchGoal"), art(GOAL_B, "ResearchGoal"),
+            art("m_p_paper_v1", "ScientificPublication", authors=["x"]),
+            art("m_a_note_v1", "Data", serves_goals=[f"@{GOAL_A}"], inputs=["@m_p_paper_v1"]),
+            art("m_b_note_v1", "Data", serves_goals=[f"@{GOAL_B}"], inputs=["@m_p_paper_v1"])]
+    out = goals.composite([part(tmp, "lib", docs, [GOAL_A, GOAL_B])])
+    paper = [a for a in out["artifacts"] if a["name"] == "m_p_paper_v1"]
+    return len(paper) == 1 and paper[0]["relation"] == "cited", f"paper rows {paper}"
+
+
+def case_composite_whole_community_and_type(tmp):
+    """A community captured whole gives every artifact in it, relation `community`; the type
+    filter keeps one type, and keeps the goals only where goals were chosen."""
+    docs = record_two_goals()
+    whole = goals.composite([part(tmp, "lib", docs, None, "none")])
+    rows = {a["name"]: a["relation"] for a in whole["artifacts"]}
+    typed = goals.composite([part(tmp, "lib", docs, None, "none")], "Data")
+    chosen = goals.composite([part(tmp, "lib2", docs, [GOAL_A])], "Data")
+    ok = (len(rows) == len(docs) and set(rows.values()) == {"community"}
+          and whole["parts"][0]["goals"] is None
+          and {a["type"] for a in typed["artifacts"]} == {"Data"}
+          and {a["type"] for a in chosen["artifacts"]} == {"Data", "ResearchGoal"})
+    return ok, f"whole {len(rows)} of {len(docs)}; typed {[a['name'] for a in typed['artifacts']]}"
+
+
+def case_composite_one_part_per_community(tmp):
+    docs = record_two_goals()
+    try:
+        goals.composite([part(tmp, "lib", docs, [GOAL_A]), part(tmp, "lib", docs, [GOAL_B])])
+    except ValueError as e:
+        return "repeat" in str(e), str(e)
+    return False, "two parts for one community were taken"
+
+
 CASES = [
     ("graph: owned by serves_goals; cited through inputs, used_models, extracted_from", case_owned_and_cited),
     ("graph: one hop only, nothing a cited artifact cites", case_one_hop_only),
@@ -383,6 +482,7 @@ CASES = [
     ("graph: a Ground's citation makes its artifact cited", case_ground_citation_cites),
     ("graph: supersedes and prose links do not make an artifact cited", case_supersedes_and_prose_do_not_cite),
     ("graph: an item once by its latest version; every version with --versions", case_superseded_versions_kept),
+    ("record: built from loaded artifacts, the same as from its folder", case_record_from_artifacts),
     ("versions: one type only; a merge joins; a branch listed once", case_versions_of_one_type),
     ("goals: by latest version, every version with --versions, --where in both", case_goals_by_latest_version),
     ("goals: a withdrawn goal left out, listed with --versions; the marker exactly", case_withdrawn_goal),
@@ -394,6 +494,11 @@ CASES = [
     ("check-goal: shared serves_goals and another goal's supersession refused", case_check_goal),
     ("the one-goal rule on one artifact before it is submitted", case_one_artifact),
     ("errors: unknown goal, not a goal, no goal, no record copy", case_errors),
+    ("composite: several goals of one community, as graph gives them", case_composite_goals_in_one_community),
+    ("composite: two communities; names kept apart; links in and out of the set", case_composite_two_communities),
+    ("composite: an artifact two goals cite, once", case_composite_shared_citation_once),
+    ("composite: a community captured whole; the type filter", case_composite_whole_community_and_type),
+    ("composite: one part per community", case_composite_one_part_per_community),
 ]
 
 

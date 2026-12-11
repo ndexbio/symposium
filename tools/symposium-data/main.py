@@ -333,6 +333,9 @@ class DataServer:
             "POST", "/v1/communities", body={"name": name, "admin": first_admin}
         )
 
+    def delete_community(self, name: str) -> dict:
+        return self.request("DELETE", f"/v1/communities/{urllib.parse.quote(name)}")
+
     def import_community(self, path: Path) -> dict:
         with open(path, "rb") as source:
             return self.request(
@@ -790,6 +793,12 @@ class Commands:
 
     def communities_list(self, _args) -> dict:
         return self.signed_in().communities()
+
+    def communities_delete(self, args) -> dict:
+        """Delete a community and everything in it. Its sessions on this machine stay; a
+        command through one then answers that the community does not exist."""
+        self.signed_in().delete_community(args.name)
+        return {"deleted": args.name}
 
     # ── invites ────────────────────────────────────────────────────────────────────────────
     def invite_file(self, server: DataServer, issued: dict) -> dict:
@@ -1531,6 +1540,14 @@ def build_parser(commands: Commands) -> argparse.ArgumentParser:
         help="the community admin's invite file; default <community>-<handle>.invite",
     )
     command(actions, "list", commands.communities_list, "list the communities")
+    p = command(
+        actions,
+        "delete",
+        commands.communities_delete,
+        "delete a community and everything in it: its record, files, users, keys and invites; "
+        "its stored bytes are freed by the janitor (refused while a port of it runs)",
+    )
+    p.add_argument("name", metavar="NAME", help="the community")
 
     p = command(
         sub,

@@ -356,6 +356,7 @@ class Publishing:
             doc, moved = self.sized(state, doc, publisher, context, True, file)
             Path(file).expanduser().write_text(json.dumps(doc, indent=2) + "\n")
             sized = {"moved": moved}
+        self.check_file_names(doc, state["community"], context)
         if is_goal:
             prop = state["goal_name_property"]
             if header.get("skill") != state["skill"] or header.get(prop) != short:
@@ -384,6 +385,31 @@ class Publishing:
             "publish_output": output,
             **sized,
         }
+
+    # ── the files an artifact cites ─────────────────────────────────────────────────────
+    def check_file_names(self, doc, community, context) -> None:
+        """Refuses `doc` where a Content cites a file in this community's `files` collection
+        stored under another name than `<artifact name>.<content name>` (SIZING.md, "Files").
+        A citation the data server gives no file for is left to the gate."""
+        artifact = doc["artifact"]["name"]
+        for o in doc.get("objects", []):
+            location = str(o.get("location") or "")
+            if not location.startswith(sizing.CITATION):
+                continue
+            code, stat = self.symposium(
+                ["data", "stat", location, "--user-context", context]
+            )
+            if code != 0 or not isinstance(stat, dict):
+                continue
+            fault = sizing.name_fault(artifact, o.get("name"), stat, community)
+            if fault:
+                self.refuse(
+                    fault,
+                    content=o.get("name"),
+                    location=location,
+                    stored_name=stat.get("name"),
+                    required_name=sizing.stored_name(artifact, o.get("name")),
+                )
 
     # ── sizing ──────────────────────────────────────────────────────────────────────────
     def sized(self, state, doc, publisher, context, store, file) -> tuple:

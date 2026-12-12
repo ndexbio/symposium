@@ -90,6 +90,16 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
 - **`publishing size --publisher-handle <h> <artifact.json>`** says what `publish` would move or
   refuse, storing and rewriting nothing.
 - **The schema checker takes `integer` and `minimum`.**
+- **Every file a run cites is named for its own artifact.** `reference/SIZING.md`, "Files", covers
+  every file a run stores and cites, not only a part that moves: each is stored in `files` as
+  `<artifact name>.<content name>.<extension>`, stored once, and cited with the citation and digest
+  the store returned for that name, so each Content of each artifact cites its own file.
+  `publishing publish` reads each data-server `location` of an artifact with `data stat` before it
+  submits it, and refuses a file in the community's `files` collection stored under another
+  artifact's or Content's name; a file in another collection or community, or a location off the
+  data server, is not judged there. The gate checks that a cited file exists, matches its digest
+  and predates the submission; this checks that it is the citing artifact's own. CANONICAL.md's
+  paragraph on a `download` held on the data server points to the rule.
 
 ### Changed
 

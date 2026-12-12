@@ -31,6 +31,8 @@ LIMITS = {"NARRATIVE_LIMIT": NARRATIVE_LIMIT, "PART_LIMIT": PART_LIMIT}
 
 SCHEMA = "size_classes.schema.json"
 COLLECTION = "files"
+#: a `location` that is a file version held on the data server
+CITATION = "symposium-data:"
 CLASSES = ("narrative", "table", "cited", "other")
 #: header properties (CANONICAL.md, the header) never move; `text` moves under a narrative rule
 HEADER = {
@@ -299,6 +301,29 @@ def link_faults(doc: dict, record: list, members: set, validate) -> list:
 
 def file_name(artifact: str, move: dict) -> str:
     return f"{artifact}.{move['part']}_download.{EXTENSION[move['class']]}"
+
+
+def stored_name(artifact: str, content: str) -> str:
+    """The name a file an artifact cites is stored under, before its extension (SIZING.md,
+    "Files")."""
+    return f"{artifact}.{content}"
+
+
+def name_fault(artifact: str, content: str, stat: dict, community: str):
+    """Why the file `stat` describes may not be cited from `content` of `artifact`, or None. A
+    file in this community's `files` collection is stored under `<artifact>.<content>`, with or
+    without an extension (SIZING.md, "Files"); a file anywhere else is not judged here."""
+    if stat.get("community") != community or stat.get("collection") != COLLECTION:
+        return None
+    required = stored_name(artifact, content)
+    name = str(stat.get("name") or "")
+    if name == required or name.startswith(f"{required}."):
+        return None
+    return (
+        f"{artifact}: `{content}` cites `{name}`, a file stored for another artifact or "
+        f"Content; store this artifact's own file as `{required}.<extension>` and cite it "
+        '(SIZING.md, "Files")'
+    )
 
 
 def thin(doc: dict, moves: list, summary, stored: dict) -> dict:

@@ -3,7 +3,7 @@ size-classes file against its schema, with its optional limits; each class's lim
 and one byte over; the thin form, which changes nothing but the parts it moves; the summary file;
 stored files reused or refused; and `publishing
 start --size-classes`, `publishing publish` and `publishing size` on the stand-ins of
-tests/skills/test_publishing.py, with `data find name` and `data put` added."""
+tests/skills/test_publishing.py, with `data find name`, `data put` and `data stat` added."""
 
 import importlib.util
 import json
@@ -149,6 +149,8 @@ class Store:
             "sha256": hashlib.sha256(body).hexdigest(),
             "name": name,
             "metadata": metadata,
+            "community": COMMUNITY,
+            "collection": "files",
         }
         self.files[name] = stat
         self.puts.append(name)
@@ -735,7 +737,8 @@ def test_link_faults_keeps_failures_and_leaves_out_size():
 
 # ── through `publishing` ─────────────────────────────────────────────────────────────────
 class DataSymposium(_pub.Symposium):
-    """The publishing suite's stand-in, with `data find name` and `data put` on `files`."""
+    """The publishing suite's stand-in, with `data find name`, `data put` and `data stat` on
+    `files`."""
 
     def __init__(self, record):
         super().__init__(record)
@@ -754,6 +757,10 @@ class DataSymposium(_pub.Symposium):
             metadata = json.loads(argv[argv.index("--metadata") + 1])
             assert argv[argv.index("--collection") + 1] == "files"
             return 0, self.store.store(Path(argv[2]), name, metadata)
+        if argv[:2] == ["data", "stat"]:
+            self.calls.append(argv)
+            found = [s for s in self.store.files.values() if s["citation"] == argv[2]]
+            return (0, found[0]) if found else (1, {"error": f"no version {argv[2]}"})
         return super().__call__(argv)
 
 
@@ -851,6 +858,8 @@ def test_publish_moves_a_large_table_stores_it_and_submits_the_thin_form(
         (symposium.record / f"{submitted['artifact']['name']}.json").read_text()
     )
     assert accepted == submitted
+    download = next(o for o in submitted["objects"] if o["name"] == "scores_download")
+    assert ["data", "stat", download["location"]] in [c[:3] for c in symposium.calls]
 
 
 def test_publish_refuses_an_artifact_the_rules_refuse(publishing, symposium, tmp_path):

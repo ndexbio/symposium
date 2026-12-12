@@ -83,15 +83,27 @@ that matches its topic and its name. A size is the UTF-8 bytes of one property.
 
 ## 6. Files
 
+Every file a run stores and cites follows these rules: a part that moves, and every other file
+an artifact cites from a Content (a table, a figure, the code an Analysis ran, a user's input
+file).
+
 - **Name:** `<artifact name>.<content name>.<extension>`, for example
-  `<artifact name>.text_download.md`. Artifact names are unique, so file names are, and each
-  carries the goal short name.
+  `<artifact name>.text_download.md`, or `<artifact name>.<content name>` for a file with no
+  extension. Artifact names are unique, so file names are, and each carries the goal short name;
+  each Content of each artifact cites its own file.
 - **Collection:** `files`, where the record's readers can read it.
 - **Metadata:** `{"skill", "goal", "artifact", "content"}`, so `find meta` lists a run's files.
 - **Stored once.** Before storing, the name is looked up: stored with the same content, it is
   reused; stored with other content, the artifact is refused, because a changed artifact is a new
-  `_v<N>`. The data server stores identical content once within a community whatever its name.
-- A copy of each file is written to `<run>/upload/` first.
+  `_v<N>`, which stores its files under its own name. The data server stores identical content
+  once within a community whatever its name.
+- **Cited as stored:** the Content's `location` and `sha256` are the citation and the digest the
+  store returned for that name.
+- A copy of each part that moves is written to `<run>/upload/` first.
+- **Checked before it is submitted.** `publishing publish` reads each data-server `location` of
+  the artifact with `/symposium data stat`; a file in this community's `files` collection stored
+  under another name than its artifact's and its Content's is refused. A file in another
+  collection or community, or a location off the data server, is not judged here.
 
 ## 7. Reading
 

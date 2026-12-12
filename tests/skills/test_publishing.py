@@ -3,7 +3,7 @@ and its state; the steps `open_goal` -> `ready` -> `finished`; the goal accepted
 waited on; `publish`'s checks on each artifact; `finish`; the state against its schema at every
 step; the document's tables against the commands. On a temporary home and `~/.symposium/`, an
 injected process table and clock, a record copy built here, and a stand-in for the /symposium
-commands `publishing` runs (access, sync, goals, publish, check-goal, data find and get)."""
+commands `publishing` runs (access, sync, goals, publish, check-goal, data find, stat and get)."""
 
 import contextlib
 import io
@@ -79,6 +79,7 @@ class Symposium:
         self.texts = {}
         self.decide = "accept"
         self.check_ok = True
+        self.stats = {}  # `data stat`: citation -> the version's metadata
 
     def accept(self, doc):
         name = doc["artifact"]["name"]
@@ -137,6 +138,9 @@ class Symposium:
                 if all(i["metadata"].get(k) == v for k, v in contains.items())
             ]
             return 0, {"items": items, "more": False}
+        if argv[0] == "data" and argv[1] == "stat":
+            found = self.stats.get(argv[2])
+            return (0, found) if found else (1, {"error": f"no version {argv[2]}"})
         if argv[0] == "data" and argv[1] == "get":
             out = flags[flags.index("--out") + 1]
             text = self.texts[argv[2]]
@@ -390,6 +394,98 @@ def test_an_artifact_published_after_finish_reopens_the_run(publishing, tmp_path
     assert code == 0
     state = publishing("status")[1]["publishing"]
     assert state["active_step"] == "ready" and state["finished"] is False
+
+
+# ── the files an artifact cites (SIZING.md, "Files") ─────────────────────────────────────
+TABLE = "qa_member_analyst_soil_drought_data_table_v1"
+OTHER = "qa_member_analyst_soil_drought_data_other_v1"
+
+
+def citing(tmp_path, *contents, name=TABLE):
+    """An artifact file whose Contents cite `contents`: (content name, location) pairs."""
+    doc = art(name, "Data", serves_goals=[f"@{GOAL}"])
+    doc["objects"] = [
+        {
+            "name": content,
+            "type": "Content",
+            "groundable": False,
+            "description": "a file",
+            "addressing_method": "The whole file.",
+            "location": location,
+            "access_method": f"/symposium data get {location}",
+        }
+        for content, location in contents
+    ]
+    path = tmp_path / f"{name}.json"
+    path.write_text(json.dumps(doc))
+    return str(path)
+
+
+def stored(symposium, n, name, community=COMMUNITY, collection="files"):
+    """A file version the stand-in's `data stat` gives -> its citation."""
+    citation = f"symposium-data:{n:08d}-0000-0000-0000-000000000000@v1"
+    symposium.stats[citation] = {
+        "citation": citation,
+        "name": name,
+        "community": community,
+        "collection": collection,
+    }
+    return citation
+
+
+def published(publishing, path):
+    return publishing("publish", "--publisher-handle", "qa_member", path)
+
+
+def test_a_file_stored_under_its_own_name_is_cited_with_or_without_an_extension(
+    publishing, symposium, tmp_path
+):
+    opened(publishing, tmp_path)
+    path = citing(
+        tmp_path,
+        ("results_download", stored(symposium, 1, f"{TABLE}.results_download.csv")),
+        ("code_download", stored(symposium, 2, f"{TABLE}.code_download")),
+    )
+    code, answer = published(publishing, path)
+    assert code == 0 and answer["decision"] == "submitted", answer
+    assert sum(c[:2] == ["data", "stat"] for c in symposium.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "stored_as",
+    [f"{OTHER}.results_download.csv", f"{TABLE}.counts_download.csv", "results.csv"],
+)
+def test_a_file_stored_for_another_artifact_or_content_is_refused(
+    publishing, symposium, tmp_path, stored_as
+):
+    opened(publishing, tmp_path)
+    citation = stored(symposium, 1, stored_as)
+    path = citing(tmp_path, ("results_download", citation))
+    code, answer = published(publishing, path)
+    assert (
+        code == 1 and "a file stored for another artifact or Content" in answer["error"]
+    )
+    assert answer["content"] == "results_download"
+    assert answer["stored_name"] == stored_as
+    assert answer["required_name"] == f"{TABLE}.results_download"
+    assert not any(c[0] == "publish" and path in c for c in symposium.calls)
+
+
+def test_a_file_elsewhere_or_a_web_location_is_not_judged_here(
+    publishing, symposium, tmp_path
+):
+    opened(publishing, tmp_path)
+    path = citing(
+        tmp_path,
+        ("download", "https://example.org/paper.pdf"),
+        ("a_download", stored(symposium, 1, "x.csv", collection="shared")),
+        ("b_download", stored(symposium, 2, "y.csv", community="other_library")),
+        ("c_download", "symposium-data:99999999-0000-0000-0000-000000000000@v1"),
+    )
+    code, answer = published(publishing, path)
+    assert code == 0 and answer["decision"] == "submitted", answer
+    stats = [c[2] for c in symposium.calls if c[:2] == ["data", "stat"]]
+    assert "https://example.org/paper.pdf" not in stats and len(stats) == 3
 
 
 def test_a_goal_with_no_decision_is_refused_then_waited_on_again(

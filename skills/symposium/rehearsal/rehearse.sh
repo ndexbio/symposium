@@ -308,13 +308,11 @@ summary() {
     cost=$(part_cost "$p"); total=$(py 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 2))' "$total" "$cost")
     say "  $p \$$cost"
   done
-  cost=$(cat "$R/judge-costs" 2>/dev/null || echo 0)
-  total=$(py 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 2))' "$total" "$cost")
-  say "  the judges \$$(py 'import sys; print(round(float(sys.argv[1]), 2))' "$cost"); total \$$total"
+  say "  total \$$total"
   if [ -f "$R/unlisted" ]; then say "UNLISTED answers:"; sed 's/^/  /' "$R/unlisted" | tee -a "$R/log"; fi
   if [ -f "$R/relay-drift" ]; then say "RELAY DRIFT (an answer that left out words of its decision):"; sed 's/^/  /' "$R/relay-drift" | tee -a "$R/log"; fi
   say ""
-  out=$(python3 "$here/verdict.py" --checks "$R/checks" --steps "$R/steps" --hard-stop "$hard_stop" 2>> "$R/log"); v=$?
+  out=$(python3 "$here/verdict.py" --checks "$R/checks" --hard-stop "$hard_stop" 2>> "$R/log"); v=$?
   say "VERDICT: $out"
   return $v
 }

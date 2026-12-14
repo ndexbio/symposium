@@ -13,7 +13,7 @@ together here; a key that names no decision is dropped, and its question is unli
 answer is held to its decision's words (canonical form): where words are left out the agent is
 asked once more, and what is still left out is reported as `drift`. Prints one JSON object:
 {"done", "keys", "answer", "unlisted", "drift", "cost_usd"}; writes the answer to --out unless
-done. judge.py and verdict.py ask their agents through ask().
+done.
 """
 
 import argparse

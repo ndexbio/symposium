@@ -44,11 +44,14 @@ that matches its topic and its name. A size is the UTF-8 bytes of one property.
 |---|---|---|---|
 | `narrative` | `text`, the body of an artifact that orients a reader; no other property | `NARRATIVE_LIMIT` | moves to `text_download` (`.md`), and `text` becomes the artifact's summary file ("The summary") |
 | `table` | a table: a property with a `<part>_csv` Content; a property without one is measured as `other` | `PART_LIMIT` | moves to `<part>_download` (`.csv`), and its `<part>_csv` Content is removed |
-| `cited` | content a Ground or a link addresses to the cell or the quotation | none of its own | never moves, because the gate checks a Ground on it to the cell; an artifact over `EMBED_REVIEW` is refused: narrow to the rows or the passages the claims turn on |
+| `cited` | content that exists to be cited, its size set by what the claims use: a copy of the rows a finding turns on, passages, a claim set | none of its own | never moves, because the gate checks a Ground on it to the cell; an artifact over `EMBED_REVIEW` is refused: narrow to the rows or the passages the claims turn on |
 | `other` | every other property | `PART_LIMIT` | never moves: refused, to be shortened |
 
 - **Header properties** (`name`, `type`, `title`, `description`, `serves_goals`, `inputs`, …)
   never move and are measured as `other`. `text` is the exception: a `narrative` rule moves it.
+- **A complete output is a table.** A table with one row for each thing evaluated or gathered,
+  its size set by the data, is classed `table`, never `cited`: narrowing it would drop rows the
+  record must hold.
 - **Nothing changes but what moves.** A property that does not move, and every Content but a
   moved table's `<part>_csv`, is published exactly as built. No property name has a meaning to
   sizing: a property named `summary`, like any other, is classed by the rules.
@@ -76,8 +79,11 @@ that matches its topic and its name. A size is the UTF-8 bytes of one property.
 - **The artifact is checked before anything moves.** Symposium's validator runs on the artifact
   as built, so a link in a body about to become a file is checked while the gate can still see
   it. A failure is refused, and nothing is stored.
-- **A link to a table that moved addresses its file:** `@<artifact>#<part>_download`, the whole
-  file. A row of it cannot be addressed.
+- **A Ground cites only `cited` content.** A table's cells are cited through a copy of the rows a
+  Ground needs: an artifact of the same goal, classed `cited`, linking back to the table; the
+  skill names it.
+- **A link to a table addresses its artifact as a whole**, `@<artifact>`, and names the rows it
+  means in its text, whether or not the table moved.
 - **What moved** is listed in the publish result as `moved`, one entry per part, so the links of
   an artifact built later can be written to match.
 

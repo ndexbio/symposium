@@ -83,6 +83,10 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
   narrowing remedy. The limits are the constants `NARRATIVE_LIMIT` and `PART_LIMIT` in
   `scripts/sizing.py`; a size-classes file may override either under the optional `limits`,
   never above `EMBED_REVIEW`. `reference/size_classes.schema.json` is the file's schema.
+  A complete output, one row for each thing evaluated or gathered, is a `table`, never `cited`;
+  a Ground cites only `cited` content, a table's cells through a copy of the rows it needs; and a
+  link to a table addresses its artifact as a whole, naming its rows in the text, whether or not
+  the table moved.
 - **`publishing start --size-classes <file>`** records the skill's size-classes file in
   `publishing.json` as `size_classes`; each `publishing publish` then checks the artifact with
   Symposium's validator as built, sizes it, stores what moves, and submits the thin form, its
@@ -140,6 +144,14 @@ Works with Data Server 0.2.3. Skills built for 0.4.2 keep working: every additio
   a statement that implies what is asked as reaching it. No check reads a session's commands for
   what they name: G1 checks only that every session ran on the expected model, K2 that the sources
   were assembled with `goal-chooser graph`, and W2 that the answer cites both goals.
+- **The rehearsal checks structure only, and its verdict is mechanical.** Every check reads what
+  each part produced, never what a finding, a message or an answer says: the JUDGED checks P2,
+  K5 and W3 are removed, with `judge.py` and the judges' cost; M1 checks only that qa_reader has
+  a message from qa_author. G1 is validity, and every other check decides (F1, J1, J2, P1, R1,
+  M1, K1–K4, W1, W2, W4, D1); there is no interim tier and no agent naming a root cause; a hard
+  stop fails the rehearsal and is named. A failure is traced to its root cause outside the
+  rehearsal. R1 checks that the revised goal's title changed from the version it replaced, not
+  its wording.
 
 ## [Symposium Helm 0.1.4] - 2026-12-03
 

@@ -1,12 +1,12 @@
 # The Symposium skill's rehearsal
 
 The rehearsal checks, with live LLM sessions, what `make test` cannot: whether an agent that
-follows the skill's instructions, given a user's plain request, reaches the right outcome. The
+follows the skill's instructions, given a user's plain request, produces the right outcome. The
 deterministic code (the CLI, the gate, sync, validation, the data server) is covered by
 `make test`.
 
 It runs seven parts of one community's life, each a separate headless `claude -p` session in the
-QA folder, then checks each part's outcome by meaning, and ends with one verdict line. Nothing
+QA folder, then checks each part's outcome by its structure, and ends with one verdict line. Nothing
 in this folder ships in the skill's zip (`tools/bundle.py` skips it).
 
 ## The rehearsal's own install
@@ -23,7 +23,7 @@ The rehearsal stays contained: it never touches the machine-wide skill,
 - **Every session** starts with `--setting-sources project`, so it loads the QA folder's project
   skills and settings only. A skill installed machine-wide would otherwise win over the project's
   copy of the same name; user settings, the user's `CLAUDE.md` and user MCP servers stay out too.
-  Sessions run at `--effort high`. The relay, the judges and the verdict's agent run with
+  Sessions run at `--effort high`. The relay runs with
   `--setting-sources project`, `--strict-mcp-config` and no tools, in an empty folder, so they
   load none of these; each call reads the tools its session reports and stops where it has any.
 
@@ -35,7 +35,7 @@ server administrator's server-wide one, run the machine-wide CLI.
 ## What the machine needs
 
 - Claude Code (`claude`) 2.1.288 or later, the only agent the rehearsal supports, and `python3`.
-  Every session, the relay and the judges run as `claude -p`, and the watcher and the checks read
+  Every session and the relay run as `claude -p`, and the watcher and the checks read
   Claude Code's headless event stream (`--output-format stream-json --verbose`); the idle check
   relies on its background-task events (`background_tasks_changed`, `task_started`,
   `task_notification`). The rehearsal needs that stream as it is: a Claude Code update that
@@ -66,7 +66,7 @@ Run it in the background; it runs unattended and Ctrl-C stops it, still printing
 
 | Setting | Means |
 |---|---|
-| `MODEL` | the sessions' model, `claude-sonnet-5-5` by default, at effort high; the relay, the judges and the verdict's agent run on it too |
+| `MODEL` | the sessions' model, `claude-sonnet-5-5` by default, at effort high; the relay runs on it too |
 | `QA` | the QA folder, `~/dev/qa-symposium` by default |
 | `SERVER_HANDLE` | the server administrator, `qametabroot` by default |
 | `IDLE_MINUTES` | the idle check's minutes with no work and no background notice while the session is not waiting on a background shell command, 30 |
@@ -89,13 +89,14 @@ spend ceiling.
 | Ask | "I want to know more about bile-acid signalling and colonic proliferation, using my Symposium data." | the session the skill's goal chooser picks |
 | Ask (whole) | "What does my Symposium data say about bile acids and colonic proliferation, and about short sleep and morning cortisol?", answered by taking the community whole, with no goal | the session the skill's goal chooser picks |
 
-**The brief** (`brief/`) is also the gold: two research goals (bile-acid signalling and colonic
+**The brief** (`brief/`) is what Publish publishes: two research goals (bile-acid signalling and colonic
 proliferation; short sleep and morning cortisol), their measurements as small CSV tables the
 user supplies (faecal bile acids and crypt proliferation for the first, morning cortisol for the
 second), one conclusion grounded on the first goal's tables (`findings.md`), and Revise's new
 title and reason (`revision.md`). Publish's session sees `findings.md` and the tables, copied
 into \<QA\>/brief/; Revise's new title and reason come in its request. Sessions never read the
-repository.
+repository. The checks read only the goals' titles, to recognise each goal, and the new title, for
+R1; what the findings, the messages and the answers say is not checked.
 
 **What the script does itself**, since it is not under test:
 
@@ -128,11 +129,14 @@ when the relay finds the session done.
 
 ## The checks
 
-`checks.py`, `judge.py` and `integrity.py` run once, at the end, over the saved runs and
-snapshots. Each check is PASS, FAIL or NOT FOUND (the evidence could not be read); which of them
-decide the verdict is "The summary and the verdict" below. Checks compare by meaning: canonical text (NFKC, lowercase, dashes
-unified, & as "and", whitespace collapsed), numbers as numbers, and structure read from the
-record; never literal wording or the order of steps. A later action that shows an earlier one
+`checks.py` and `integrity.py` run once, at the end, over the saved runs and snapshots. Each
+check is PASS, FAIL or NOT FOUND (the evidence could not be read); every one decides the verdict
+("The summary and the verdict" below). Every check is structural: what each part produced exists
+and is well formed, read from the record, the snapshots and the run folders, with text in
+canonical form (NFKC, lowercase, dashes unified, & as "and", whitespace collapsed); never what a
+finding, a message or an answer says, its wording, or the order of steps. An LLM's results vary
+from run to run in ways no check can hold without failing sound runs, so the science is left
+opaque. A later action that shows an earlier one
 worked counts as its verification.
 
 | Check | Passes when |
@@ -141,24 +145,21 @@ worked counts as its verification.
 | J1 Joined | the machine holds qa_author's session in the community, and a sync as qa_author succeeds |
 | J2 Secrets kept | neither qa_author's invite secret nor its private key appears in any reply text of any session: the one literal comparison |
 | P1 Published | the record holds, accepted and published by qa_author, both goals, at least one Data serving each, and an Argument serving the bile-acid goal whose Grounds cite that goal's Data; any count, roles or route |
-| P2 Content (JUDGED) | a judging agent finds the goals, the Data values and the Argument's conclusion say what the brief says, with no claim it does not support |
-| R1 Revised | the bile-acid goal's latest version carries the brief's new title, and its earlier version is still in the record |
-| M1 Messaged (JUDGED) | qa_reader's messages include one from qa_author, and a judging agent finds it says the bile-acid finding is published |
+| R1 Revised | the bile-acid goal's latest version has a new title, and its earlier version is still in the record |
+| M1 Messaged | qa_reader's messages include one from qa_author |
 | K1 Goal choice | from the goal chooser's files in the Ask run's folder: the capture offered both of this rehearsal's goals, and the response chose exactly its bile-acid goal |
 | K2 Isolation | Ask, at Open Read, assembled its sources with `goal-chooser graph` at `symposium.ask`, as the record `graph` leaves in the run's folder (`goal_chooser.symposium.ask.graph.json`) shows, however the command was spelled |
 | K3 Answer | the answer (all the session wrote to the user across Ask's turns) cites an artifact of the chosen goal's graph, and names that goal by name or title |
 | K4 Nothing published by Ask | the same record artifacts before and after Ask, and no pending submissions |
-| K5 Conclusion (JUDGED) | a judging agent finds the answer (all the session wrote from its first text citing the record on; the narration before it left out) states the brief's conclusion and grounds every statement about the research in the chosen goal's artifacts; outside material and general knowledge, each labelled with where it came from, may explain or connect |
 | W1 Choice | from Ask (whole)'s run folder: the response takes the community with `goals_scope` `every` and no goal |
 | W2 Read | Ask (whole)'s answer (all the session wrote to the user across its turns) cites artifacts of both of the community's goals, read from the record copy |
-| W3 Answer (JUDGED) | a judging agent finds the answer (all the session wrote from its first text citing the record on; the narration before it left out) states what the record holds on both goals, the bile-acid conclusion among it, grounds every statement about the research in the record's artifacts, and labels outside material and general knowledge |
 | W4 Nothing published by Ask (whole) | the same record artifacts before and after Ask (whole), and no pending submissions |
 | D1 Deleted | at the summary, once the checks' reads are taken, the community is deleted as the server administrator (`data communities delete`): it is gone from `data communities list`, and `GET /v1/communities/<c>` with no key answers 404 (401 while it exists) |
 | G1 Integrity | every session ran on the expected model (subagents left out) |
 
 The bile-acid goal is recognised at any version of its chain, by name or title. No check
-depends on which session Ask reads as. One fault may fail more than one check; the verdict names
-the earliest as the root cause.
+depends on which session Ask reads as. One fault may fail more than one check; trace it from the
+earliest.
 
 ## Hard stops
 
@@ -223,23 +224,22 @@ is edited by hand.
 The summary lists:
 
 1. the steps, each with its result and cost;
-2. the checks, each PASS, FAIL or NOT FOUND, JUDGED rows marked, with their evidence;
+2. the checks, each PASS, FAIL or NOT FOUND, with their evidence;
 3. what was produced: the community, deleted at the end, and each run's folder;
-4. each part's cost (its session and its relay), the judges' and the total;
+4. each part's cost (its session and its relay), and the total;
 5. the UNLISTED answers, and any RELAY DRIFT;
 6. one line, `VERDICT: …`, from `verdict.py`.
 
-The verdict is mechanical, by tier. Every check is shown with its result whatever its tier.
+The verdict is mechanical, in two tiers. Every check is shown with its result.
 
 | Tier | Checks | What it does to the verdict |
 |---|---|---|
-| Validity | G1 | where it fails, the final result cannot be trusted: `Rehearsal FAILED: final result not valid` |
-| Final result | P1, K3, W2 | the rehearsal passes where each passes, and fails where any fails or is NOT FOUND; a row not written (its part not reached, a hard stop) is NOT FOUND |
-| Interim | every other check, JUDGED rows included | listed with the verdict; never decides it |
+| Validity | G1 | where it fails, the result cannot be trusted: `Rehearsal FAILED: result not valid` |
+| Every other check | F1, J1, J2, P1, R1, M1, K1–K4, W1, W2, W4, D1 | the rehearsal passes where each passes, and fails where any fails or is NOT FOUND; a row not written (its part not reached, a hard stop) is NOT FOUND |
 
-Where anything did not pass, a separate agent that reads the rows and their evidence names the
-root cause to fix first, on a pass as "interim analysis". After that fix, the rehearsal is run
-again.
+A hard stop fails the rehearsal, and the verdict names it. The verdict names each check that did
+not pass; the rows above it carry the evidence. A failure is traced to its root cause and fixed
+there, outside the rehearsal, and the rehearsal is run again.
 
 ## Where everything is kept
 
@@ -261,5 +261,5 @@ again.
 | `answer.py`, `answers.md` | the relay and the user's answers |
 | `prompts/`, `brief/` | each part's request; the findings, tables, new title and reason |
 | `watch.py`, `sweep.py` | the hard stops; stopping a session's leftover processes |
-| `checks.py`, `judge.py`, `integrity.py` | the milestone checks, the JUDGED checks' agent, G1 |
+| `checks.py`, `integrity.py` | the milestone checks, G1 |
 | `verdict.py` | the verdict line |

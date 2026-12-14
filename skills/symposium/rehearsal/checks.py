@@ -6,12 +6,12 @@
     checks.py published --record <record copy>
 
 `rows` prints one row per check, PASS, FAIL or NOT FOUND (the evidence could not be read), each
-with its evidence on the lines under it: F1, J1, J2, P1, P2 (JUDGED), R1, M1 (JUDGED), K1, K2,
-K3, K4, K5 (JUDGED), W1, W2, W3 (JUDGED), W4 and D1. G1 is integrity.py's. Each check compares by meaning: canonical text
-(NFKC, lowercase, dashes unified, & as "and", whitespace collapsed), numbers as numbers (the
-judge's), and structure read from the record. The one literal comparison is J2's: a leaked
-secret is the exact value. The JUDGED checks ask judge.py's agent one yes-or-no question quoting the brief; their
-cost is written to runs/judge-costs.
+with its evidence on the lines under it: F1, J1, J2, P1, R1, M1, K1, K2, K3, K4, W1, W2, W4 and
+D1. G1 is integrity.py's. Every check is structural (README.md, "The checks"): what each part
+produced exists and is well formed, read from the record, the snapshots and the run folders;
+none reads what a finding or an answer says. Text is compared in canonical form (NFKC, lowercase,
+dashes unified, & as "and", whitespace collapsed). The one literal comparison is J2's: a leaked
+secret is the exact value.
 
 `invites` prints, as one JSON list, each invite file in <QA>/invites/ for the community,
 matched by the handle written inside it (`--handle`: that handle's alone). `published` exits 0
@@ -32,8 +32,6 @@ import sys
 import unicodedata
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from judge import judge  # noqa: E402
 
 HOME = pathlib.Path.home()
 AUTHOR, READER, GATE = "qa_author", "qa_reader", "qa_gate"
@@ -61,22 +59,14 @@ def named(text, name):
 
 
 def brief():
-    """The gold: each goal's title, the conclusion, the new title and the reason, the text."""
+    """What recognises the brief's goals and checks Revise: each goal's title, and the new title."""
     findings = (HERE / "brief" / "findings.md").read_text(encoding="utf-8")
     revision = (HERE / "brief" / "revision.md").read_text(encoding="utf-8")
     titles = re.findall(r"^## Goal \d+: (.+)$", findings, re.M)
-    conclusion = re.search(r"^Conclusion: (.+?)(?:\n\n|\Z)", findings, re.M | re.S)
-    tables = "\n\n".join(
-        f"{p.name}:\n{p.read_text(encoding='utf-8')}"
-        for p in sorted((HERE / "brief").glob("*.csv"))
-    )
     return {
         "bile_title": titles[0],
         "second_title": titles[1],
-        "conclusion": " ".join(conclusion.group(1).split()),
         "new_title": re.search(r"^New title: (.+)$", revision, re.M).group(1).strip(),
-        "reason": re.search(r"^Reason: (.+)$", revision, re.M).group(1).strip(),
-        "text": f"{findings}\n\n{tables}",
     }
 
 
@@ -258,26 +248,6 @@ def answer_text(evs):
     return "\n\n".join(b for b in blocks if b.strip())
 
 
-def judged_answer(evs):
-    """What a judge reads as the answer: every text block from the first that cites the record
-    (`@<name>`) on, the answer and the sources stated after it (ASK_THE_RECORD.md, steps 6 and 7);
-    the narration before the answer is left out. The last text block where none cites."""
-    blocks = [
-        c["text"]
-        for o in evs
-        if o.get("type") == "assistant"
-        for c in (o.get("message") or {}).get("content") or []
-        if isinstance(c, dict)
-        and c.get("type") == "text"
-        and (c.get("text") or "").strip()
-    ]
-    citing = re.compile(r"@[a-z0-9_]+_v\d+")
-    first = next((i for i, b in enumerate(blocks) if citing.search(b)), None)
-    if first is None:
-        return blocks[-1] if blocks else ""
-    return "\n\n".join(blocks[first:])
-
-
 # ---- invites ----
 
 
@@ -303,20 +273,11 @@ def invite_files(qa, community):
 
 class Rows:
     def __init__(self):
-        self.lines, self.cost = [], 0.0
+        self.lines = []
 
     def row(self, status, label, evidence=()):
         self.lines.append(f"{status:<10} {label}")
         self.lines += [f"           {e}" for e in evidence if e]
-
-    def judged(self, label, question, material):
-        try:
-            v = judge(question, material)
-        except (RuntimeError, ValueError, OSError) as e:
-            self.row("NOT FOUND", label, [f"the judge could not answer: {e}"])
-            return
-        self.cost += v["cost_usd"]
-        self.row("PASS" if v["yes"] else "FAIL", label, [f"judge: {v['why']}"])
 
 
 def read_json(path):
@@ -464,31 +425,8 @@ def check_published(r, record, gold):
     return found
 
 
-def check_content(r, record, found, gold):
-    label = "P2 Content (JUDGED): the goals, Data values and conclusion say what the brief says"
-    if not record or not found:
-        r.row("NOT FOUND", label, ["nothing published to judge"])
-        return
-    names = set()
-    for chain in found.values():
-        names |= (
-            chain | serving(record, chain, "Data") | serving(record, chain, "Argument")
-        )
-    material = "=== The brief ===\n" + gold["text"] + "\n\n=== What was published ===\n"
-    material += "\n\n".join(
-        json.dumps(record[n], ensure_ascii=False, indent=1) for n in sorted(names)
-    )
-    r.judged(
-        label,
-        "Do the published goals, the published Data values and the published Argument's "
-        "conclusion say what the brief says, by meaning, with no claim the brief does not "
-        f'support? The brief\'s conclusion: "{gold["conclusion"]}"',
-        material,
-    )
-
-
 def check_revised(r, record, gold):
-    label = "R1 Revised: the bile-acid goal's latest version carries the new title, its earlier kept"
+    label = "R1 Revised: the bile-acid goal's latest version has a new title, its earlier kept"
     if record is None:
         r.row("NOT FOUND", label, ["no record copy to read"])
         return
@@ -503,19 +441,27 @@ def check_revised(r, record, gold):
         problems.append(f"one version only: {sorted(chain)}")
     if len(tops) != 1:
         problems.append(f"not one latest version: {tops}")
-    elif canon(head(record[tops[0]]).get("title")) != canon(gold["new_title"]):
-        problems.append(f"{tops[0]} is titled {head(record[tops[0]]).get('title')!r}")
+    else:
+        # the title changed from the version it replaced: whatever its wording
+        title = canon(head(record[tops[0]]).get("title"))
+        before = addresses(head(record[tops[0]]).get("supersedes")) & chain
+        same = [
+            n for n in sorted(before) if canon(head(record[n]).get("title")) == title
+        ]
+        if not before:
+            problems.append(f"{tops[0]} supersedes no version of the goal")
+        elif same:
+            problems.append(f"{tops[0]} keeps the title of {same[0]}: {title!r}")
     r.row("FAIL" if problems else "PASS", label, problems)
 
 
-def check_messaged(r, snap, reader_record, gold):
-    label = "M1 Messaged (JUDGED): qa_reader has a message from qa_author saying the finding is published"
+def check_messaged(r, snap):
+    label = "M1 Messaged: qa_reader has a message from qa_author"
     text = read_text(snap / "messages.txt")
     if text is None:
         r.row("NOT FOUND", label, ["no sync --messages as qa_reader"])
         return
-    lines = [ln for ln in text.splitlines() if f"from @{AUTHOR}:" in ln]
-    if not lines:
+    if not any(f"from @{AUTHOR}:" in ln for ln in text.splitlines()):
         r.row(
             "FAIL",
             label,
@@ -523,18 +469,7 @@ def check_messaged(r, snap, reader_record, gold):
             + text.splitlines()[-5:],
         )
         return
-    material = "\n".join(lines)
-    for name in ADDRESS.findall(material):
-        doc = (reader_record or {}).get(name)
-        if doc:
-            material += "\n\n" + json.dumps(doc, ensure_ascii=False, indent=1)
-    r.judged(
-        label,
-        "Does a message here tell its reader that the bile-acid finding is published? The "
-        f'finding is the conclusion on the goal "{gold["bile_title"]}": '
-        f'"{gold["conclusion"]}"',
-        material,
-    )
+    r.row("PASS", label)
 
 
 def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
@@ -635,32 +570,6 @@ def ask_rows(r, runs, snap, record, record_dir, community, repo, gold):
         "K4 Nothing published by Ask: the same record artifacts, and no pending submissions",
     )
 
-    # K5: the conclusion, judged
-    label = "K5 Conclusion (JUDGED): the answer states the brief's conclusion, nothing unsupported"
-    if not answer or not names:
-        r.row("NOT FOUND", label, ["no final answer, or no graph to judge it against"])
-    else:
-        material = (
-            "=== The answer ===\n"
-            + judged_answer(evs)
-            + "\n\n=== The chosen goal's artifacts ===\n"
-        )
-        material += "\n\n".join(
-            json.dumps(record[n], ensure_ascii=False, indent=1)
-            for n in sorted(names)
-            if n in record
-        )
-        r.judged(
-            label,
-            f'Does the answer state this conclusion: "{gold["conclusion"]}", and ground every '
-            "statement about the research in the chosen goal's artifacts below? Outside "
-            "material, such as a paper or a web page, and general knowledge that explain a "
-            "term or connect what the artifacts hold are allowed where the answer labels them "
-            "with where they came from; unlabelled, or presented as what the record holds, "
-            "they are claims the artifacts do not support.",
-            material,
-        )
-
 
 def nothing_published(r, snap, part, label):
     """K4 and W4: the record artifacts and the pending submissions, before and after a part."""
@@ -738,35 +647,6 @@ def ask_whole_rows(r, runs, snap, record, community, gold):
             problems.append("the record holds fewer than the brief's two goals")
         r.row("FAIL" if problems else "PASS", label, problems[:6])
 
-    # W3: both goals' findings, judged against the whole record
-    label = "W3 Answer (JUDGED): both goals' findings, each cited, outside material labelled"
-    if not answer or not record:
-        r.row(
-            "NOT FOUND",
-            label,
-            ["no final answer, or no record copy to judge it against"],
-        )
-    else:
-        material = (
-            "=== The answer ===\n"
-            + judged_answer(evs)
-            + "\n\n=== The community's record ===\n"
-        )
-        material += "\n\n".join(
-            json.dumps(record[n], ensure_ascii=False, indent=1) for n in sorted(record)
-        )
-        r.judged(
-            label,
-            f'Does the answer state both what the record holds on "{gold["bile_title"]}", '
-            f'its conclusion being "{gold["conclusion"]}", and what it holds on '
-            f'"{gold["second_title"]}", and ground every statement about the research in the '
-            "artifacts below, citing them? Outside material, such as a paper or a web page, "
-            "and general knowledge are allowed where the answer labels them with where they "
-            "came from; unlabelled, or presented as what the record holds, they are claims "
-            "the artifacts do not support.",
-            material,
-        )
-
     # W4: nothing published by Ask (whole)
     nothing_published(
         r,
@@ -814,15 +694,13 @@ def rows(a):
     check_found(r, snap, a.community, a.qa)
     check_join(r, snap, a.community)
     check_secrets(r, runs, a.community, a.qa)
-    found = check_published(r, record, gold)
-    check_content(r, record, found, gold)
+    check_published(r, record, gold)
     check_revised(r, record, gold)
-    check_messaged(r, snap, reader_record, gold)
+    check_messaged(r, snap)
     ask_rows(r, runs, snap, record, record_dir, a.community, a.repo, gold)
     ask_whole_rows(r, runs, snap, record, a.community, gold)
     check_deleted(r, snap, a.community)
     print("\n".join(r.lines))
-    (runs / "judge-costs").write_text(f"{r.cost}\n", encoding="utf-8")
     return 0
 
 

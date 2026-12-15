@@ -16,7 +16,7 @@ commit `35744a7`, on 2026-12-15. All 13 files were refused for the reason
 identifier was made by hand from that reason. It shows what one validator did
 at one commit, and is no part of the specification.
 
-**Coverage.** 108 rules. 55 MUST rules have neither an example nor a breaking
+**Coverage.** 110 rules. 55 MUST rules have neither an example nor a breaking
 file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, ART-6, OBJ-1,
 OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-6, CONT-3,
 CONT-7, CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5,
@@ -90,6 +90,7 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | ARG-16 | `types.md` | MUST | judged |  |  |
 | ARG-17 | `types.md` | MUST | judged |  |  |
 | ARG-18 | `types.md` | MUST | judged |  |  |
+| ARG-19 | `types.md` | MUST | checkable (Record) | `lyra_arg_myc_adenocarcinoma_reading_v1.json` |  |
 | CLM-1 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Claim `A2` |  |
 | CLM-2 | `types.md` | MUST | checkable (Artifact) |  | `J4_assertion_without_basis.json` |
 | CLM-3 | `types.md` | MUST | judged |  |  |
@@ -115,6 +116,7 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | ANA-2 | `types.md` | MUST | judged |  |  |
 | ANA-3 | `types.md` | SHOULD | judged |  |  |
 | PUB-1 | `types.md` | MUST | checkable (Artifact) | `lyra_pub_myc_adenocarcinoma_v1.json` |  |
+| PUB-2 | `types.md` | MUST | checkable (Artifact) | `examples/record/agent_lyra_pub_martin_sancho_2021_v1.json`, Objects `download` and `supplement_download` |  |
 | NG-1 | `types.md` | MUST | checkable (Artifact) |  |  |
 | NG-2 | `types.md` | SHOULD | judged | `examples/record/agent_rigel_note_absence_misreading_v1.json` |  |
 | NG-3 | `types.md` | MAY | checkable (Artifact) |  |  |

@@ -39,7 +39,7 @@ prepared in full, checked, and then published once.
    cite inputs in the text of `procedure` as Markdown links (ADDR-5). Leave
    `created` unset: it is set at publication (ART-6).
 3. **Publish the Analysis.** It must be on the Record before its output
-   (ART-4, HIST-3). Example: `vega_analysis_myc_densitometry_v1.json`.
+   (ART-7, ART-4, HIST-3). Example: `vega_analysis_myc_densitometry_v1.json`.
 4. **Prepare the output as Data, complete.** In one draft:
    - set `produced_by` to the Analysis (ART-7, ART-4);
    - add a Content Object that describes the content, gives an

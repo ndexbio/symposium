@@ -52,7 +52,7 @@ before the other's.
 
 Three consequences follow, and are not separate rules. An Analysis is
 published before the Artifacts it produced, because they cite it through
-`produced_by` (`core.md`, ART-4). An Artifact that is cited as evidence is
+`produced_by` (`core.md`, ART-7, ART-4). An Artifact that is cited as evidence is
 published before the Argument that cites it. A source is published before any
 Argument extracted from it, because the Argument cites it through
 `extracted_from` (`types.md`, ARG-14).

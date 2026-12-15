@@ -114,6 +114,9 @@ its Assumptions.
 - **ARG-18** · MUST · judged — In an extracted Argument, `authors` names those
   whose reasoning the Argument presents. `published_by` records the publisher
   that extracted and published it.
+- **ARG-19** · MUST · checkable (Record) — `extracted_from` addresses an
+  Artifact of the Record other than the Argument itself. It does not address a
+  publisher.
 
 ### Claim
 
@@ -488,9 +491,9 @@ Content Objects declare what in the source may be cited (`core.md`, ATTR-8).
 
 - **PUB-1** · MUST · checkable (Artifact) — A ScientificPublication conforms to
   the table of ScientificPublication properties above (PROP-5).
-
-A ScientificPublication is always imported, so the rules of `core.md`,
-section 8, apply: ATTR-3, ATTR-4, ATTR-7 and ATTR-8.
+- **PUB-2** · MUST · checkable (Artifact) — A ScientificPublication is an
+  imported Artifact. The rules of `core.md`, section 8, that bind imported
+  Artifacts bind it: ATTR-3, ATTR-4, ATTR-7 and ATTR-8.
 
 ### Judgment
 
@@ -547,7 +550,9 @@ CONT-4).
 - **NG-2** · SHOULD · judged — A NonGroundable Artifact has at least one
   property that expresses meaningful content, such as `text`.
 - **NG-3** · MAY · checkable (Artifact) — A publisher may publish a
-  non-groundable Artifact under any other type name, with `groundable` false.
+  non-groundable Artifact under a type name that this specification does not
+  define, with `groundable` false. An Artifact of a type defined here keeps
+  that type's requirements.
 
 ### Judgment
 

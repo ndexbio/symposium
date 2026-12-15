@@ -53,7 +53,7 @@ HIST-13.
 | ADDR-3 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ADDR-4 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ADDR-5 | `core.md` | MUST | checkable (Artifact) | `vega_analysis_myc_densitometry_v1.json`, property `procedure` |  |
-| ADDR-6 | `core.md` | MAY | checkable (Artifact) |  |  |
+| ADDR-6 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ADDR-7 | `core.md` | MAY | checkable (Artifact) |  |  |
 | CONT-1 | `core.md` | MUST | checkable (Artifact) | `vega_data_myc_relative_protein_v1.json`, Object `csv` |  |
 | CONT-2 | `core.md` | MUST | checkable (Record) |  | `C6_undeclared_content_object.json` |

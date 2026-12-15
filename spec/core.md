@@ -90,7 +90,7 @@ publishing it the publisher takes responsibility for it.
 | `title` | string | no | A short human-readable label; not constrained |
 | `description` | string | no | A prose account |
 | `text` | string | no | A free-text body |
-| `authors` | list of strings | see ATTR-1 | The author or authors of the content |
+| `authors` | list of strings | see ATTR-1, ATTR-6 | The author or authors of the content |
 | `import_method` | string | see ATTR-2 | How outside content was rendered into the Artifact |
 | `produced_by` | address | see ART-4 | An Artifact representing the event that produced this one |
 | `groundable` | boolean | no; default true | If false, nothing in the Artifact may be cited as evidence (CONT-4) |
@@ -101,8 +101,9 @@ A type defined in `types.md` adds its own properties to these.
 
 ### Rules
 
-- **ART-1** · MUST · checkable (Artifact) — An Artifact conforms to the table
-  *Properties of every Artifact* (PROP-5).
+- **ART-1** · MUST · checkable (Artifact) — A published Artifact conforms to
+  the table *Properties of every Artifact* (PROP-5). A submission conforms to
+  it except that it has no `created` value (ART-6).
 - **ART-2** · MUST · checkable (Record) — `published_by` is the address of a
   publisher of the Record.
 - **ART-3** · MUST · judged — `specification_version` names the version of this
@@ -202,11 +203,12 @@ The first `#` in the string ends the segments.
 - **ADDR-5** · MUST · checkable (Artifact) — An address is written in one of
   two positions: as the whole value of a property of type address, or of an
   element of a list of addresses; or inside free text, as the target of a
-  Markdown inline link, `[label](address)`. The address is enclosed in angle
-  brackets, `[label](<address>)`, when it contains a space or a parenthesis.
-- **ADDR-6** · MAY · checkable (Artifact) — Text that looks like an address but
-  is written in free text outside a Markdown link is not a citation and need
-  not resolve.
+  Markdown inline link. In a link the address may be written plain,
+  `[label](address)`, or in angle brackets, `[label](<address>)`. Angle
+  brackets are required when the address contains a space or a parenthesis.
+- **ADDR-6** · MUST · checkable (Artifact) — Only an address written in one of
+  the positions of ADDR-5 is a citation. Other text that looks like an address
+  is not a citation and need not resolve.
 - **ADDR-7** · MAY · checkable (Artifact) — An Artifact may address content
   within itself.
 
@@ -232,7 +234,7 @@ outside it.
 | `description` | string | yes | What content this Object represents |
 | `addressing_method` | string | yes | How to write an address that cites some or all of the content |
 | `groundable` | boolean | yes | Whether content reached by this method may be the `citation` of a Ground |
-| `location` | string | see ATTR-4 | Where the content is, when stored outside the Artifact |
+| `location` | string | see ATTR-4, ATTR-9 | Where the content is, when stored outside the Artifact |
 | `access_method` | string | see ATTR-4 | How to obtain the content, when stored outside the Artifact |
 
 ### Schema reference

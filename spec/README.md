@@ -91,7 +91,7 @@ version 1.0 says.
 | Who sets `created` | Not said | Set at publication; a submission has none | ART-6 |
 | Undefined properties | Permitted only in the design principles | Permitted by rule | PROP-6 |
 | What counts as imported | Content that "originates outside" the Record | A rendering of a source that already existed outside; first reports of original observations are not imports | Section 8 of `core.md`, ATTR-9 |
-| Citation in free text | A Markdown link with angle brackets, always | A Markdown link; angle brackets only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
+| Citation in free text | A Markdown link with angle brackets, always | A Markdown link, with or without angle brackets; they are required only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
 
 Left as version 1.0 has it: an Analysis must carry `groundable` false (ANA-1);
 nothing forbids two relationships of one kind between the same two Objects.

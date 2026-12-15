@@ -149,3 +149,15 @@ def test_every_method_of_the_client_reaches_the_server(monkeypatch):
         if not name.startswith("_") and name not in PLUMBING
     }
     assert set(calls) == methods
+
+
+def test_the_cli_s_entries_cap_is_the_contract_s():
+    """The CLI batches `POST /v1/memberships` at the contract's own `maxItems`, which the
+    server enforces. Raising it there fails here until the client follows."""
+    spec = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
+    schema = spec["paths"]["/memberships"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    name = schema["$ref"].rsplit("/", 1)[-1]
+    entries = spec["components"]["schemas"][name]["properties"]["entries"]
+    assert main.ELIGIBLE_MAX_ENTRIES == entries["maxItems"]

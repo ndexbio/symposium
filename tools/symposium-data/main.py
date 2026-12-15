@@ -36,6 +36,10 @@ API_VERSION = "1"
 MIN_MEMBERSHIPS_VERSION = "0.2.2"
 # seconds `eligible` waits for a data server's answer
 ELIGIBLE_TIMEOUT_SECONDS = 15
+# the most entries one `POST /v1/memberships` carries: `maxItems` on the request body's
+# `entries` in `api/openapi.yaml`, which the server enforces. Mirrored here, as rbac.py
+# mirrors the server's roles, and a test keeps the two equal.
+ELIGIBLE_MAX_ENTRIES = 500
 HERE = Path(__file__).resolve().parent
 CHUNK = 1 << 20
 CITATION = re.compile(r"^symposium-data:([0-9a-fA-F-]{36})@v(\d+)$")
@@ -892,7 +896,9 @@ class Commands:
                 f"--sessions: cannot read {args.sessions}: {e}"
             ) from None
         keystore = self.keystore(server_id)
-        entries = []
+        entries: list = []
+        home_of: dict = {}
+        order_of: dict = {}
         for s in sessions:
             community, handle = s["community"], s["handle"]
             try:
@@ -906,40 +912,71 @@ class Commands:
             entries.append(
                 {"community": community, "handle": handle, "signature": signature}
             )
+            # what the answer leaves out: each entry's home scope and its place in the list,
+            # which the merge below ranks by, as the server does
+            if (community, handle) not in order_of:
+                home_of[(community, handle)] = s.get("home")
+                order_of[(community, handle)] = len(entries) - 1
         if not entries:
             return {"server_id": server_id, "communities": []}
         server = DataServer(url)
         server.checked, server.timeout = True, ELIGIBLE_TIMEOUT_SECONDS
-        body = {"access": args.access, "depth": args.depth, "entries": entries}
+        query = {"access": args.access, "depth": args.depth}
         if where:
-            body["where"] = where
-        try:
-            answer = server.memberships(body)
-        except CommandError as e:
-            if e.status in (404, 405):
+            query["where"] = where
+        # the server takes at most ELIGIBLE_MAX_ENTRIES an call, so the entries go in
+        # consecutive batches, in submission order, and the answers merge below
+        chosen: dict = {}  # community lowercased -> (rank, community, item)
+        for start in range(0, len(entries), ELIGIBLE_MAX_ENTRIES):
+            batch = entries[start : start + ELIGIBLE_MAX_ENTRIES]
+            try:
+                answer = server.memberships({**query, "entries": batch})
+            except CommandError as e:
+                if e.status in (404, 405):
+                    raise CommandError(
+                        f"incompatible data server: {url} must be at least "
+                        f"{MIN_MEMBERSHIPS_VERSION}",
+                        e.status,
+                        kind="incompatible",
+                    ) from None
                 raise CommandError(
-                    f"incompatible data server: {url} must be at least "
-                    f"{MIN_MEMBERSHIPS_VERSION}",
+                    str(e),
                     e.status,
-                    kind="incompatible",
+                    kind="refused" if e.status else "unreachable",
+                    **e.extra,
                 ) from None
-            raise CommandError(
-                str(e),
-                e.status,
-                kind="refused" if e.status else "unreachable",
-                **e.extra,
-            ) from None
-        except (TimeoutError, OSError) as e:
-            raise CommandError(
-                f"the data server at {url} does not answer: {e}", kind="unreachable"
-            ) from None
-        if answer.get("server_id") != server_id:
-            raise CommandError(
-                f"the data server at {url} is server {answer.get('server_id')}, not "
-                f"{server_id}, which these sessions were made on",
-                kind="server_id_mismatch",
-            )
-        return {"server_id": answer["server_id"], "communities": answer["communities"]}
+            except (TimeoutError, OSError) as e:
+                raise CommandError(
+                    f"the data server at {url} does not answer: {e}", kind="unreachable"
+                ) from None
+            if answer.get("server_id") != server_id:
+                raise CommandError(
+                    f"the data server at {url} is server {answer.get('server_id')}, not "
+                    f"{server_id}, which these sessions were made on",
+                    kind="server_id_mismatch",
+                )
+            for item in answer["communities"]:
+                community = item["community"]
+                key = community.lower()
+                rank = self.eligible_rank(item, home_of, order_of)
+                if key not in chosen or rank < chosen[key][0]:
+                    chosen[key] = (rank, community, item)
+        communities = [
+            item for _, _, item in sorted(chosen.values(), key=lambda c: c[1].lower())
+        ]
+        return {"server_id": server_id, "communities": communities}
+
+    @staticmethod
+    def eligible_rank(item, home_of: dict, order_of: dict) -> tuple:
+        """The server's own preference for one community, from the session the answer names:
+        a community's own user before a server-level one, then the earlier entry. The answer
+        carries no `home`, so it is read from the sessions this machine sent
+        (`<community>/<handle>`); a handle held by both resolves to the same `user_context`,
+        so which of the two wins is not observable."""
+        who = item.get("user_context") or ""
+        _, _, handle = who.partition("/")
+        key = (item["community"], handle)
+        return (home_of.get(key) is None, order_of.get(key, 0))
 
     # ── access roles ───────────────────────────────────────────────────────────────────────
     def access(self, _args) -> dict:

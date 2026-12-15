@@ -3,14 +3,16 @@
 > **Draft, pilot stage.** Normative when adopted. Restates version 1.0 without
 > intending any change of meaning. See [`README.md`](README.md) for how rules
 > are written and for the vocabulary changed from version 1.0. Every type also
-> has the properties and obeys the rules of [`core.md`](core.md).
+> has the properties and obeys the rules of [`core.md`](core.md). Example files
+> for the rules, and files that break them, are listed in
+> [`rules-index.md`](rules-index.md).
 
 An Artifact names its type in its `type` property. The types defined here are
 Argument, Data, Model, Analysis, ScientificPublication, NonGroundable and
 Message. Other types may be published (`core.md`, ART-5).
 
 Each card has the same parts: purpose; when to use it; properties; Objects and
-relationships; rules; judgment; reading one; example; refusals.
+relationships; rules; judgment; reading one; example.
 
 ---
 
@@ -48,56 +50,50 @@ Extraction is not yet restated; see the end of this file.
 An Argument contains Objects of three types: **Claim**, **Ground** and
 **Assumption**. Each relationship is directed outward from a Claim:
 
-| Relationship | Target | Meaning |
-| --- | --- | --- |
-| `depends_on` | Claim | A supporting Claim that the source Claim rests on |
-| `grounded_by` | Ground | A Ground for the Claim |
-| `assumes` | Assumption | An Assumption the Claim rests on |
+| Relationship | Source | Target | Meaning |
+| --- | --- | --- | --- |
+| `depends_on` | Claim | Claim | A supporting Claim that the source Claim rests on |
+| `grounded_by` | Claim | Ground | A Ground for the Claim |
+| `assumes` | Claim | Assumption | An Assumption the Claim rests on |
 
 The **basis** of a Claim is the set of Claims it depends on, its Grounds and
 its Assumptions.
 
 ### Rules for the Argument as a whole
 
-- **ARG-1** · MUST · checkable — An Argument has the properties
-  `primary_claim`, `authors`, `verdict`, `rationale` and `purpose`.
-  - *Example:* `examples/manuscript_example/vega_arg_a549_pilot_v1.json`
-  - *v1.0:* §2.2, §2.2.2
-- **ARG-2** · MUST · checkable — An Argument contains at least one Claim, and
-  exactly one *primary* Claim, which `primary_claim` names.
-  - *Example:* the same file, Claim `A0`
-  - *v1.0:* §2.2, §2.2.1
-- **ARG-3** · MUST · checkable — The Claims of an Argument and its
+- **ARG-1** · MUST · checkable (Artifact) — An Argument conforms to the table
+  of Argument properties above (PROP-5).
+- **ARG-2** · MUST · checkable (Artifact) — An Argument contains at least one
+  Claim, and exactly one *primary* Claim, which `primary_claim` names.
+- **ARG-3** · MUST · checkable (Artifact) — The Claims of an Argument and its
   `depends_on` relationships form a directed acyclic graph.
-  - *v1.0:* §2.2, §2.2.1
-- **ARG-4** · MUST · checkable — No Claim depends on the primary Claim. The
-  primary Claim is a root of the graph.
-  - *v1.0:* §2.2, §2.2.1
+- **ARG-4** · MUST · checkable (Artifact) — No Claim depends on the primary
+  Claim. The primary Claim is a root of the graph.
 - **ARG-5** · MUST · judged — `verdict` briefly states a judgment on the
   statement of the primary Claim, within that Claim's scope, for the purpose
   stated in `purpose`.
-  - *v1.0:* §2.2.2
 - **ARG-6** · MUST · judged — `rationale` states the reasons for the verdict.
-  - *v1.0:* §2.2.2
-- **ARG-7** · MUST · judged — A citation written in a free-text property of an
-  Argument, or of an Object in it, supplies context only. Evidence is supplied
-  to an Argument only through the `citation` of a Ground.
-  - *Example:* such citations may point to documentation of methods, to
-    background, to earlier Arguments on the same claim, or to a rival Argument.
-  - *v1.0:* §2.2.5
+- **ARG-7** · MUST · judged — Evidence is supplied to an Argument only through
+  the `citation` of a Ground. A citation written in a free-text property of an
+  Argument, or of an Object in it, is not used to supply evidence.
 - **ARG-8** · SHOULD · judged — Where the primary Claim requires antecedent
   claims, the Argument represents them as Claims linked by `depends_on`.
   - *Intent:* the decomposition makes the Argument legible and disciplines the
     writing of its `rationale`.
-  - *v1.0:* §2.2.1
 - **ARG-9** · SHOULD · judged — Where Grounds on one Claim are not independent
   of one another, the Argument's `rationale` says so.
   - *Intent:* a reader who sees several Grounds will otherwise take them as
     corroboration.
-  - *v1.0:* §2.2.4
 - **ARG-10** · SHOULD · judged — The `rationale` considers what the verdict
   would be if each Assumption were not granted.
-  - *v1.0:* §2.2.6
+- **ARG-11** · SHOULD · judged — A citation in free text only provides context:
+  for example documentation of methods, background, earlier Arguments on the
+  same claim, or a rival Argument.
+- **ARG-12** · MUST · checkable (Artifact) — A `depends_on`, `grounded_by` or
+  `assumes` relationship has as its source and its target Objects of the types
+  the relationship table above gives.
+- **ARG-13** · MUST · judged — `purpose` states the purpose and the stakes for
+  which the verdict is given.
 
 ### Claim
 
@@ -108,18 +104,13 @@ A **Claim** is an Object that makes a statement about the world.
 | `statement` | string | yes | A free-text statement about the world |
 | `scope` | string | yes | The conditions under which the statement is asserted to hold |
 
-- **CLM-1** · MUST · checkable — A Claim has the properties `statement` and
-  `scope`.
-  - *Example:* `examples/manuscript_example/vega_arg_a549_pilot_v1.json`,
-    Claim `A2`
-  - *v1.0:* §2.2.1
-- **CLM-2** · MUST · checkable — Every Claim has a basis: at least one Claim
-  it depends on, one Ground or one Assumption.
-  - *v1.0:* §2.2, §2.2.3
+- **CLM-1** · MUST · checkable (Artifact) — A Claim conforms to the table of
+  Claim properties above (PROP-5).
+- **CLM-2** · MUST · checkable (Artifact) — Every Claim has a basis: at least
+  one Claim it depends on, one Ground or one Assumption.
 - **CLM-3** · MUST · judged — `scope` states the conditions under which the
   statement is asserted to hold. How they are expressed is not constrained;
   species, tissue type and disease state are examples.
-  - *v1.0:* §2.2.1
 
 ### Ground
 
@@ -134,39 +125,29 @@ belongs in the Argument's `rationale`.
 | `rationale` | string | yes | How that material bears on the Claim |
 | `criterion` | string | no | What result would have been inconsistent with the Claim |
 
-- **GRD-1** · MUST · checkable — A Ground has the properties `citation` and
-  `rationale`.
-  - *Example:* `examples/manuscript_example/vega_arg_a549_pilot_v1.json`,
-    Ground `G1`
-  - *v1.0:* §2.2.4
-- **GRD-2** · MUST · checkable — A Ground bears on exactly one Claim: it is
-  the target of exactly one `grounded_by` relationship. Where two Claims cite
+- **GRD-1** · MUST · checkable (Artifact) — A Ground conforms to the table of
+  Ground properties above (PROP-5).
+- **GRD-2** · MUST · checkable (Artifact) — A Ground bears on exactly one
+  Claim: every `grounded_by` relationship whose target is the Ground has the
+  same Claim as its source, and there is at least one. Where two Claims cite
   the same material, each has its own Ground.
-  - *v1.0:* §2.2, §2.2.4
-- **GRD-3** · MUST · checkable — A Ground's `citation` addresses one of two
-  things: content that a Content Object of the cited Artifact declares
+- **GRD-3** · MUST · checkable (Record) — A Ground's `citation` addresses one
+  of two things: content that a Content Object of the cited Artifact declares
   groundable (`core.md`, section 7), or the primary Claim of another Argument.
   The primary Claim of an Argument is groundable without a Content Object; no
   other content of an Argument is groundable. A `citation` does not address a
   publisher.
   - *Intent:* evidence is what its publisher declared to be evidence.
-  - *Example:* the same file: `G1` cites declared content of a Data Artifact;
-    `G3` cites the primary Claim of another Argument.
-  - *v1.0:* §2.2.4
-- **GRD-4** · MUST · checkable — A Ground's `citation` does not address
-  content within the Argument that contains the Ground. In particular it does
-  not address that Argument's own primary Claim.
-  - *v1.0:* §2.2, §2.2.4
+- **GRD-4** · MUST · checkable (Artifact) — A Ground's `citation` does not
+  address content within the Argument that contains the Ground. In particular
+  it does not address that Argument's own primary Claim.
 - **GRD-5** · MUST · judged — A Ground's `rationale` explains how the cited
   material bears on the Claim it grounds.
-  - *v1.0:* §2.2.4
 - **GRD-6** · MUST · judged — A Ground has a `criterion` only if the cited
   material was used as a *test*: it could have counted against the Claim and
-  did not. The `criterion` states what result would have been inconsistent
-  with the Claim. A Ground with no `criterion` presents its material as
-  something the author builds on, without that assertion.
-  - *Example:* the same file: `G1` has a `criterion`; `G2` and `G3` do not.
-  - *v1.0:* §2.2.4
+  did not. The `criterion` states what result would have been inconsistent with
+  the Claim. A Ground with no `criterion` presents its material as something
+  the author builds on, without that assertion.
 
 Whether the cited Artifact must be earlier than the Argument is a matter for
 the Record's profile (`profiles.md`, HIST-3).
@@ -180,21 +161,19 @@ taken into the Argument without any Ground. It has no `citation`.
 | --- | --- | --- | --- |
 | `rationale` | string | yes | The premise, why no evidence is offered for it, and the standing it is expected to have in the intended community |
 
-- **ASM-1** · MUST · checkable — An Assumption has the property `rationale`.
-  - *Example:* `examples/manuscript_example/vega_arg_a549_pilot_v1.json`,
-    Assumption `Z1`
-  - *v1.0:* §2.2.6
-- **ASM-2** · MUST · checkable — An Assumption bears on exactly one Claim: it
-  is the target of exactly one `assumes` relationship.
-  - *v1.0:* §2.2
+- **ASM-1** · MUST · checkable (Artifact) — An Assumption conforms to the table
+  of Assumption properties above (PROP-5).
+- **ASM-2** · MUST · checkable (Artifact) — An Assumption bears on exactly one
+  Claim: every `assumes` relationship whose target is the Assumption has the
+  same Claim as its source, and there is at least one.
 - **ASM-3** · MUST · judged — An Assumption's `rationale` states the premise;
   why no evidence is offered for it; the standing the premise is expected to
-  have in the intended community; the role the Claim plays in the Argument;
-  and why it is plausible to assume it.
-  - *v1.0:* §2.2.6
-- **ASM-4** · MAY · checkable — An Assumption's `rationale` may contain
-  citations. They are not evidence (ARG-7).
-  - *v1.0:* §2.2.6
+  have in the intended community; the author's stance on the Claim and the role
+  it plays in the Argument; and why it is plausible to assume it.
+- **ASM-4** · MAY · checkable (Artifact) — An Assumption's `rationale` may
+  contain citations. They are not evidence (ARG-7).
+- **ASM-5** · MUST · checkable (Artifact) — An Assumption has no `citation`
+  property.
 
 ### Judgment
 
@@ -232,25 +211,15 @@ No program can decide these. They are the author's responsibility.
   dependencies. Each rests on Grounds, on Assumptions, or on both.
 - For each Ground, note whether it has a `criterion`, and what it cites: data,
   or another author's verdict.
-- Checking that one Ground's citation resolves and says what the Ground says
-  it does is not the same as assessing the verdict. The verdict also rests on
-  every other Ground and on every Assumption.
+- Keep four things apart: *locating* what a Ground cites; finding that it
+  *matches* what the Ground says; *reproducing* the result; and *endorsing*
+  the verdict. Each is more than the one before, and the verdict also rests
+  on every other Ground and on every Assumption.
 
 ### Example
 
 `examples/manuscript_example/vega_arg_a549_pilot_v1.json`: five Claims (`A0`
 primary), three Grounds, one Assumption.
-
-### Refusals
-
-| Invalid form | Rule | Fixture in `examples/refused/` |
-| --- | --- | --- |
-| A Ground cites content of a non-groundable type | GRD-3, CONT-5 | `B6_ground_cites_nongroundable.json` |
-| A Ground cites its own Argument's primary Claim | GRD-4 | `B7_ground_cites_own_primary.json` |
-| A Ground cites content not declared groundable | GRD-3 | `B8_ground_cites_undeclared_groundable.json` |
-| A Ground cites into an Artifact with `groundable` false | CONT-4 | `H4_groundable_false_header.json` |
-| `depends_on` contains a cycle | ARG-3 | `J3_depends_on_cycle.json` |
-| A Claim has no basis | CLM-2 | `J4_assertion_without_basis.json` |
 
 ---
 
@@ -280,12 +249,14 @@ cited and whether it is groundable.
 
 ### Rules
 
-Data adds no rules. The rules of `core.md` that most often apply are:
+- **DATA-1** · MUST · judged — A Data Artifact specifies its groundable content
+  through one or more Content Objects.
+
+The rules of `core.md` that most often apply to Data are:
 
 - ART-4: a Data Artifact produced by an Analysis has `produced_by`.
 - ATTR-2, ATTR-3: an imported Data Artifact has an `import_method`.
-- CONT-1, ATTR-1: groundable content is declared by a Content Object, and the
-  Artifact then has `authors`.
+- ATTR-1: an Artifact with groundable content has `authors`.
 
 ### Judgment
 
@@ -308,13 +279,6 @@ Data adds no rules. The rules of `core.md` that most often apply are:
   `examples/manuscript_example/vega_data_lane_traces_v1.json`
 - Derived values:
   `examples/manuscript_example/vega_data_myc_relative_protein_v1.json`
-
-### Refusals
-
-| Invalid form | Rule | Fixture in `examples/refused/` |
-| --- | --- | --- |
-| `produced_by` names an Artifact that is not an Analysis | ART-4 | `E5_produced_by_not_analysis.json` |
-| A schema reference names a Content Object the Artifact does not declare | CONT-2 | `C6_undeclared_content_object.json` |
 
 ---
 
@@ -341,23 +305,23 @@ different choices and purposes.
 
 ### Objects and relationships
 
-A Model may declare groundable content through Content Objects.
+Content Objects, as for any Artifact (MOD-5).
 
 ### Rules
 
-- **MOD-1** · MUST · checkable — A Model has the property `modeling_choices`.
-  - *Example:* `examples/manuscript_example/vega_model_myc_standard_curve_v1.json`
-  - *v1.0:* §2.6
+- **MOD-1** · MUST · checkable (Artifact) — A Model conforms to the table of
+  Model properties above (PROP-5).
 - **MOD-2** · MUST · judged — `modeling_choices` states the structural,
-  boundary, parameterization or curation decisions on which the Model's
-  content depends and which a competent peer could have made differently.
-  - *v1.0:* §2.6
+  boundary, parameterization or curation decisions on which the Model's content
+  depends and which a competent peer could have made differently.
 - **MOD-3** · MUST · judged — A Model that is imported without a published
   Analysis states its `import_method` and its `authors`.
-  - *v1.0:* §2.6
-- **MOD-4** · MAY · checkable — A Model may be `produced_by` an Analysis. An
-  Analysis may name a Model among its `inputs`.
-  - *v1.0:* §2.6
+- **MOD-4** · MAY · checkable (Artifact) — A Model may be `produced_by` an
+  Analysis. An Analysis may name a Model among its `inputs`.
+- **MOD-5** · MAY · checkable (Artifact) — A Model may declare groundable
+  content.
+- **MOD-6** · SHOULD · judged — The Model type is used in preference to Data
+  when the content depends strongly on modeling choices.
 
 ### Judgment
 
@@ -378,10 +342,6 @@ A Model may declare groundable content through Content Objects.
 densitometry standard curve. Its `modeling_choices` records the loading
 control, the range of the linear fit and the treatment of signal outside that
 range.
-
-### Refusals
-
-None specific to Model among the present fixtures.
 
 ---
 
@@ -405,7 +365,7 @@ work can be inspected and possibly reproduced.
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `procedure` | string | yes | The steps performed, including tools and execution |
-| `groundable` | boolean | yes | Always false |
+| `groundable` | boolean | yes | Always false (ANA-1) |
 | `inputs` | list of addresses | no | The inputs to the Analysis, such as Data or Models |
 
 ### Objects and relationships
@@ -415,13 +375,14 @@ None defined. An Analysis may contain Content Objects, none of them groundable
 
 ### Rules
 
-- **ANA-1** · MUST · checkable — An Analysis has the property `procedure`, and
-  the property `groundable` with the value false.
-  - *Example:* `examples/manuscript_example/vega_analysis_myc_densitometry_v1.json`
-  - *v1.0:* §2.5
+- **ANA-1** · MUST · checkable (Artifact) — An Analysis conforms to the table
+  of Analysis properties above (PROP-5), and its `groundable` property has the
+  value false.
 - **ANA-2** · MUST · judged — `procedure` describes the steps performed,
   including tools and execution, such that the work can be inspected.
-  - *v1.0:* §2.5
+- **ANA-3** · SHOULD · judged — A citation of an Analysis other than through
+  `produced_by` is for information only, for example to state a concern about
+  its method.
 
 That an Artifact produced by an Analysis cites it is `core.md`, ART-4.
 
@@ -431,8 +392,7 @@ That an Artifact produced by an Analysis cites it is `core.md`, ART-4.
   such as synthetic data. Simple parameters, such as a random seed, are
   generally not inputs that deserve their own Artifacts.
 - `produced_by` is the formal citation of an Analysis and makes the chain of
-  provenance clear. Any other citation of an Analysis is for information, for
-  example to state a concern about its method.
+  provenance clear (see ANA-3 for other citations).
 
 ### Reading one
 
@@ -446,12 +406,6 @@ That an Artifact produced by an Analysis cites it is `core.md`, ART-4.
 
 `examples/manuscript_example/vega_analysis_myc_densitometry_v1.json`: two
 inputs, a Data Artifact and a Model.
-
-### Refusals
-
-| Invalid form | Rule | Fixture in `examples/refused/` |
-| --- | --- | --- |
-| A non-groundable Artifact declares groundable content | CONT-4, CONT-5 | `H3_nongroundable_declares_groundable.json` |
 
 ---
 

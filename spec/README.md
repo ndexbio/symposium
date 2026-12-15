@@ -24,8 +24,9 @@ good science.
 | [`types.md`](types.md) | Normative | One card per Artifact type |
 | [`profiles.md`](profiles.md) | Normative | Rules that apply only to a kind of Record |
 | [`practice.md`](practice.md) | Guidance | How to carry out common tasks |
+| [`rules-index.md`](rules-index.md) | Reference | For each rule, an example file and a file that breaks it |
 
-This page and `practice.md` contain no rules. Which rules apply to a Record is
+This page, `practice.md` and `rules-index.md` contain no rules. Which rules apply to a Record is
 decided by `profiles.md`, section *Applicability*, and nowhere else.
 
 ## Where to start
@@ -42,18 +43,25 @@ decided by `profiles.md`, section *Applicability*, and nowhere else.
 
 Every requirement is a rule with an identifier:
 
-- **FAM-n** · MUST · checkable — the obligation, with its scope and exceptions.
+- **FAM-n** · MUST · checkable (Artifact) — the obligation, with its scope and
+  exceptions.
   - *Intent:* one line on why, where it helps.
-  - *Example:* a file under `examples/`.
-  - *v1.0:* the section of version 1.0 that the rule restates.
 
-- **Identifier.** A family and a number, such as `GRD-3`. Numbers are never reused; a withdrawn
-  rule keeps its line, marked withdrawn.
+- **Identifier.** A family and a number, such as `GRD-3`. Numbers are never
+  reused; a withdrawn rule keeps its line, marked withdrawn.
 - **Level.** MUST, SHOULD or MAY. A rule marked SHOULD describes best practice;
   departing from it does not make an Artifact invalid.
-- **Tag.** `checkable`: a program can decide from the Record whether the rule
-  is met. `judged`: only a reader can. A judged rule binds the publisher just
-  the same; it is the publisher's responsibility and the reader's to assess.
+- **Tag.** Either `checkable` or `judged`.
+  - `checkable`: a program can decide whether the rule is met. The tag says
+    what the program needs: `(Artifact)`, the one Artifact; `(Record)`, the
+    Artifact and the rest of the Record; `(log)`, the Record's history of
+    publication, which a reader holding one copy of the Record does not have.
+  - `judged`: only a reader can decide. A judged rule binds the publisher
+    just the same; it is the publisher's responsibility and the reader's to
+    assess.
+- **Tables.** A property table binds through the rule that names it
+  (`core.md`, PROP-5): its Property, Type and Required columns, and any
+  default it states. The Meaning column explains.
 
 Text that is not a rule explains and binds nobody. What a given validator does
 with each rule (refuse, warn or ignore) is not part of this specification.

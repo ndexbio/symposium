@@ -2,7 +2,8 @@
 
 > **Draft, pilot stage.** Normative when adopted. Restates version 1.0 without
 > intending any change of meaning. See [`README.md`](README.md) for how rules
-> are written and for the vocabulary changed from version 1.0.
+> are written and for the vocabulary changed from version 1.0. Example files
+> for the rules are listed in [`rules-index.md`](rules-index.md).
 
 ## Glossary
 
@@ -10,7 +11,7 @@ Each term is defined in the section named.
 
 | Term | Meaning | Section |
 | --- | --- | --- |
-| Record | A set of Artifacts and the publishers responsible for them | 1 |
+| Record | A set of Artifacts | 1 |
 | Publisher | A party that publishes Artifacts to a Record | 1 |
 | Artifact | A data structure published to a Record by a publisher | 3 |
 | Property | A named value on an Artifact, an Object or a relationship | 2 |
@@ -33,8 +34,7 @@ this specification sets no restriction.
 A Record holds no definitive representation of any fact, entity or concept. It
 holds only Artifacts and the publishers responsible for them.
 
-- **REC-1** · MUST · checkable — A publisher has a `name` (string).
-  - *v1.0:* §1.4
+- **REC-1** · MUST · checkable (Record) — A publisher has a `name` (string).
 
 Rules on names are in section 5.
 
@@ -44,22 +44,24 @@ Artifacts, Objects and relationships have **properties**. A property *defined*
 by this specification has a controlled name and a stated value type. A defined
 property may be *required*.
 
-- **PROP-1** · MUST · checkable — A property value is of one of the types
-  numeric, string, boolean, date-time or address, or is a list whose elements
-  are each of one of those types. A reference to an Artifact or Object is
-  expressed as an address.
-  - *v1.0:* §1.3
-- **PROP-2** · MUST · checkable — A required property has a value. A required
-  property whose type is a list holds at least one element, unless its
+- **PROP-1** · MUST · checkable (Artifact) — A property value is of one of the
+  types numeric, string, boolean, date-time or address, or is a list whose
+  elements are each of one of those types. A reference to an Artifact or Object
+  is expressed as an address.
+- **PROP-2** · MUST · checkable (Artifact) — A required property has a value. A
+  required property whose type is a list holds at least one element, unless its
   definition says otherwise.
-  - *v1.0:* §1.3
-- **PROP-3** · MAY · checkable — A property whose type is a list may hold a
-  single element.
-  - *v1.0:* §1.3
-- **PROP-4** · MUST · checkable — A property name does not contain `.` or `#`
-  and does not start with `@`.
+- **PROP-3** · MAY · checkable (Artifact) — A property whose type is a list may
+  hold a single element.
+- **PROP-4** · MUST · checkable (Artifact) — A property name does not contain
+  `.` or `#` and does not start with `@`.
   - *Intent:* these characters are the delimiters of an address (section 6).
-  - *v1.0:* §1.3
+- **PROP-5** · MUST · checkable (Artifact) — A property table in this
+  specification binds as follows. A property the table marks required is
+  present. A property the table names has, when present, the type the table
+  gives. Where the table gives a default, an absent property is taken to have
+  that value. Where the table's Required column names a rule, that rule states
+  the condition.
 
 Most defined properties are free text, including required ones. A publisher
 must put something in a required property, and so must consider what to say.
@@ -85,7 +87,7 @@ publishing it the publisher takes responsibility for it.
 | `authors` | list of strings | see ATTR-1 | The author or authors of the content |
 | `import_method` | string | see ATTR-2 | How outside content was rendered into the Artifact |
 | `produced_by` | address | see ART-4 | An Artifact representing the event that produced this one |
-| `groundable` | boolean | no | If false, nothing in the Artifact may be cited as evidence (CONT-4); taken as true if absent |
+| `groundable` | boolean | no; default true | If false, nothing in the Artifact may be cited as evidence (CONT-4) |
 | `supersedes` | list of addresses | no | Artifacts that this one replaces (`profiles.md`, HIST-7) |
 | `supersedes_rationale` | string | see HIST-8 | What this Artifact does with respect to those it supersedes |
 
@@ -93,26 +95,19 @@ A type defined in `types.md` adds its own properties to these.
 
 ### Rules
 
-- **ART-1** · MUST · checkable — An Artifact has the properties `name`, `type`,
-  `created`, `published_by` and `specification_version`.
-  - *Example:* `examples/manuscript_example/vega_data_lane_traces_v1.json`
-  - *v1.0:* §1.5
-- **ART-2** · MUST · checkable — `published_by` is the address of a publisher
-  of the Record.
-  - *v1.0:* §1.5
-- **ART-3** · MUST · judged — `specification_version` names the version of
-  this specification under which the Artifact was constructed.
+- **ART-1** · MUST · checkable (Artifact) — An Artifact conforms to the table
+  *Properties of every Artifact* (PROP-5).
+- **ART-2** · MUST · checkable (Record) — `published_by` is the address of a
+  publisher of the Record.
+- **ART-3** · MUST · judged — `specification_version` names the version of this
+  specification under which the Artifact was constructed.
   - *Intent:* a later reader interprets an older Artifact by the rules it was
     built under, not by the rules then in force.
-  - *v1.0:* §1.5
-- **ART-4** · MUST · checkable — An Artifact produced by an Analysis has a
-  `produced_by` property. The value of `produced_by` resolves to an Artifact
-  of type Analysis.
-  - *Example:* `examples/manuscript_example/vega_data_myc_relative_protein_v1.json`
-  - *v1.0:* §1.5, §2.3, §2.5
-- **ART-5** · MAY · checkable — A publisher may publish an Artifact of a type
-  not defined in this specification, with any properties and Objects.
-  - *v1.0:* §1.5, §2
+- **ART-4** · MUST · checkable (Record) — An Artifact produced by an Analysis
+  has a `produced_by` property. The value of `produced_by` resolves to an
+  Artifact of type Analysis.
+- **ART-5** · MAY · checkable (Artifact) — A publisher may publish an Artifact
+  of a type not defined in this specification, with any properties and Objects.
 
 ## 4. Object and relationship
 
@@ -133,39 +128,32 @@ nodes, relationships its edges.
 
 ### Rules
 
-- **OBJ-1** · MUST · checkable — An Object has the properties `name` and `type`.
-  - *v1.0:* §1.6
-- **OBJ-2** · MUST · checkable — Objects do not nest: an Object does not
-  contain another Object.
-  - *v1.0:* §1.7
-- **OBJ-3** · MUST · checkable — A relationship connects two Objects of the
-  same Artifact and has a direction, from source to target.
-  - *v1.0:* §1.7, §1.8
-- **OBJ-4** · MAY · checkable — A relationship may have properties.
-  - *v1.0:* §1.7
-- **OBJ-5** · MAY · checkable — An Artifact may contain Objects of types not
-  defined in this specification.
-  - *v1.0:* §1.6
+- **OBJ-1** · MUST · checkable (Artifact) — An Object conforms to the table
+  *Properties of every Object* (PROP-5).
+- **OBJ-2** · MUST · checkable (Artifact) — Objects do not nest: an Object does
+  not contain another Object.
+- **OBJ-3** · MUST · checkable (Artifact) — A relationship connects two Objects
+  of the same Artifact and has a direction, from source to target.
+- **OBJ-4** · MAY · checkable (Artifact) — A relationship may have properties.
+- **OBJ-5** · MAY · checkable (Artifact) — An Artifact may contain Objects of
+  types not defined in this specification.
 
 ## 5. Names
 
 Publishers and Artifacts share one namespace. Object names resolve within the
 Artifact that contains them.
 
-- **NAME-1** · MUST · checkable — The `name` of a publisher or an Artifact is
-  unique among the names of all publishers and Artifacts of the Record.
-  - *v1.0:* §1.4, §1.5
-- **NAME-2** · MUST · checkable — The `name` of an Object is unique within its
-  Artifact.
-  - *v1.0:* §1.6
-- **NAME-3** · MUST · checkable — The `name` of an Object does not equal the
-  name of a property of the Artifact that contains it.
+- **NAME-1** · MUST · checkable (Record) — The `name` of a publisher or an
+  Artifact is unique among the names of all publishers and Artifacts of the
+  Record.
+- **NAME-2** · MUST · checkable (Artifact) — The `name` of an Object is unique
+  within its Artifact.
+- **NAME-3** · MUST · checkable (Artifact) — The `name` of an Object does not
+  equal the name of a property of the Artifact that contains it.
   - *Intent:* the segment after an Artifact name in an address then resolves
     to one thing.
-  - *v1.0:* §1.3
-- **NAME-4** · MUST · checkable — A `name` does not contain `.` or `#` and
-  does not start with `@`.
-  - *v1.0:* §1.4, §1.5, §1.6
+- **NAME-4** · MUST · checkable (Artifact) — A `name` does not contain `.` or
+  `#` and does not start with `@`.
 
 ## 6. Addresses
 
@@ -194,34 +182,23 @@ The first `#` in the string ends the segments.
 
 ### Rules
 
-- **ADDR-1** · MUST · checkable — An address has one of the forms above.
-  - *Example:* `examples/manuscript_example/vega_arg_a549_pilot_v1.json`,
-    Ground `G1`, whose `citation` is
-    `@vega_data_myc_relative_protein_v1.values#csv.row=induced_72h&col=below_floor`
-  - *v1.0:* §1.8
-- **ADDR-2** · MUST · checkable — An address resolves: it names a publisher of
-  the Record, or a thing within the Record.
-  - *v1.0:* §1.8
-- **ADDR-3** · MUST · checkable — A publisher is addressed by name only. A
-  publisher address has no further segments and no schema reference.
-  - *v1.0:* §1.8
-- **ADDR-4** · MUST · checkable — A relationship and the properties of a
-  relationship are not addressable.
-  - *v1.0:* §1.8
-- **ADDR-5** · MUST · checkable — An address is written in one of two
-  positions: as the whole value of a property of type address, or of an
+- **ADDR-1** · MUST · checkable (Artifact) — An address has one of the forms
+  above.
+- **ADDR-2** · MUST · checkable (Record) — An address resolves: it names a
+  publisher of the Record, or a thing within the Record.
+- **ADDR-3** · MUST · checkable (Artifact) — A publisher is addressed by name
+  only. A publisher address has no further segments and no schema reference.
+- **ADDR-4** · MUST · checkable (Artifact) — A relationship and the properties
+  of a relationship are not addressable.
+- **ADDR-5** · MUST · checkable (Artifact) — An address is written in one of
+  two positions: as the whole value of a property of type address, or of an
   element of a list of addresses; or inside free text, in Markdown link syntax
   with angle brackets, `[label](<address>)`.
-  - *Example:* `examples/manuscript_example/vega_analysis_myc_densitometry_v1.json`,
-    property `procedure`
-  - *v1.0:* §1.8
-- **ADDR-6** · MAY · checkable — Text that looks like an address but is
-  written in free text outside that link syntax is not a citation and need not
-  resolve.
-  - *v1.0:* §1.8
-- **ADDR-7** · MAY · checkable — An Artifact may address content within
-  itself.
-  - *v1.0:* §1.9
+- **ADDR-6** · MAY · checkable (Artifact) — Text that looks like an address but
+  is written in free text outside that link syntax is not a citation and need
+  not resolve.
+- **ADDR-7** · MAY · checkable (Artifact) — An Artifact may address content
+  within itself.
 
 Whether an address may point to any Artifact of the Record or only to an
 earlier one is a matter for the Record's profile (`profiles.md`, HIST-3).
@@ -262,29 +239,24 @@ prescribes.
 
 ### Rules
 
-- **CONT-1** · MUST · checkable — A Content Object has the properties
-  `description`, `addressing_method` and `groundable`.
-  - *Example:* `examples/manuscript_example/vega_data_myc_relative_protein_v1.json`,
-    Object `csv`
-  - *v1.0:* §1.8.1
-- **CONT-2** · MUST · checkable — A schema reference begins with the `name` of
-  a Content Object declared by the addressed Artifact. Otherwise the address
-  does not resolve.
-  - *v1.0:* §1.8.2
+- **CONT-1** · MUST · checkable (Artifact) — A Content Object conforms to the
+  table *Properties of a Content Object* (PROP-5).
+- **CONT-2** · MUST · checkable (Record) — A schema reference begins with the
+  `name` of a Content Object declared by the addressed Artifact. Otherwise the
+  address does not resolve.
 - **CONT-3** · MUST · judged — The reference string of a schema reference
   follows the `addressing_method` of the Content Object it names.
-  - *v1.0:* §1.8.2
-- **CONT-4** · MUST · checkable — In an Artifact whose `groundable` property
-  is false, no content is groundable, and no Content Object has `groundable`
-  true.
-  - *v1.0:* §1.5, §2.1
-- **CONT-5** · MUST · checkable — An Artifact of a non-groundable type
-  (`types.md`: Analysis, NonGroundable, Message) has `groundable` false.
+- **CONT-7** · MUST · checkable (Artifact) — A schema reference that consists
+  of a Content Object's name alone, with no `.` and no reference string,
+  addresses all the content that the Content Object describes.
+- **CONT-4** · MUST · checkable (Artifact) — In an Artifact whose `groundable`
+  property is false, no content is groundable, and no Content Object has
+  `groundable` true.
+- **CONT-5** · MUST · checkable (Artifact) — An Artifact of a non-groundable
+  type (`types.md`: Analysis, NonGroundable, Message) has `groundable` false.
   - *Intent:* a reader can tell from the type alone that nothing within is
     offered as evidence.
-  - *v1.0:* §2.1, §2.5, §2.7, §2.8
-- **CONT-6** · MUST · checkable — A publisher is not groundable.
-  - *v1.0:* §2.2.4
+- **CONT-6** · MUST · checkable (Record) — A publisher is not groundable.
 
 ## 8. Attribution and import
 
@@ -293,28 +265,28 @@ Artifact is **imported** when its content originates outside the Record. An
 imported Artifact is its publisher's rendering of the source, not a canonical
 copy.
 
-- **ATTR-1** · MUST · checkable in part — An Artifact has an `authors`
-  property when any of its content is declared groundable (checkable), or when
-  its content was authored by anyone other than its publisher (judged).
-  Authors need not be publishers of the Record, so the values are strings and
-  not addresses.
-  - *Example:* `examples/manuscript_example/vega_data_myc_relative_protein_v1.json`
-  - *v1.0:* §1.5, §1.10
+- **ATTR-1** · MUST · checkable (Artifact) — An Artifact in which any content
+  is declared groundable has an `authors` property.
+- **ATTR-6** · MUST · judged — An Artifact whose content was authored by anyone
+  other than its publisher has an `authors` property. This is always the case
+  for content obtained from an external source and not produced in a recorded
+  Analysis. Authors need not be publishers of the Record, so the values are
+  strings and not addresses.
 - **ATTR-2** · MUST · judged — An imported Artifact has an `import_method`
   property.
-  - *v1.0:* §1.5, §1.10
 - **ATTR-3** · MUST · judged — `import_method` states the query, download,
   conversion or transcription performed, in enough detail that a later reader
   can judge what the rendering may have added or lost.
-  - *v1.0:* §1.10
-- **ATTR-4** · MUST · checkable in part — Each Content Object of an imported
-  Artifact gives the `location` of the content and the `access_method` for
-  obtaining or querying it. If the content cannot be accessed, the Content
-  Object says so explicitly.
-  - *v1.0:* §1.10
-- **ATTR-5** · MAY · checkable — A publisher may publish its own Artifact
-  derived from a source that another publisher has already imported.
-  - *v1.0:* §1.10
+- **ATTR-4** · MUST · checkable (Artifact) — Each Content Object of an imported
+  Artifact has the properties `location` and `access_method`. Whether an
+  Artifact is imported is judged (ATTR-2).
+- **ATTR-7** · MUST · judged — `location` identifies where the content is, and
+  `access_method` says how to obtain or query it. If the content cannot be
+  accessed, the Content Object says so explicitly.
+- **ATTR-8** · MUST · judged — The citable content of an imported Artifact is
+  described by one or more Content Objects.
+- **ATTR-5** · MAY · checkable (Artifact) — A publisher may publish its own
+  Artifact derived from a source that another publisher has already imported.
 
 ## Not yet restated
 

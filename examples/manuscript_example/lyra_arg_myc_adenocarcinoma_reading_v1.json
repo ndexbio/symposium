@@ -29,9 +29,17 @@
       "name": "g_arrest_data",
       "label": "Ground: the four-line result the generalization rests on",
       "type": "Ground",
-      "citation": "@lyra_pub_myc_adenocarcinoma_v1.text#text_span.quote=\"MYC was suppressed by doxycycline-inducible shRNA in NCI-H1299, NCI-H358, Calu-6, and NCI-H2009 cells\"",
-      "rationale": "The four-line result the generalization rests on. Different driver backgrounds, a consistent magnitude of arrest, and a withdrawal control, which together are why this reads as a property of the lines' shared lineage rather than of any one genotype.",
+      "citation": "@lyra_pub_myc_adenocarcinoma_v1.text#text_span.quote=\"MYC was suppressed by doxycycline-inducible shRNA in NCI-H1299, NCI-H358, Calu-6, and NCI-H2009 cells, four lines spanning distinct KRAS and TP53 mutational backgrounds. In all four, suppression reduced proliferation by 70-85% over 10 days relative to the uninduced condition, measured by confluence imaging.\"",
+      "rationale": "The four-line result the generalization rests on: different driver backgrounds and a consistent magnitude of arrest, which together are why this reads as a property of the lines' shared lineage rather than of any one genotype. The withdrawal control is cited separately in g_withdrawal.",
       "criterion": "One of the four lines failing to arrest, or arresting only in one genetic background, would have weakened the tumor-type reading to a background-specific one and would not have supported the claim as stated."
+    },
+    {
+      "name": "g_withdrawal",
+      "label": "Ground: withdrawal control, proliferation recovers",
+      "type": "Ground",
+      "citation": "@lyra_pub_myc_adenocarcinoma_v1.text#text_span.quote=\"Withdrawal of doxycycline restored proliferation to within 90% of the uninduced rate by day 7 in all four lines\"",
+      "rationale": "The withdrawal control. Proliferation recovers when doxycycline is removed, which ties the arrest to MYC suppression rather than to shRNA expression or selection, and shows the arrest is reversible.",
+      "criterion": "Proliferation failing to recover after withdrawal in any line would have left shRNA expression or selection as an explanation of the arrest."
     },
     {
       "name": "g_generalization",
@@ -46,6 +54,11 @@
       "rel": "grounded_by",
       "source": "A0",
       "target": "g_arrest_data"
+    },
+    {
+      "rel": "grounded_by",
+      "source": "A0",
+      "target": "g_withdrawal"
     },
     {
       "rel": "grounded_by",

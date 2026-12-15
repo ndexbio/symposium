@@ -1,0 +1,87 @@
+# Symposium specification (recast, draft)
+
+> **Draft, not in force.** This folder holds a recast of the specification in
+> progress on the `revise-spec` branch. The specification in force is
+> [`symposium_specification.md`](symposium_specification.md), version 1.0.
+> At this stage the recast is a **pilot**: it restates only the parts of v1.0
+> needed to follow one path through `examples/manuscript_example`, and it is
+> meant to change no meaning. Sections not yet restated are listed at the end
+> of each file.
+
+## What Symposium is
+
+A **Symposium** is a **Record**: a set of **Artifacts** together with the
+**publishers** responsible for them. An Artifact is a small property graph
+that a publisher puts on the Record. The specification says what a well-formed
+Artifact is and what its parts mean. It does not say whether any Artifact is
+good science.
+
+## The files
+
+| File | Status | Read it for |
+| --- | --- | --- |
+| [`core.md`](core.md) | Normative | Artifacts, properties, Objects, names, addresses, Content, attribution |
+| [`types.md`](types.md) | Normative | One card per Artifact type |
+| [`profiles.md`](profiles.md) | Normative | Rules that apply only to a kind of Record |
+| [`practice.md`](practice.md) | Guidance | How to carry out common tasks |
+
+This page and `practice.md` contain no rules. Which rules apply to a Record is
+decided by `profiles.md`, section *Applicability*, and nowhere else.
+
+## Where to start
+
+| If you are about to | Read |
+| --- | --- |
+| Publish any Artifact | `core.md`, then the card for its type in `types.md` |
+| Publish an Argument | The Argument card in `types.md` |
+| Publish a result computed from other Artifacts | `practice.md`, task P1 |
+| Read an Argument and decide how far to rely on it | `practice.md`, task P2 |
+| Cite something in another Artifact | `core.md`, sections 6 and 7 |
+
+## How rules are written
+
+Every requirement is a rule with an identifier:
+
+- **FAM-n** · MUST · checkable — the obligation, with its scope and exceptions.
+  - *Intent:* one line on why, where it helps.
+  - *Example:* a file under `examples/`.
+  - *v1.0:* the section of version 1.0 that the rule restates.
+
+- **Identifier.** A family and a number, such as `GRD-3`. Numbers are never reused; a withdrawn
+  rule keeps its line, marked withdrawn.
+- **Level.** MUST, SHOULD or MAY. A rule marked SHOULD describes best practice;
+  departing from it does not make an Artifact invalid.
+- **Tag.** `checkable`: a program can decide from the Record whether the rule
+  is met. `judged`: only a reader can. A judged rule binds the publisher just
+  the same; it is the publisher's responsibility and the reader's to assess.
+
+Text that is not a rule explains and binds nobody. What a given validator does
+with each rule (refuse, warn or ignore) is not part of this specification.
+
+## Vocabulary changed from version 1.0
+
+| Version 1.0 | Recast |
+| --- | --- |
+| CommunityRecord | Record |
+| Member | publisher |
+| Assertion (Object type) | Claim |
+| `claim` (property of an Assertion) | `statement` |
+| `primary_assertion` | `primary_claim` |
+
+The example files under `examples/` still carry the version 1.0 names. Where
+this draft points to an example, read `Assertion` as Claim, `claim` as
+`statement` and `primary_assertion` as `primary_claim`.
+
+## What this specification does not do
+
+It does not:
+
+- determine whether scientific claims are true;
+- determine whether reasoning about a claim is scientifically sound;
+- require scientific meaning to be expressed in controlled vocabularies;
+- define a model of scientific reputation;
+- establish a scoring system for trust;
+- define criteria for correct modeling, statistical, experimental or other methods;
+- mandate a storage format, interface or enforcement regime;
+- define how publishers are admitted to, governed within or removed from a community;
+- detect when content is deliberately or unintentionally misrepresented or omitted.

@@ -296,9 +296,10 @@ imported.
 - **ATTR-3** · MUST · judged — `import_method` states the query, download,
   conversion or transcription performed, in enough detail that a later reader
   can judge what the rendering may have added or lost.
-- **ATTR-4** · MUST · checkable (Artifact) — Each Content Object of an imported
-  Artifact has the properties `location` and `access_method`. Whether an
-  Artifact is imported is judged (ATTR-2).
+- **ATTR-4** · MUST · judged — Each Content Object of an imported Artifact
+  whose content is stored outside the Artifact has the properties `location`
+  and `access_method`. Content held in the Artifact itself needs neither; where
+  it came from is stated in `import_method` (ATTR-3).
 - **ATTR-7** · MUST · judged — `location` identifies where the content is, and
   `access_method` says how to obtain or query it. If the content cannot be
   accessed, the Content Object says so explicitly.

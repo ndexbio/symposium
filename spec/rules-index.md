@@ -67,7 +67,7 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | ATTR-6 | `core.md` | MUST | judged |  |  |
 | ATTR-2 | `core.md` | MUST | judged |  |  |
 | ATTR-3 | `core.md` | MUST | judged |  |  |
-| ATTR-4 | `core.md` | MUST | checkable (Artifact) |  |  |
+| ATTR-4 | `core.md` | MUST | judged |  |  |
 | ATTR-7 | `core.md` | MUST | judged |  |  |
 | ATTR-8 | `core.md` | MUST | judged |  |  |
 | ATTR-9 | `core.md` | MUST | judged | `vega_data_myc_rnaseq_v1.json`, Object `rest` |  |

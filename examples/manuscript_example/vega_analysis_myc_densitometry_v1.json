@@ -3,6 +3,7 @@
     "name": "vega_analysis_myc_densitometry_v1",
     "label": "Analysis: applies the standard curve to the raw lanes; produces the relative-protein Data",
     "type": "Analysis",
+    "groundable": false,
     "specification_version": "1.0",
     "published_by": "@vega",
     "created": null,

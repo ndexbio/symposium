@@ -36,7 +36,8 @@ prepared in full, checked, and then published once.
    `@vega_model_myc_standard_curve_v1`.
 2. **Prepare the Analysis.** Give `procedure` (ANA-2) and list the inputs in
    `inputs`. Set `groundable` to false (ANA-1). Where it helps the reader,
-   cite inputs in the text of `procedure` (ADDR-5).
+   cite inputs in the text of `procedure` as Markdown links (ADDR-5). Leave
+   `created` unset: it is set at publication (ART-6).
 3. **Publish the Analysis.** It must be on the Record before its output
    (ART-4, HIST-3). Example: `vega_analysis_myc_densitometry_v1.json`.
 4. **Prepare the output as Data, complete.** In one draft:

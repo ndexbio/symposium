@@ -1,7 +1,7 @@
 # Profiles
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0 without
-> intending any change of meaning. See [`README.md`](README.md) for how rules
+> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written.
 
 A **profile** is a set of rules that applies to a kind of Record, in addition
@@ -43,8 +43,8 @@ before the other's.
   value of `published_by`, is not subject to HIST-3. A publisher is not
   published and has no place in the order.
 - **HIST-5** · MAY · checkable (Artifact) — An address to content within the
-  same Artifact, such as an Argument's `primary_claim`, is not subject to
-  HIST-3. The content and the reference to it are created in one act.
+  same Artifact is not subject to HIST-3. The content and the reference to it
+  are created in one act.
 - **HIST-6** · MUST · checkable (Record) — Two Artifacts with the same
   `created` value do not refer to each other. Neither is earlier, and no means
   of breaking the tie is defined.

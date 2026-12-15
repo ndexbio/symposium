@@ -16,8 +16,13 @@ commit `35744a7`, on 2026-12-15. All 13 files were refused for the reason
 identifier was made by hand from that reason. It shows what one validator did
 at one commit, and is no part of the specification.
 
-**Coverage.** 93 rules. 50 MUST rules have neither an
-example nor a breaking file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, OBJ-1, OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-5, CONT-3, CONT-7, CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5, ARG-6, ARG-12, ARG-13, CLM-3, GRD-2, GRD-5, ASM-2, ASM-3, ASM-5, DATA-1, MOD-2, MOD-3, ANA-2, HIST-14, HIST-1, HIST-2, HIST-7, HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
+**Coverage.** 96 rules. 50 MUST rules have neither an example nor a breaking
+file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, ART-6, OBJ-1,
+OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, CONT-3, CONT-7,
+CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5, ARG-6,
+ARG-12, ARG-13, CLM-3, GRD-2, GRD-5, ASM-2, ASM-3, ASM-5, DATA-1, MOD-2, MOD-3,
+ANA-2, HIST-14, HIST-1, HIST-2, HIST-7, HIST-8, HIST-9, HIST-11, HIST-12,
+HIST-13.
 
 | Rule | File | Level | Tag | Example | Breaks it |
 | --- | --- | --- | --- | --- | --- |
@@ -27,11 +32,13 @@ example nor a breaking file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, A
 | PROP-3 | `core.md` | MAY | checkable (Artifact) |  |  |
 | PROP-4 | `core.md` | MUST | checkable (Artifact) |  |  |
 | PROP-5 | `core.md` | MUST | checkable (Artifact) |  |  |
+| PROP-6 | `core.md` | MAY | checkable (Artifact) | `vega_data_lane_traces_v1.json`, properties `label` and `values` |  |
 | ART-1 | `core.md` | MUST | checkable (Artifact) | `vega_data_lane_traces_v1.json` |  |
 | ART-2 | `core.md` | MUST | checkable (Record) |  |  |
 | ART-3 | `core.md` | MUST | judged |  |  |
 | ART-4 | `core.md` | MUST | checkable (Record) | `vega_data_myc_relative_protein_v1.json` | `E5_produced_by_not_analysis.json` |
 | ART-5 | `core.md` | MAY | checkable (Artifact) |  |  |
+| ART-6 | `core.md` | MUST | checkable (log) |  |  |
 | OBJ-1 | `core.md` | MUST | checkable (Artifact) |  |  |
 | OBJ-2 | `core.md` | MUST | checkable (Artifact) |  |  |
 | OBJ-3 | `core.md` | MUST | checkable (Artifact) |  |  |
@@ -45,7 +52,7 @@ example nor a breaking file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, A
 | ADDR-2 | `core.md` | MUST | checkable (Record) |  |  |
 | ADDR-3 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ADDR-4 | `core.md` | MUST | checkable (Artifact) |  |  |
-| ADDR-5 | `core.md` | MUST | checkable (Artifact) |  |  |
+| ADDR-5 | `core.md` | MUST | checkable (Artifact) | `vega_analysis_myc_densitometry_v1.json`, property `procedure` |  |
 | ADDR-6 | `core.md` | MAY | checkable (Artifact) |  |  |
 | ADDR-7 | `core.md` | MAY | checkable (Artifact) |  |  |
 | CONT-1 | `core.md` | MUST | checkable (Artifact) | `vega_data_myc_relative_protein_v1.json`, Object `csv` |  |
@@ -62,9 +69,10 @@ example nor a breaking file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, A
 | ATTR-4 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ATTR-7 | `core.md` | MUST | judged |  |  |
 | ATTR-8 | `core.md` | MUST | judged |  |  |
+| ATTR-9 | `core.md` | MUST | judged | `vega_data_myc_rnaseq_v1.json`, Object `rest` |  |
 | ATTR-5 | `core.md` | MAY | checkable (Artifact) |  |  |
 | ARG-1 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json` |  |
-| ARG-2 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Claim `A0` |  |
+| ARG-2 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Claim `A0` (there `primary_assertion`) |  |
 | ARG-3 | `types.md` | MUST | checkable (Artifact) |  | `J3_depends_on_cycle.json` |
 | ARG-4 | `types.md` | MUST | checkable (Artifact) |  |  |
 | ARG-5 | `types.md` | MUST | judged |  |  |

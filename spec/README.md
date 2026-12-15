@@ -4,8 +4,8 @@
 > progress on the `revise-spec` branch. The specification in force is
 > [`symposium_specification.md`](symposium_specification.md), version 1.0.
 > At this stage the recast is a **pilot**: it restates only the parts of v1.0
-> needed to follow one path through `examples/manuscript_example`, and it is
-> meant to change no meaning. Sections not yet restated are listed at the end
+> needed to follow one path through `examples/manuscript_example`. It changes
+> the meaning of v1.0 only where listed under *Changes of meaning* below. Sections not yet restated are listed at the end
 > of each file.
 
 ## What Symposium is
@@ -79,6 +79,22 @@ with each rule (refuse, warn or ignore) is not part of this specification.
 The example files under `examples/` still carry the version 1.0 names. Where
 this draft points to an example, read `Assertion` as Claim, `claim` as
 `statement` and `primary_assertion` as `primary_claim`.
+
+## Changes of meaning from version 1.0
+
+Decided on 2026-12-15. Everything else in the recast is meant to say what
+version 1.0 says.
+
+| Change | Version 1.0 | Recast | Rule |
+| --- | --- | --- | --- |
+| The primary Claim is named locally | `primary_assertion` is an address | `primary_claim` holds the Object's `name` | ARG-2 |
+| Who sets `created` | Not said | Set at publication; a submission has none | ART-6 |
+| Undefined properties | Permitted only in the design principles | Permitted by rule | PROP-6 |
+| What counts as imported | Content that "originates outside" the Record | A rendering of a source that already existed outside; first reports of original observations are not imports | Section 8 of `core.md`, ATTR-9 |
+| Citation in free text | A Markdown link with angle brackets, always | A Markdown link; angle brackets only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
+
+Left as version 1.0 has it: an Analysis must carry `groundable` false (ANA-1);
+nothing forbids two relationships of one kind between the same two Objects.
 
 ## What this specification does not do
 

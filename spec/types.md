@@ -1,7 +1,7 @@
 # Artifact types
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0 without
-> intending any change of meaning. See [`README.md`](README.md) for how rules
+> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written and for the vocabulary changed from version 1.0. Every type also
 > has the properties and obeys the rules of [`core.md`](core.md). Example files
 > for the rules, and files that break them, are listed in
@@ -35,7 +35,7 @@ claim for a stated purpose.
 
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `primary_claim` | address | yes | The Argument's single primary Claim |
+| `primary_claim` | string | yes | The `name` of the Argument's single primary Claim |
 | `authors` | list of strings | yes | The author or authors of the Argument's reasoning |
 | `verdict` | string | yes | The author's judgment on the primary Claim |
 | `rationale` | string | yes | The reasons for the verdict |
@@ -64,7 +64,9 @@ its Assumptions.
 - **ARG-1** · MUST · checkable (Artifact) — An Argument conforms to the table
   of Argument properties above (PROP-5).
 - **ARG-2** · MUST · checkable (Artifact) — An Argument contains at least one
-  Claim, and exactly one *primary* Claim, which `primary_claim` names.
+  Claim, and exactly one *primary* Claim. `primary_claim` holds the `name` of
+  that Claim. It is a local name and not an address: this is an exception to
+  the rule that a reference to an Object is an address (`core.md`, PROP-1).
 - **ARG-3** · MUST · checkable (Artifact) — The Claims of an Argument and its
   `depends_on` relationships form a directed acyclic graph.
 - **ARG-4** · MUST · checkable (Artifact) — No Claim depends on the primary
@@ -275,7 +277,7 @@ The rules of `core.md` that most often apply to Data are:
 
 ### Examples
 
-- Values with no producing Analysis:
+- Original observations, first reported by their publisher (not imported):
   `examples/manuscript_example/vega_data_lane_traces_v1.json`
 - Derived values:
   `examples/manuscript_example/vega_data_myc_relative_protein_v1.json`

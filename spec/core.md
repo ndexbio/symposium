@@ -1,7 +1,7 @@
 # Core
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0 without
-> intending any change of meaning. See [`README.md`](README.md) for how rules
+> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written and for the vocabulary changed from version 1.0. Example files
 > for the rules are listed in [`rules-index.md`](rules-index.md).
 
@@ -22,7 +22,8 @@ Each term is defined in the section named.
 | Content Object | An Object that declares citable content and how to address it | 7 |
 | Schema reference | The part of an address after `#`, addressing content at a finer grain | 7 |
 | Groundable | Declared by its publisher to be citable as evidence | 7 |
-| Imported | Said of an Artifact whose content originates outside the Record | 8 |
+| Imported | Said of an Artifact that renders a source which already existed outside the Record | 8 |
+| Submission | An Artifact prepared for publication and not yet published | 3 |
 
 ## 1. Record and publisher
 
@@ -47,7 +48,8 @@ property may be *required*.
 - **PROP-1** · MUST · checkable (Artifact) — A property value is of one of the
   types numeric, string, boolean, date-time or address, or is a list whose
   elements are each of one of those types. A reference to an Artifact or Object
-  is expressed as an address.
+  is expressed as an address, except where a rule says otherwise (`types.md`,
+  ARG-2).
 - **PROP-2** · MUST · checkable (Artifact) — A required property has a value. A
   required property whose type is a list holds at least one element, unless its
   definition says otherwise.
@@ -62,6 +64,10 @@ property may be *required*.
   gives. Where the table gives a default, an absent property is taken to have
   that value. Where the table's Required column names a rule, that rule states
   the condition.
+
+- **PROP-6** · MAY · checkable (Artifact) — An Artifact, an Object or a
+  relationship may have properties that this specification does not define.
+  Their names meet PROP-4 and their values PROP-1.
 
 Most defined properties are free text, including required ones. A publisher
 must put something in a required property, and so must consider what to say.
@@ -78,7 +84,7 @@ publishing it the publisher takes responsibility for it.
 | --- | --- | --- | --- |
 | `name` | string | yes | Identifies the Artifact (section 5) |
 | `type` | string | yes | The Artifact's type |
-| `created` | date-time | yes | The time at which the Artifact was published |
+| `created` | date-time | yes | The time at which the Artifact was published (ART-6) |
 | `published_by` | address | yes | The publisher of the Artifact |
 | `specification_version` | string | yes | The version of this specification under which it was published |
 | `title` | string | no | A short human-readable label; not constrained |
@@ -108,6 +114,9 @@ A type defined in `types.md` adds its own properties to these.
   Artifact of type Analysis.
 - **ART-5** · MAY · checkable (Artifact) — A publisher may publish an Artifact
   of a type not defined in this specification, with any properties and Objects.
+- **ART-6** · MUST · checkable (log) — `created` is the time at which the
+  Artifact was published, and is set when it is published. A submission has no
+  `created` value.
 
 ## 4. Object and relationship
 
@@ -192,10 +201,11 @@ The first `#` in the string ends the segments.
   of a relationship are not addressable.
 - **ADDR-5** · MUST · checkable (Artifact) — An address is written in one of
   two positions: as the whole value of a property of type address, or of an
-  element of a list of addresses; or inside free text, in Markdown link syntax
-  with angle brackets, `[label](<address>)`.
+  element of a list of addresses; or inside free text, as the target of a
+  Markdown inline link, `[label](address)`. The address is enclosed in angle
+  brackets, `[label](<address>)`, when it contains a space or a parenthesis.
 - **ADDR-6** · MAY · checkable (Artifact) — Text that looks like an address but
-  is written in free text outside that link syntax is not a citation and need
+  is written in free text outside a Markdown link is not a citation and need
   not resolve.
 - **ADDR-7** · MAY · checkable (Artifact) — An Artifact may address content
   within itself.
@@ -261,9 +271,11 @@ prescribes.
 ## 8. Attribution and import
 
 The publisher of an Artifact may or may not be the author of its content. An
-Artifact is **imported** when its content originates outside the Record. An
-imported Artifact is its publisher's rendering of the source, not a canonical
-copy.
+Artifact is **imported** when it renders a source that already existed outside
+the Record, such as a paper, a database or software. An imported Artifact is
+its publisher's rendering of the source, not a canonical copy. An Artifact in
+which a publisher first reports its own original observations is not
+imported.
 
 - **ATTR-1** · MUST · checkable (Artifact) — An Artifact in which any content
   is declared groundable has an `authors` property.
@@ -285,6 +297,8 @@ copy.
   accessed, the Content Object says so explicitly.
 - **ATTR-8** · MUST · judged — The citable content of an imported Artifact is
   described by one or more Content Objects.
+- **ATTR-9** · MUST · judged — A Content Object whose content is stored outside
+  its Artifact has a `location`, whether or not the Artifact is imported.
 - **ATTR-5** · MAY · checkable (Artifact) — A publisher may publish its own
   Artifact derived from a source that another publisher has already imported.
 

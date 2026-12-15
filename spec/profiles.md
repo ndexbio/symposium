@@ -1,6 +1,6 @@
 # Profiles
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> **Draft.** Normative when adopted. Restates version 1.0. The only
 > intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written.
 
@@ -11,8 +11,9 @@ to the rules of [`core.md`](core.md) and [`types.md`](types.md).
 
 Version 1.0 describes one kind of Record: a strict publication history.
 
-- **HIST-14** · MUST · checkable (Record) — In this restatement of version 1.0,
-  the history profile applies to every Record.
+- **HIST-14** · applicability — In this restatement of version 1.0, the history
+  profile applies to every Record. Breaking a history rule does not take a
+  Record out of the profile.
 
 Every rule below therefore binds wherever version 1.0 binds.
 
@@ -49,10 +50,12 @@ before the other's.
   `created` value do not refer to each other. Neither is earlier, and no means
   of breaking the tie is defined.
 
-Two consequences follow, and are not separate rules. An Analysis is published
-before the Artifacts it produced, because they cite it through `produced_by`
-(`core.md`, ART-4). An Artifact that is cited as evidence is published before
-the Argument that cites it.
+Three consequences follow, and are not separate rules. An Analysis is
+published before the Artifacts it produced, because they cite it through
+`produced_by` (`core.md`, ART-4). An Artifact that is cited as evidence is
+published before the Argument that cites it. A source is published before any
+Argument extracted from it, because the Argument cites it through
+`extracted_from` (`types.md`, ARG-14).
 
 ### Supersession
 
@@ -81,6 +84,4 @@ stands in place of an earlier one.
 
 ## Not yet restated
 
-Nothing from version 1.0 §1.9 is left out. The consequences of ordering for
-extraction (a source is published before the Argument extracted from it)
-belong with extraction, which is not yet restated in `types.md`.
+Nothing from version 1.0 §1.9 is left out.

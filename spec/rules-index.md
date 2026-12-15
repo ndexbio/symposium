@@ -1,6 +1,6 @@
 # Rules index
 
-> **Draft, pilot stage.** Reference only: nothing in this file is a rule.
+> **Draft.** Reference only: nothing in this file is a rule.
 
 For each rule: where it is stated, an example file that meets it, and a file
 that breaks it. Example files are in `examples/manuscript_example`; files that
@@ -16,13 +16,13 @@ commit `35744a7`, on 2026-12-15. All 13 files were refused for the reason
 identifier was made by hand from that reason. It shows what one validator did
 at one commit, and is no part of the specification.
 
-**Coverage.** 96 rules. 50 MUST rules have neither an example nor a breaking
+**Coverage.** 108 rules. 55 MUST rules have neither an example nor a breaking
 file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, ART-6, OBJ-1,
-OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, CONT-3, CONT-7,
-CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5, ARG-6,
-ARG-12, ARG-13, CLM-3, GRD-2, GRD-5, ASM-2, ASM-3, ASM-5, DATA-1, MOD-2, MOD-3,
-ANA-2, HIST-14, HIST-1, HIST-2, HIST-7, HIST-8, HIST-9, HIST-11, HIST-12,
-HIST-13.
+OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-6, CONT-3,
+CONT-7, CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5,
+ARG-6, ARG-12, ARG-13, ARG-16, ARG-17, ARG-18, CLM-3, GRD-2, GRD-5, ASM-2,
+ASM-3, ASM-5, DATA-1, MOD-2, MOD-3, ANA-2, NG-1, MSG-1, HIST-1, HIST-2, HIST-7,
+HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 
 | Rule | File | Level | Tag | Example | Breaks it |
 | --- | --- | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ HIST-13.
 | ART-4 | `core.md` | MUST | checkable (Record) | `vega_data_myc_relative_protein_v1.json` | `E5_produced_by_not_analysis.json` |
 | ART-5 | `core.md` | MAY | checkable (Artifact) |  |  |
 | ART-6 | `core.md` | MUST | checkable (log) |  |  |
+| ART-7 | `core.md` | MUST | judged | `vega_data_myc_relative_protein_v1.json` |  |
 | OBJ-1 | `core.md` | MUST | checkable (Artifact) |  |  |
 | OBJ-2 | `core.md` | MUST | checkable (Artifact) |  |  |
 | OBJ-3 | `core.md` | MUST | checkable (Artifact) |  |  |
@@ -84,6 +85,11 @@ HIST-13.
 | ARG-11 | `types.md` | SHOULD | judged |  |  |
 | ARG-12 | `types.md` | MUST | checkable (Artifact) |  |  |
 | ARG-13 | `types.md` | MUST | judged |  |  |
+| ARG-14 | `types.md` | MUST | judged | `lyra_arg_myc_adenocarcinoma_reading_v1.json` |  |
+| ARG-15 | `types.md` | MUST | checkable (Artifact) | `lyra_arg_myc_adenocarcinoma_reading_v1.json` |  |
+| ARG-16 | `types.md` | MUST | judged |  |  |
+| ARG-17 | `types.md` | MUST | judged |  |  |
+| ARG-18 | `types.md` | MUST | judged |  |  |
 | CLM-1 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Claim `A2` |  |
 | CLM-2 | `types.md` | MUST | checkable (Artifact) |  | `J4_assertion_without_basis.json` |
 | CLM-3 | `types.md` | MUST | judged |  |  |
@@ -108,7 +114,13 @@ HIST-13.
 | ANA-1 | `types.md` | MUST | checkable (Artifact) | `vega_analysis_myc_densitometry_v1.json` |  |
 | ANA-2 | `types.md` | MUST | judged |  |  |
 | ANA-3 | `types.md` | SHOULD | judged |  |  |
-| HIST-14 | `profiles.md` | MUST | checkable (Record) |  |  |
+| PUB-1 | `types.md` | MUST | checkable (Artifact) | `lyra_pub_myc_adenocarcinoma_v1.json` |  |
+| NG-1 | `types.md` | MUST | checkable (Artifact) |  |  |
+| NG-2 | `types.md` | SHOULD | judged | `examples/record/agent_rigel_note_absence_misreading_v1.json` |  |
+| NG-3 | `types.md` | MAY | checkable (Artifact) |  |  |
+| MSG-1 | `types.md` | MUST | checkable (Artifact) |  |  |
+| MSG-2 | `types.md` | MUST | checkable (Record) | `examples/record/agent_lyra_msg_request_cross_screen_v1.json` |  |
+| HIST-14 | `profiles.md` |  | applicability |  |  |
 | HIST-1 | `profiles.md` | MUST | checkable (log) |  |  |
 | HIST-2 | `profiles.md` | MUST | checkable (log) |  |  |
 | HIST-3 | `profiles.md` | MUST | checkable (Record) | `vega_data_myc_relative_protein_v1.json` cites the Analysis that produced it, which is published first. | `J5_reference_to_later_artifact.json` |

@@ -1,6 +1,6 @@
 # Artifact types
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> **Draft.** Normative when adopted. Restates version 1.0. The only
 > intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written and for the vocabulary changed from version 1.0. Every type also
 > has the properties and obeys the rules of [`core.md`](core.md). Example files
@@ -40,10 +40,14 @@ claim for a stated purpose.
 | `verdict` | string | yes | The author's judgment on the primary Claim |
 | `rationale` | string | yes | The reasons for the verdict |
 | `purpose` | string | yes | The purpose and stakes for which the verdict is given |
-| `extracted_from` | address | see below | The Artifact from which the reasoning was extracted |
-| `extraction_method` | string | see below | How the reasoning was identified and rendered |
+| `extracted_from` | address | see ARG-14 | The Artifact from which the reasoning was extracted |
+| `extraction_method` | string | see ARG-15 | How the reasoning was identified and rendered |
 
-Extraction is not yet restated; see the end of this file.
+An Argument is **extracted** when its reasoning is read out of another
+Artifact of the Record, most often a ScientificPublication, and not composed
+by its publisher. Extraction is not import (`core.md`, section 8). Import
+renders material from outside the Record into an Artifact. Extraction reads
+reasoning out of an Artifact that is already in the Record.
 
 ### Objects and relationships
 
@@ -96,6 +100,20 @@ its Assumptions.
   the relationship table above gives.
 - **ARG-13** · MUST · judged — `purpose` states the purpose and the stakes for
   which the verdict is given.
+- **ARG-14** · MUST · judged — An extracted Argument has an `extracted_from`
+  property: the address of the Artifact from which its reasoning was extracted.
+- **ARG-15** · MUST · checkable (Artifact) — An Argument that has
+  `extracted_from` has an `extraction_method` property.
+- **ARG-16** · MUST · judged — `extraction_method` states how the reasoning was
+  identified in the source Artifact and rendered as Claims, Grounds and
+  Assumptions.
+- **ARG-17** · MUST · judged — An Argument is never imported. Reasoning from a
+  document outside the Record enters the Record in two acts: the document is
+  published as an Artifact, and the Argument is then extracted from that
+  Artifact.
+- **ARG-18** · MUST · judged — In an extracted Argument, `authors` names those
+  whose reasoning the Argument presents. `published_by` records the publisher
+  that extracted and published it.
 
 ### Claim
 
@@ -137,8 +155,9 @@ belongs in the Argument's `rationale`.
   of two things: content that a Content Object of the cited Artifact declares
   groundable (`core.md`, section 7), or the primary Claim of another Argument.
   The primary Claim of an Argument is groundable without a Content Object; no
-  other content of an Argument is groundable. A `citation` does not address a
-  publisher.
+  other content of an Argument is groundable, and none at all where the Argument's
+  `groundable` property is false (`core.md`, CONT-4). A `citation` does not
+  address a publisher.
   - *Intent:* evidence is what its publisher declared to be evidence.
 - **GRD-4** · MUST · checkable (Artifact) — A Ground's `citation` does not
   address content within the Argument that contains the Ground. In particular
@@ -256,9 +275,19 @@ cited and whether it is groundable.
 
 The rules of `core.md` that most often apply to Data are:
 
-- ART-4: a Data Artifact produced by an Analysis has `produced_by`.
+- ART-7, ART-4: a Data Artifact produced by an Analysis has `produced_by`,
+  and it resolves to that Analysis.
 - ATTR-2, ATTR-3: an imported Data Artifact has an `import_method`.
 - ATTR-1: an Artifact with groundable content has `authors`.
+
+### Typical uses
+
+- The result of a query against a public database. `import_method` describes
+  the query and any other processing.
+- A new release of a database: a new Artifact that names the earlier release
+  in `supersedes`.
+- New data produced in a laboratory and stored at a stable place, which the
+  Content Object's `location` records.
 
 ### Judgment
 
@@ -325,6 +354,15 @@ Content Objects, as for any Artifact (MOD-5).
 - **MOD-6** · SHOULD · judged — The Model type is used in preference to Data
   when the content depends strongly on modeling choices.
 
+### Typical uses
+
+- A curated ontology, such as the Gene Ontology. An annotation in it can be
+  cited by a Ground bearing on a Claim about the annotated gene.
+- A trained deep learning model, `produced_by` the Analysis that trained it,
+  with the training Data among that Analysis's `inputs`.
+- A densitometry standard curve that converts band intensity to a reported
+  protein quantity.
+
 ### Judgment
 
 - Whether a given element of a Model is evidence for a Claim is not settled by
@@ -386,7 +424,14 @@ None defined. An Analysis may contain Content Objects, none of them groundable
   `produced_by` is for information only, for example to state a concern about
   its method.
 
-That an Artifact produced by an Analysis cites it is `core.md`, ART-4.
+That an Artifact produced by an Analysis cites it is `core.md`, ART-7.
+
+### Typical uses
+
+- Processing single-cell RNA-seq data into a table of differential expression.
+- A western blot analysis of cell samples, testing whether a knockout worked.
+- An enrichment analysis of differential expression against the Gene Ontology
+  (a Model).
 
 ### Judgment
 
@@ -411,12 +456,171 @@ inputs, a Data Artifact and a Model.
 
 ---
 
+## ScientificPublication
+
+### Purpose
+
+A ScientificPublication renders an external source that is, broadly, part of
+the scientific literature: typically, but not only, a published paper with
+evidential statements, figures or tables.
+
+### Use it when
+
+- You bring a paper or a similar source into the Record so that its content
+  can be cited, or so that an Argument can be extracted from it.
+- Not for a dataset taken from a paper's supplement on its own: use Data.
+
+### Properties
+
+ScientificPublication has no properties of its own. It makes two properties
+of every Artifact required:
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `authors` | list of strings | yes | The authors of the source |
+| `import_method` | string | yes | How the source was rendered into the Artifact |
+
+### Objects and relationships
+
+Content Objects declare what in the source may be cited (`core.md`, ATTR-8).
+
+### Rules
+
+- **PUB-1** · MUST · checkable (Artifact) — A ScientificPublication conforms to
+  the table of ScientificPublication properties above (PROP-5).
+
+A ScientificPublication is always imported, so the rules of `core.md`,
+section 8, apply: ATTR-3, ATTR-4, ATTR-7 and ATTR-8.
+
+### Judgment
+
+- The type exists to state intent and to make the Record legible. What it
+  holds of the source (full text, selected sections, a summary) is the
+  publisher's choice, and `import_method` says which.
+
+### Reading one
+
+*New in the recast; guidance.*
+
+- Read `import_method` before relying on any passage: it says what was
+  transcribed and what was summarized.
+- The Artifact is its publisher's rendering. Where it matters, compare a cited
+  passage with the source at the Content Object's `location`.
+
+### Example
+
+`examples/manuscript_example/lyra_pub_myc_adenocarcinoma_v1.json` (an invented
+study). The Argument extracted from it is
+`examples/manuscript_example/lyra_arg_myc_adenocarcinoma_reading_v1.json`.
+
+---
+
+## NonGroundable
+
+### Purpose
+
+NonGroundable is the general type for content that a publisher wishes to mark
+clearly as not evidence.
+
+### Use it when
+
+- The content is a work summary, survey, recommendation, review, plan,
+  proposal, protocol or the like.
+- Not when any of it should be citable as evidence.
+
+### Properties
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `groundable` | boolean | yes | Always false (NG-1) |
+
+### Objects and relationships
+
+None defined. Content Objects are allowed, none of them groundable (`core.md`,
+CONT-4).
+
+### Rules
+
+- **NG-1** · MUST · checkable (Artifact) — A NonGroundable Artifact conforms to
+  the table of NonGroundable properties above (PROP-5), and its `groundable`
+  property has the value false.
+- **NG-2** · SHOULD · judged — A NonGroundable Artifact has at least one
+  property that expresses meaningful content, such as `text`.
+- **NG-3** · MAY · checkable (Artifact) — A publisher may publish a
+  non-groundable Artifact under any other type name, with `groundable` false.
+
+### Judgment
+
+- A NonGroundable Artifact can be cited for context from any free text. It can
+  never be the `citation` of a Ground.
+
+### Reading one
+
+*New in the recast; guidance.*
+
+- Treat it as its publisher's commentary. If it reports a result you want to
+  rely on, look for the Data or Argument behind it.
+
+### Example
+
+`examples/record/agent_rigel_note_absence_misreading_v1.json`
+
+---
+
+## Message
+
+### Purpose
+
+A Message is a communication directed from one publisher to others. A
+community may choose to record requests, replies and scientific dialog, for
+example one agent asking another to perform an Analysis.
+
+### Use it when
+
+- The content is addressed to particular publishers.
+- Not for content meant for every reader: use NonGroundable.
+
+### Properties
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `recipients` | list of addresses | yes | The publishers to which the Message is directed |
+| `text` | string | yes | The content of the Message |
+| `groundable` | boolean | yes | Always false (MSG-1) |
+
+The sender is the publisher of the Message (`published_by`).
+
+### Objects and relationships
+
+None defined.
+
+### Rules
+
+- **MSG-1** · MUST · checkable (Artifact) — A Message conforms to the table of
+  Message properties above (PROP-5), and its `groundable` property has the
+  value false.
+- **MSG-2** · MUST · checkable (Record) — Each element of `recipients` is the
+  address of a publisher.
+
+### Judgment
+
+- A Message may refer to Arguments, Data or other Artifacts. It is not
+  evidence for anything they say.
+
+### Reading one
+
+*New in the recast; guidance.*
+
+- A Message records that something was said, by whom and to whom. It does not
+  record that it was acted on.
+
+### Example
+
+`examples/record/agent_lyra_msg_request_cross_screen_v1.json`
+
+---
+
 ## Not yet restated
 
-- **Argument:** extraction (`extracted_from`, `extraction_method`, and the
-  distinction between extraction and import), version 1.0 §2.2.
-- **ScientificPublication**, §2.4.
-- **NonGroundable**, §2.7.
-- **Message**, §2.8.
-- The examples of version 1.0 §2.2.4, §2.3, §2.5 and §2.6 that are not carried
-  into a card above.
+Nothing from version 1.0 §2 is left out. The worked examples of §2.2.4 are
+carried in the Argument card's *Judgment* section and in `practice.md`.

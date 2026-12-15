@@ -3,10 +3,9 @@
 > **Draft, not in force.** This folder holds a recast of the specification in
 > progress on the `revise-spec` branch. The specification in force is
 > [`symposium_specification.md`](symposium_specification.md), version 1.0.
-> At this stage the recast is a **pilot**: it restates only the parts of v1.0
-> needed to follow one path through `examples/manuscript_example`. It changes
-> the meaning of v1.0 only where listed under *Changes of meaning* below. Sections not yet restated are listed at the end
-> of each file.
+> The recast restates all of v1.0 except its design principles (§1.2), which
+> are reasoning and not rules. It changes the meaning of v1.0 only where listed
+> under *Changes of meaning* below.
 
 ## What Symposium is
 
@@ -62,6 +61,8 @@ Every requirement is a rule with an identifier:
 - **Tables.** A property table binds through the rule that names it
   (`core.md`, PROP-5): its Property, Type and Required columns, and any
   default it states. The Meaning column explains.
+- **Applicability.** A rule marked `applicability` in place of a level and a
+  tag says where other rules apply. Nothing conforms to it or breaks it.
 
 Text that is not a rule explains and binds nobody. What a given validator does
 with each rule (refuse, warn or ignore) is not part of this specification.
@@ -92,6 +93,11 @@ version 1.0 says.
 | Undefined properties | Permitted only in the design principles | Permitted by rule | PROP-6 |
 | What counts as imported | Content that "originates outside" the Record | A rendering of a source that already existed outside; first reports of original observations are not imports | Section 8 of `core.md`, ATTR-9 |
 | Citation in free text | A Markdown link with angle brackets, always | A Markdown link, with or without angle brackets; they are required only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
+
+Two readings of version 1.0 were also settled, where its text pulled two
+ways. An explicit `groundable` false on an Argument makes its primary Claim
+not groundable (CONT-4). The duty to declare a producing Analysis (ART-7) is
+separate from the check that a declared one resolves (ART-4).
 
 Left as version 1.0 has it: an Analysis must carry `groundable` false (ANA-1);
 nothing forbids two relationships of one kind between the same two Objects.

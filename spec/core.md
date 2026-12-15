@@ -1,6 +1,6 @@
 # Core
 
-> **Draft, pilot stage.** Normative when adopted. Restates version 1.0. The only
+> **Draft.** Normative when adopted. Restates version 1.0. The only
 > intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written and for the vocabulary changed from version 1.0. Example files
 > for the rules are listed in [`rules-index.md`](rules-index.md).
@@ -22,6 +22,7 @@ Each term is defined in the section named.
 | Content Object | An Object that declares citable content and how to address it | 7 |
 | Schema reference | The part of an address after `#`, addressing content at a finer grain | 7 |
 | Groundable | Declared by its publisher to be citable as evidence | 7 |
+| Extracted | Said of an Argument whose reasoning is read out of another Artifact of the Record | `types.md`, Argument |
 | Imported | Said of an Artifact that renders a source which already existed outside the Record | 8 |
 | Submission | An Artifact prepared for publication and not yet published | 3 |
 
@@ -92,7 +93,7 @@ publishing it the publisher takes responsibility for it.
 | `text` | string | no | A free-text body |
 | `authors` | list of strings | see ATTR-1, ATTR-6 | The author or authors of the content |
 | `import_method` | string | see ATTR-2 | How outside content was rendered into the Artifact |
-| `produced_by` | address | see ART-4 | An Artifact representing the event that produced this one |
+| `produced_by` | address | see ART-7 | An Artifact representing the event that produced this one |
 | `groundable` | boolean | no; default true | If false, nothing in the Artifact may be cited as evidence (CONT-4) |
 | `supersedes` | list of addresses | no | Artifacts that this one replaces (`profiles.md`, HIST-7) |
 | `supersedes_rationale` | string | see HIST-8 | What this Artifact does with respect to those it supersedes |
@@ -110,14 +111,15 @@ A type defined in `types.md` adds its own properties to these.
   specification under which the Artifact was constructed.
   - *Intent:* a later reader interprets an older Artifact by the rules it was
     built under, not by the rules then in force.
-- **ART-4** · MUST · checkable (Record) — An Artifact produced by an Analysis
-  has a `produced_by` property. The value of `produced_by` resolves to an
-  Artifact of type Analysis.
+- **ART-4** · MUST · checkable (Record) — The value of a `produced_by` property
+  resolves to an Artifact of type Analysis.
 - **ART-5** · MAY · checkable (Artifact) — A publisher may publish an Artifact
   of a type not defined in this specification, with any properties and Objects.
 - **ART-6** · MUST · checkable (log) — `created` is the time at which the
   Artifact was published, and is set when it is published. A submission has no
   `created` value.
+- **ART-7** · MUST · judged — An Artifact that was produced by an Analysis has
+  a `produced_by` property that names that Analysis.
 
 ## 4. Object and relationship
 
@@ -263,7 +265,10 @@ prescribes.
   addresses all the content that the Content Object describes.
 - **CONT-4** · MUST · checkable (Artifact) — In an Artifact whose `groundable`
   property is false, no content is groundable, and no Content Object has
-  `groundable` true.
+  `groundable` true. This holds for an Argument too: the primary Claim of an
+  Argument whose `groundable` is false is not groundable (it overrides
+  `types.md`, GRD-3). Such an Artifact can still be cited other than as
+  evidence.
 - **CONT-5** · MUST · checkable (Artifact) — An Artifact of a non-groundable
   type (`types.md`: Analysis, NonGroundable, Message) has `groundable` false.
   - *Intent:* a reader can tell from the type alone that nothing within is

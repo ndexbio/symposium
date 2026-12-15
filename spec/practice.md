@@ -1,6 +1,6 @@
 # Practice
 
-> **Draft, pilot stage.** Guidance only: nothing in this file is a rule. A step
+> **Draft.** Guidance only: nothing in this file is a rule. A step
 > binds only where it names a rule in [`core.md`](core.md),
 > [`types.md`](types.md) or [`profiles.md`](profiles.md), and then it is that
 > rule that binds. The tasks here are new in the recast; version 1.0 has no
@@ -41,7 +41,7 @@ prepared in full, checked, and then published once.
 3. **Publish the Analysis.** It must be on the Record before its output
    (ART-4, HIST-3). Example: `vega_analysis_myc_densitometry_v1.json`.
 4. **Prepare the output as Data, complete.** In one draft:
-   - set `produced_by` to the Analysis (ART-4);
+   - set `produced_by` to the Analysis (ART-7, ART-4);
    - add a Content Object that describes the content, gives an
      `addressing_method` and sets `groundable` (CONT-1, DATA-1);
    - if anything is groundable, give `authors` (ATTR-1).

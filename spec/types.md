@@ -166,6 +166,10 @@ its Assumptions.
   of the Argument (which Claims there are, and what depends on what) is the
   authors' own and how far the extractor assembled it, and names the parts the
   extractor did not find evident in the source.
+- **ARG-25** · MAY · judged — An extracted Argument need not render all of the
+  reasoning in its source. Leaving reasoning unextracted is an acceptable
+  outcome; `extraction_method` says what was read and what was rendered
+  (ARG-16).
 - **ARG-26** · MUST · judged — In an extracted Argument, a Ground cites what
   the source itself contributes: an observation, an analysis or a synthesis
   that it reports. A premise the authors take from work that they cite, and
@@ -174,10 +178,6 @@ its Assumptions.
   stated premise and is not marked as an extractor's inference. A passage in
   which the authors assert a premise is never cited as a Ground for that same
   premise.
-- **ARG-25** · MAY · judged — An extracted Argument need not render all of the
-  reasoning in its source. Leaving reasoning unextracted is an acceptable
-  outcome; `extraction_method` says what was read and what was rendered
-  (ARG-16).
 
 ### Claim
 

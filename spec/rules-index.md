@@ -16,11 +16,11 @@ commit `35744a7`, on 2026-12-15. All 13 files were refused for the reason
 identifier was made by hand from that reason. It shows what one validator did
 at one commit, and is no part of the specification.
 
-**Coverage.** 116 rules. 55 MUST rules have neither an example nor a breaking
+**Coverage.** 118 rules. 57 MUST rules have neither an example nor a breaking
 file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, ART-6, OBJ-1,
 OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-6, CONT-3,
 CONT-7, CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5,
-ARG-6, ARG-12, ARG-13, ARG-17, ARG-21, ARG-23, CLM-3, GRD-2, GRD-5, ASM-2,
+ARG-6, ARG-12, ARG-13, ARG-17, ARG-21, ARG-23, ARG-26, CLM-3, GRD-2, GRD-5, GRD-7, ASM-2,
 ASM-3, ASM-5, DATA-1, MOD-2, MOD-3, ANA-2, NG-1, MSG-1, HIST-1, HIST-2, HIST-7,
 HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 
@@ -97,6 +97,7 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | ARG-23 | `types.md` | MUST | judged |  |  |
 | ARG-24 | `types.md` | MUST | judged | `lyra_arg_myc_adenocarcinoma_extraction_v1.json` |  |
 | ARG-25 | `types.md` | MAY | judged | `lyra_arg_myc_adenocarcinoma_extraction_v1.json` |  |
+| ARG-26 | `types.md` | MUST | judged |  |  |
 | CLM-1 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Claim `A2` |  |
 | CLM-2 | `types.md` | MUST | checkable (Artifact) |  | `J4_assertion_without_basis.json` |
 | CLM-3 | `types.md` | MUST | judged |  |  |
@@ -106,6 +107,7 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | GRD-4 | `types.md` | MUST | checkable (Artifact) |  | `B7_ground_cites_own_primary.json` |
 | GRD-5 | `types.md` | MUST | judged |  |  |
 | GRD-6 | `types.md` | MUST | judged | `vega_arg_a549_pilot_v1.json`: `G1` has a `criterion`; `G2` and `G3` do not. |  |
+| GRD-7 | `types.md` | MUST | judged |  |  |
 | ASM-1 | `types.md` | MUST | checkable (Artifact) | `vega_arg_a549_pilot_v1.json`, Assumption `Z1` |  |
 | ASM-2 | `types.md` | MUST | checkable (Artifact) |  |  |
 | ASM-3 | `types.md` | MUST | judged |  |  |

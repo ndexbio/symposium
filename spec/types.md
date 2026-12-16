@@ -166,6 +166,14 @@ its Assumptions.
   of the Argument (which Claims there are, and what depends on what) is the
   authors' own and how far the extractor assembled it, and names the parts the
   extractor did not find evident in the source.
+- **ARG-26** · MUST · judged — In an extracted Argument, a Ground cites what
+  the source itself contributes: an observation, an analysis or a synthesis
+  that it reports. A premise the authors take from work that they cite, and
+  that is not represented in this or a linked Record, is an Assumption whose
+  `rationale` names the authors' references (GRD-7). It is the authors'
+  stated premise and is not marked as an extractor's inference. A passage in
+  which the authors assert a premise is never cited as a Ground for that same
+  premise.
 - **ARG-25** · MAY · judged — An extracted Argument need not render all of the
   reasoning in its source. Leaving reasoning unextracted is an acceptable
   outcome; `extraction_method` says what was read and what was rendered
@@ -194,6 +202,16 @@ A **Ground** is an Object that identifies material its author offers as
 bearing on a Claim. The name `grounded_by` is deliberately neutral: a Ground
 does not say whether the material supports or opposes the Claim. That judgment
 belongs in the Argument's `rationale`.
+
+What separates a Ground from an Assumption is where the material can be
+inspected, not how far the author trusts it. A Ground points to material a
+reader can open, at an address in this Record or in a Record linked to it. An
+Assumption takes a premise in with no such material offered (GRD-7).
+
+> **Open in this draft.** How one Record is linked to another, and how an
+> address reaches an Artifact of a linked Record, are not yet defined. Until
+> they are, read "a Record linked to it" as naming the intent: a library
+> Record that this Record's Arguments may cite.
 
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -224,19 +242,42 @@ belongs in the Argument's `rationale`.
   material was used as a *test*: it could have counted against the Claim and
   did not. The `criterion` states what result would have been inconsistent with
   the Claim. A Ground with no `criterion` presents its material as something
-  the author builds on, without that assertion.
+  the author builds on, without that assertion. In an extracted Argument, a
+  Ground has a `criterion` only where the source supplies the logic of the
+  test: it says what result would have counted against the Claim, or gives an
+  unambiguous equivalent, such as a decision rule ("we accept H only if X").
+  Where several contrary outcomes are plausible and the source does not choose
+  among them, the Ground has no `criterion`. A reported significant result
+  does not by itself establish that a nonsignificant one would have been
+  inconsistent with the Claim.
+- **GRD-7** · MUST · judged — A Ground is used where specific material offered
+  for the Claim can be inspected at a groundable address in this Record or in
+  a Record linked to it. The material may be a reported result, an analysis or
+  synthesis that the cited Artifact itself makes, or another Argument's
+  primary Claim, whose verdict, scope and basis the reader can then inspect.
+  Where the author accepts a premise on the strength of material that is not
+  represented there, for example the author's own reading of papers that are
+  cited but are not Artifacts of this or a linked Record, the premise is an
+  Assumption, and the references are kept in its `rationale` as context
+  (ASM-4).
+  - *Intent:* a Ground makes the author's reliance inspectable. It does not
+    certify that the evidence was checked, or that a cited verdict was
+    accepted without qualification.
 
 Whether the cited Artifact must be earlier than the Argument is a matter for
 the Record's profile (`profiles.md`, HIST-3).
 
 ### Assumption
 
-An **Assumption** is an Object by which the author declares that a Claim is
-taken into the Argument without any Ground. It has no `citation`.
+An **Assumption** is an Object by which the author declares that a premise of
+a Claim is taken into the Argument without any Ground: nothing that can be
+inspected in this Record or in a Record linked to it is offered for it
+(GRD-7). The author may still have reasons, and may cite work outside the
+Record for them. It has no `citation`.
 
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `rationale` | string | yes | The premise, why no evidence is offered for it, and the standing it is expected to have in the intended community |
+| `rationale` | string | yes | The premise, why no Ground is supplied for it, and the standing it is expected to have in the intended community |
 
 - **ASM-1** · MUST · checkable (Artifact) — An Assumption conforms to the table
   of Assumption properties above (PROP-5).
@@ -244,7 +285,7 @@ taken into the Argument without any Ground. It has no `citation`.
   Claim: every `assumes` relationship whose target is the Assumption has the
   same Claim as its source, and there is at least one.
 - **ASM-3** · MUST · judged — An Assumption's `rationale` states the premise;
-  why no evidence is offered for it; the standing the premise is expected to
+  why no Ground is supplied for it; the standing the premise is expected to
   have in the intended community; the author's stance on the Claim and the role
   it plays in the Argument; and why it is plausible to assume it. In an
   extracted Argument, the `rationale` of an Assumption states the premise and
@@ -288,8 +329,14 @@ No program can decide these. They are the author's responsibility.
 - **An Assumption does not by itself weaken a verdict.** Some Assumptions are
   readily granted. An Assumption suits a claim the author expects to be
   contested, a conjecture put up for discussion, a dependency stated in order
-  to decide whether to test it, or evidence cited earlier that can no longer
-  be reached.
+  to decide whether to test it, evidence cited earlier that can no longer
+  be reached, or a premise accepted from literature that is not represented
+  in this or a linked Record.
+- **Three kinds of reliance** are worth keeping apart in a Ground's
+  `rationale`: on a result the cited Artifact reports, on a synthesis or
+  comparison it makes, and on another author's verdict. A Ground that cites a
+  passage in which an author describes other people's work puts that
+  description in front of the reader, not the work described.
 
 ### Reading one
 

@@ -99,8 +99,8 @@ says.
 | A gap in the source's reasoning | Not said | Recorded, not filled; a primary Claim left without a basis means no extracted Argument is published | ARG-23 |
 | Structure of an extracted Argument | Not said | `extraction_method` says how far it is the authors' own | ARG-24 |
 | Partial extraction | Not said | Permitted | ARG-25 |
-| Ground or Assumption | A Ground cites evidence; an Assumption is a claim taken in "without evidence" | The line is whether material offered for the Claim can be inspected in this Record or a Record linked to it; a premise accepted from literature not represented there is an Assumption | GRD-7 |
-| Outside literature in an extracted Argument | Not said | An Assumption naming the authors' references; a Ground cites only what the source itself contributes | ARG-26 |
+| Ground or Assumption | A Ground cites evidence; an Assumption is a claim taken in "without evidence" | The line is whether the particular material the author relies on can be identified and inspected in this Record or a Record linked to it; otherwise the premise is an Assumption, even if the cited work is in the Record | GRD-7 |
+| Outside literature in an extracted Argument | Not said | A Ground only where the source identifies the material it uses and that material can be addressed; otherwise an Assumption naming the authors' references | ARG-26 |
 | `criterion` in an extracted Argument | Not said | Only where the source supplies the logic of the test | GRD-6 |
 | Assumption in an extracted Argument | Every Assumption states why no evidence is offered, its expected standing and why it is plausible | States the premise and its role; what the source does not give is said to be unstated | ASM-3 |
 | `purpose` of an extracted Argument | Purpose and stakes, always | Renders the source's question; "stakes not stated" suffices | ARG-13 |

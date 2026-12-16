@@ -170,14 +170,18 @@ its Assumptions.
   reasoning in its source. Leaving reasoning unextracted is an acceptable
   outcome; `extraction_method` says what was read and what was rendered
   (ARG-16).
-- **ARG-26** · MUST · judged — In an extracted Argument, a Ground cites what
-  the source itself contributes: an observation, an analysis or a synthesis
-  that it reports. A premise the authors take from work that they cite, and
-  that is not represented in this or a linked Record, is an Assumption whose
-  `rationale` names the authors' references (GRD-7). It is the authors'
-  stated premise and is not marked as an extractor's inference. A passage in
-  which the authors assert a premise is never cited as a Ground for that same
-  premise.
+- **ARG-26** · MUST · judged — In an extracted Argument, a Ground cites
+  material the source demonstrably relies on. For what the source itself
+  contributes, that is the observation, analysis or synthesis it reports. For
+  a premise the authors take from earlier work, it is the particular
+  groundable material of that work, where the source identifies what it uses
+  and that material can be addressed in this or a linked Record. Otherwise the
+  premise is an Assumption whose `rationale` names the authors' references
+  (GRD-7); the later arrival of the cited work in the Record does not turn it
+  into a Ground. Such a premise is the authors' own and is not marked as an
+  extractor's inference; which material the authors rely on, where the
+  extractor had to infer it, is marked (ARG-22). The assertion of a premise
+  cannot, alone, ground that premise.
 
 ### Claim
 
@@ -206,7 +210,7 @@ belongs in the Argument's `rationale`.
 What separates a Ground from an Assumption is where the material can be
 inspected, not how far the author trusts it. A Ground points to material a
 reader can open, at an address in this Record or in a Record linked to it. An
-Assumption takes a premise in with no such material offered (GRD-7).
+Assumption takes a premise in with no such material identified (GRD-7).
 
 > **Open in this draft.** How one Record is linked to another, and how an
 > address reaches an Artifact of a linked Record, are not yet defined. Until
@@ -255,11 +259,12 @@ Assumption takes a premise in with no such material offered (GRD-7).
   a Record linked to it. The material may be a reported result, an analysis or
   synthesis that the cited Artifact itself makes, or another Argument's
   primary Claim, whose verdict, scope and basis the reader can then inspect.
-  Where the author accepts a premise on the strength of material that is not
-  represented there, for example the author's own reading of papers that are
-  cited but are not Artifacts of this or a linked Record, the premise is an
-  Assumption, and the references are kept in its `rationale` as context
-  (ASM-4).
+  The test is the reliance, not the presence of the work. For a premise taken
+  from earlier work, the Ground cites the particular groundable material the
+  author relies on, where that material can be identified and addressed.
+  Otherwise the premise is an Assumption, and the references are kept in its
+  `rationale` as context (ASM-4). That the earlier work is an Artifact of this
+  or a linked Record is not, by itself, enough for a Ground.
   - *Intent:* a Ground makes the author's reliance inspectable. It does not
     certify that the evidence was checked, or that a cited verdict was
     accepted without qualification.

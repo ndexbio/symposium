@@ -49,6 +49,12 @@ by its publisher. Extraction is not import (`core.md`, section 8). Import
 renders material from outside the Record into an Artifact. Extraction reads
 reasoning out of an Artifact that is already in the Record.
 
+`extracted_from` tells the reader that the whole Argument is the extractor's
+rendering of its authors' reasoning. No Claim, Ground, Assumption or
+relationship in an extracted Argument establishes, by itself, that the authors
+stated it in those words. Rules ARG-20 to ARG-25 say what the extractor may
+add, how what it adds is marked, and what it leaves out.
+
 ### Objects and relationships
 
 An Argument contains Objects of three types: **Claim**, **Ground** and
@@ -99,7 +105,10 @@ its Assumptions.
   `assumes` relationship has as its source and its target Objects of the types
   the relationship table above gives.
 - **ARG-13** · MUST · judged — `purpose` states the purpose and the stakes for
-  which the verdict is given.
+  which the verdict is given. In an extracted Argument, `purpose` renders the
+  question the source addresses. Where the source states no stakes, the
+  `purpose` says that they are not stated, and that satisfies this rule. A
+  later reader's stakes are not supplied under the authors' names.
 - **ARG-14** · MUST · judged — An extracted Argument has an `extracted_from`
   property: the address of the Artifact from which its reasoning was extracted.
 - **ARG-15** · MUST · checkable (Artifact) — An Argument that has
@@ -117,6 +126,50 @@ its Assumptions.
 - **ARG-19** · MUST · checkable (Record) — `extracted_from` addresses an
   Artifact of the Record other than the Argument itself. It does not address a
   publisher.
+- **ARG-20** · MUST · judged — An extracted Argument presents its authors'
+  reasoning throughout. Its `verdict`, `rationale` and `purpose`, and its
+  Claims, Grounds and Assumptions, say what the authors concluded and how they
+  argued for it. What the extractor concludes about the source is published
+  as a separate Argument of the extractor's own, which is not extracted and
+  has no `extracted_from`. That Argument may ground on the primary Claim of
+  the extracted one.
+- **ARG-21** · MUST · judged — The extractor adds to an extracted Argument
+  something the source does not state (a premise, a condition of scope, a
+  relationship between Claims) only where the source commits the authors to
+  it: the authors could not deny it and still maintain their stated reasoning.
+  Anything else is the extractor's hypothesis and belongs in an Argument of
+  the extractor's own (ARG-20).
+  - *Example:* reporting a result in four cell lines does not commit the
+    authors to those lines being a random sample. Concluding from them about
+    the tumor type commits the authors to the lines standing for it.
+- **ARG-22** · MUST · judged — In an extracted Argument, each material
+  inference supplied by the extractor that a reader could take for the
+  authors' own statement is marked where it sits. The mark is the text
+  `[Extractor note]`, placed before the inferred content and not before the
+  whole property. The reason for the inference, and the part of the source
+  that requires it, are given there or in `extraction_method`, which then
+  names the Object and the property. For a relationship supplied by the
+  extractor, `extraction_method` names its source, its kind and its target.
+  Ordinary paraphrase of what the source states is not marked.
+  - *Intent:* a later reader, or an agent citing one Claim, can tell which
+    words are the authors' and which the extractor's without reading the
+    source again.
+- **ARG-23** · MUST · judged — Where materially different reconstructions
+  could account for the same stated reasoning, or the source gives no
+  identifiable basis for something it asserts, the extractor attributes no
+  reconstruction to the authors and supplies no Claim, Ground or Assumption to
+  fill the gap. The gap is recorded in `extraction_method`. Where the gap
+  leaves the primary Claim without a basis (CLM-2), no extracted Argument is
+  published: the extraction has failed. The extractor may report the failure
+  in an Artifact of its own.
+- **ARG-24** · MUST · judged — `extraction_method` says how far the structure
+  of the Argument (which Claims there are, and what depends on what) is the
+  authors' own and how far the extractor assembled it, and names the parts the
+  extractor did not find evident in the source.
+- **ARG-25** · MAY · judged — An extracted Argument need not render all of the
+  reasoning in its source. Leaving reasoning unextracted is an acceptable
+  outcome; `extraction_method` says what was read and what was rendered
+  (ARG-16).
 
 ### Claim
 
@@ -217,6 +270,16 @@ No program can decide these. They are the author's responsibility.
 - **A Ground without a `criterion` is still evidence.** A source may state a
   result without methods or values. Such a Ground has only a `rationale`, and
   a later reader may decide not to trust it.
+- **Whose reasoning an extracted Argument presents** (ARG-18) is a judgment.
+  A review article may quote another team's argument and then dispute it; the
+  quoted argument is not the reviewers'. Where the `authors` of an extracted
+  Argument differ from those of the Artifact it was extracted from, that is
+  worth a reader's attention and is not, by itself, an error.
+- **Extraction is the extractor's reading.** Two careful extractors may divide
+  one source into different Claims, and may differ on whether a sentence
+  reports an observation or goes beyond it. The specification does not settle
+  such differences. It requires that what the extractor supplied can be told
+  apart from what the authors stated (ARG-22).
 - **An Assumption does not by itself weaken a verdict.** Some Assumptions are
   readily granted. An Assumption suits a claim the author expects to be
   contested, a conjecture put up for discussion, a dependency stated in order
@@ -235,6 +298,11 @@ No program can decide these. They are the author's responsibility.
   dependencies. Each rests on Grounds, on Assumptions, or on both.
 - For each Ground, note whether it has a `criterion`, and what it cites: data,
   or another author's verdict.
+- In an extracted Argument, read `extraction_method` before the Claims, and
+  treat text after `[Extractor note]` as the extractor's (ARG-22). Keep the
+  mark with the text when you display or reuse it. For the extractor's own
+  view of the source, look for a separate Argument that grounds on this one
+  (ARG-20).
 - Keep four things apart: *locating* what a Ground cites; finding that it
   *matches* what the Ground says; *reproducing* the result; and *endorsing*
   the verdict. Each is more than the one before, and the verdict also rests
@@ -244,6 +312,12 @@ No program can decide these. They are the author's responsibility.
 
 `examples/manuscript_example/vega_arg_a549_pilot_v1.json`: five Claims (`A0`
 primary), three Grounds, one Assumption.
+
+An extracted Argument:
+`examples/manuscript_example/lyra_arg_myc_adenocarcinoma_extraction_v1.json`,
+the invented study's own argument, with one reconstructed Assumption marked.
+`lyra_arg_myc_adenocarcinoma_reading_v1.json` is its publisher's evaluation
+of the same study, and is not extracted (ARG-20).
 
 ---
 
@@ -514,7 +588,7 @@ Content Objects declare what in the source may be cited (`core.md`, ATTR-8).
 
 `examples/manuscript_example/lyra_pub_myc_adenocarcinoma_v1.json` (an invented
 study). The Argument extracted from it is
-`examples/manuscript_example/lyra_arg_myc_adenocarcinoma_reading_v1.json`.
+`examples/manuscript_example/lyra_arg_myc_adenocarcinoma_extraction_v1.json`.
 
 ---
 

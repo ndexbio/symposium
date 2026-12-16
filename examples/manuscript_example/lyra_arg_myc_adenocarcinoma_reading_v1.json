@@ -1,7 +1,7 @@
 {
   "artifact": {
     "name": "lyra_arg_myc_adenocarcinoma_reading_v1",
-    "label": "Reading of the source study: what it supports, independent of any particular use (cited as testimony by G3)",
+    "label": "Lyra's evaluation of the source study: what it supports, independent of any particular use (cited as testimony by G3). Not an extraction; the study's own argument is lyra_arg_myc_adenocarcinoma_extraction_v1.",
     "type": "Argument",
     "specification_version": "1.0",
     "published_by": "@lyra",
@@ -11,8 +11,6 @@
     ],
     "primary_assertion": "A0",
     "title": "What the four-line MYC withdrawal study supports",
-    "extracted_from": "@lyra_pub_myc_adenocarcinoma_v1",
-    "extraction_method": "Results and Methods read in full. The claim is the authors' own stated conclusion, taken from their summary sentence rather than reconstructed from the four individual results; the four-line data is cited separately as what that sentence rests on.",
     "purpose": "Judging what the study supports, independent of any particular use. Written to be cited by other Arguments rather than to settle a use directly; a reader taking this as testimony inherits this verdict rather than the raw results.",
     "verdict": "Supported as a claim about the tumor type at the scope the authors give it. Four lines, spanning distinct KRAS and TP53 backgrounds, all arrested on MYC suppression and all recovered on withdrawal, which is a reasonable basis for extending the finding to the tumor type rather than confining it to the four lines named. The arrest is not death: viability was unaffected in all four lines, so this establishes a proliferative dependency and nothing about sensitivity to MYC loss being lethal. Sufficient to expect MYC dependence in an untested lung adenocarcinoma line and act on that expectation. Not sufficient to state that any particular untested line has been shown to depend on MYC, and not sufficient to say anything about magnitude in a line not among the four.",
     "rationale": "The claim has two parts that rest on different kinds of support. That MYC suppression arrests these four specific lines is a result: four independent experiments, a consistent direction, and a recovery-on-withdrawal control that rules out a shRNA off-target or selection artifact as the explanation. That the effect generalizes to the tumor type is the authors' own interpretive step, stated once, in their own words, at the end of the Results. This Argument grounds the two separately rather than treating the summary sentence as though it were itself a fifth data point.\n\nBoth Grounds address the same publication, and that is disclosed here rather than left for a reader to notice: they are not two studies converging on one conclusion, they are one study's data and that study's own reading of its data, cited separately because a claim map that folded them together would let the interpretive step pass as though it were itself a measurement.\n\nThe generalization is not unreasonable. Four lines with different driver mutations converging on the same result is a stronger basis for a tumor-type claim than four lines that happened to share a background. But it remains a claim the authors made about lines they did not test, and nothing here converts it into a result."

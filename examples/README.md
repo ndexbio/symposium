@@ -42,7 +42,7 @@ everything would pass none of these; one that rejected everything would fail
 the positive cases in `record/`. Some fixtures only fail in the presence of
 another Artifact, which is why `check_refused.py` is given `record/` as well.
 
-**`manuscript_example/` — the synthetic walkthrough.** Nine Artifacts built to
+**`manuscript_example/` — the synthetic walkthrough.** Ten Artifacts built to
 make the specification's constructs legible rather than to report real
 science. Everything in it is invented; it has [its own
 README](manuscript_example/README.md) saying so at length. The record browser's

@@ -1,6 +1,6 @@
 # The MYC / A549 example
 
-Nine Artifacts built to make the specification's constructs legible, not to report a real result.
+Ten Artifacts built to make the specification's constructs legible, not to report a real result.
 
 **Every measurement, study, dataset and value here is invented.** There is no MYC withdrawal study by "Okafor, C." — `lyra_pub_myc_adenocarcinoma_v1.json` is fabricated. There is no western blot or RNA-seq run — every number in `vega_data_lane_traces_v1.json`, `vega_data_myc_relative_protein_v1.json` and `vega_data_myc_rnaseq_v1.json` was made up to be internally consistent, not measured. Nothing here should be cited, imported into another record, or read as a claim about MYC, A549, or lung adenocarcinoma. The real worked record, with real published values behind every Ground, is [`../record/`](../record).
 
@@ -18,7 +18,8 @@ Start with these two, side by side. The claim map is identical; only `purpose` c
 | Artifact | Role |
 |---|---|
 | `lyra_pub_myc_adenocarcinoma_v1.json` | The (invented) source study: MYC withdrawal arrests four lung adenocarcinoma lines |
-| `lyra_arg_myc_adenocarcinoma_reading_v1.json` | A reading of that study, cited as testimony by both Arguments above |
+| `lyra_arg_myc_adenocarcinoma_extraction_v1.json` | The study's own argument, extracted: authored by the study's authors, published by Lyra, with the one premise the extractor reconstructed marked `[Extractor note]` |
+| `lyra_arg_myc_adenocarcinoma_reading_v1.json` | Lyra's own evaluation of that study, cited as testimony by both Arguments above. Not an extraction |
 | `vega_data_lane_traces_v1.json` | Raw western blot lane densities — the calibration ladder and the two samples |
 | `vega_model_myc_standard_curve_v1.json` | The standard curve converting band density to relative protein, with its degrees of freedom stated in `modeling_choices` |
 | `vega_analysis_myc_densitometry_v1.json` | The Analysis applying the curve to the raw lanes |

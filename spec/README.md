@@ -83,8 +83,9 @@ this draft points to an example, read `Assertion` as Claim, `claim` as
 
 ## Changes of meaning from version 1.0
 
-Decided on 2026-12-15. Everything else in the recast is meant to say what
-version 1.0 says.
+Decided on 2026-12-15, and for the rows on extraction on 2026-12-15 and
+2026-12-16. Everything else in the recast is meant to say what version 1.0
+says.
 
 | Change | Version 1.0 | Recast | Rule |
 | --- | --- | --- | --- |
@@ -93,6 +94,12 @@ version 1.0 says.
 | Undefined properties | Permitted only in the design principles | Permitted by rule | PROP-6 |
 | What counts as imported | Content that "originates outside" the Record | A rendering of a source that already existed outside; first reports of original observations are not imports | Section 8 of `core.md`, ATTR-9 |
 | Where imported content is | Every Content Object of an import gives `location` and `access_method` | Only those whose content is stored outside the Artifact | ATTR-4 |
+| Voice of an extracted Argument | Not said | It presents its authors' reasoning throughout; the extractor's conclusions go in a separate Argument | ARG-20 |
+| What an extractor may add | Not said | Only what the source commits the authors to, marked `[Extractor note]` where it sits | ARG-21, ARG-22 |
+| A gap in the source's reasoning | Not said | Recorded, not filled; a primary Claim left without a basis means no extracted Argument is published | ARG-23 |
+| Structure of an extracted Argument | Not said | `extraction_method` says how far it is the authors' own | ARG-24 |
+| Partial extraction | Not said | Permitted | ARG-25 |
+| `purpose` of an extracted Argument | Purpose and stakes, always | Renders the source's question; "stakes not stated" suffices | ARG-13 |
 | Citation in free text | A Markdown link with angle brackets, always | A Markdown link, with or without angle brackets; they are required only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
 
 Two readings of version 1.0 were also settled, where its text pulled two

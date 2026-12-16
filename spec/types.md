@@ -246,7 +246,12 @@ taken into the Argument without any Ground. It has no `citation`.
 - **ASM-3** · MUST · judged — An Assumption's `rationale` states the premise;
   why no evidence is offered for it; the standing the premise is expected to
   have in the intended community; the author's stance on the Claim and the role
-  it plays in the Argument; and why it is plausible to assume it.
+  it plays in the Argument; and why it is plausible to assume it. In an
+  extracted Argument, the `rationale` of an Assumption states the premise and
+  the role it plays. For each of the other items that cannot be recovered from
+  the source, it says that the item is not stated in the material examined,
+  and that satisfies this rule. The extractor's own assessment is not
+  supplied (ARG-20).
 - **ASM-4** · MAY · checkable (Artifact) — An Assumption's `rationale` may
   contain citations. They are not evidence (ARG-7).
 - **ASM-5** · MUST · checkable (Artifact) — An Assumption has no `citation`

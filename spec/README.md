@@ -99,6 +99,7 @@ says.
 | A gap in the source's reasoning | Not said | Recorded, not filled; a primary Claim left without a basis means no extracted Argument is published | ARG-23 |
 | Structure of an extracted Argument | Not said | `extraction_method` says how far it is the authors' own | ARG-24 |
 | Partial extraction | Not said | Permitted | ARG-25 |
+| Assumption in an extracted Argument | Every Assumption states why no evidence is offered, its expected standing and why it is plausible | States the premise and its role; what the source does not give is said to be unstated | ASM-3 |
 | `purpose` of an extracted Argument | Purpose and stakes, always | Renders the source's question; "stakes not stated" suffices | ARG-13 |
 | Citation in free text | A Markdown link with angle brackets, always | A Markdown link, with or without angle brackets; they are required only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |
 

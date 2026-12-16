@@ -10,38 +10,38 @@
       "Okafor, C.",
       "et al."
     ],
-    "primary_assertion": "A0",
+    "primary_assertion": "C0",
     "title": "The four-line MYC withdrawal study: the authors' argument",
     "extracted_from": "@lyra_pub_myc_adenocarcinoma_v1",
-    "extraction_method": "The four passages held in the source Artifact's `text` were read in full; the Introduction and Discussion are summarized there and were not used. A0 is the authors' concluding sentence. A1, A2 and A3 are the three results the passages report, each in the authors' terms. Not rendered: how the lines were chosen, and any statistical treatment, neither of which the passages give.\nThe authors do not say which results the conclusion rests on. The sentence before it reads \"Across the four lines tested, MYC suppression consistently and reversibly arrested proliferation.\" The three relationships below were assembled by the extractor from that sentence.\n[Extractor note] A0 depends_on A1 — \"consistently ... arrested proliferation\" across the four lines is the result A1 states.\n[Extractor note] A0 depends_on A2 — \"reversibly\" is the withdrawal result A2 states.\n[Extractor note] A0 depends_on A3 — \"arrested\" is the reading of the Annexin V result that A3 states.\nZ1 is reconstructed and is marked where it sits: the conclusion names the tumor type and the results are in four lines.",
+    "extraction_method": "The four passages held in the source Artifact's `text` were read in full; the Introduction and Discussion are summarized there and were not used. C0 is the authors' concluding sentence. C1, C2 and C3 are the three results the passages report, each in the authors' terms. Not rendered: how the lines were chosen, and any statistical treatment, neither of which the passages give.\nThe authors do not say which results the conclusion rests on. The sentence before it reads \"Across the four lines tested, MYC suppression consistently and reversibly arrested proliferation.\" The three relationships below were assembled by the extractor from that sentence.\n[Extractor note] C0 depends_on C1 — \"consistently ... arrested proliferation\" across the four lines is the result C1 states.\n[Extractor note] C0 depends_on C2 — \"reversibly\" is the withdrawal result C2 states.\n[Extractor note] C0 depends_on C3 — \"arrested\" is the reading of the Annexin V result that C3 states.\nZ1 is reconstructed and is marked where it sits: the conclusion names the tumor type and the results are in four lines.",
     "purpose": "The study asks whether lung adenocarcinoma cells depend on MYC for continued proliferation, across differing driver mutations. The source states no stakes.",
     "verdict": "The authors conclude that lung adenocarcinoma cells are broadly dependent on MYC for continued growth, independent of the specific driver mutations examined.",
     "rationale": "The authors report that suppressing MYC reduced proliferation in each of four lines with distinct KRAS and TP53 backgrounds, that the reduction was arrest and not cell death, and that proliferation recovered when suppression was withdrawn, which they take to show the effect is due to MYC suppression and not to shRNA expression or selection. From the consistency across the four lines they conclude dependence for lung adenocarcinoma cells generally."
   },
   "objects": [
     {
-      "name": "A0",
+      "name": "C0",
       "label": "Primary claim: the authors' conclusion",
       "type": "Assertion",
       "claim": "Lung adenocarcinoma cells are broadly dependent on MYC for continued growth, independent of the specific driver mutations examined.",
       "scope": "Lung adenocarcinoma cells, as the authors state it, without restriction to the lines assayed. [Extractor note] The results cited are from four established cell lines; the source gives the scope of the conclusion no further qualification."
     },
     {
-      "name": "A1",
+      "name": "C1",
       "label": "Result: proliferation falls on MYC suppression in all four lines",
       "type": "Assertion",
       "claim": "Suppressing MYC reduced proliferation by 70-85% over 10 days in each of four lung adenocarcinoma lines.",
       "scope": "NCI-H1299, NCI-H358, Calu-6 and NCI-H2009; doxycycline-inducible shRNA; relative to the uninduced condition; confluence imaging."
     },
     {
-      "name": "A2",
+      "name": "C2",
       "label": "Result: the effect reverses on withdrawal",
       "type": "Assertion",
       "claim": "Proliferation recovered when MYC suppression was withdrawn, so the effect is due to MYC suppression and not to shRNA expression or selection.",
       "scope": "The same four lines; to within 90% of the uninduced rate by day 7 after doxycycline withdrawal."
     },
     {
-      "name": "A3",
+      "name": "C3",
       "label": "Result: arrest, not cell death",
       "type": "Assertion",
       "claim": "The reduced proliferation reflects arrest and not cell death.",
@@ -52,14 +52,14 @@
       "label": "Ground: the four-line proliferation result",
       "type": "Ground",
       "citation": "@lyra_pub_myc_adenocarcinoma_v1.text#text_span.quote=\"MYC was suppressed by doxycycline-inducible shRNA in NCI-H1299, NCI-H358, Calu-6, and NCI-H2009 cells, four lines spanning distinct KRAS and TP53 mutational backgrounds. In all four, suppression reduced proliferation by 70-85% over 10 days relative to the uninduced condition, measured by confluence imaging.\"",
-      "rationale": "The passage reports the result A1 states: the four lines, the method, and the size of the reduction."
+      "rationale": "The passage reports the result C1 states: the four lines, the method, and the size of the reduction."
     },
     {
       "name": "G2",
       "label": "Ground: the withdrawal result and the authors' reading of it",
       "type": "Ground",
       "citation": "@lyra_pub_myc_adenocarcinoma_v1.text#text_span.quote=\"Withdrawal of doxycycline restored proliferation to within 90% of the uninduced rate by day 7 in all four lines, confirming the effect is a function of MYC suppression rather than of shRNA expression or selection.\"",
-      "rationale": "The passage reports the recovery and gives the authors' inference from it, both of which A2 states."
+      "rationale": "The passage reports the recovery and gives the authors' inference from it, both of which C2 states."
     },
     {
       "name": "G3",
@@ -72,43 +72,43 @@
       "name": "Z1",
       "label": "Assumption, reconstructed: the four lines are informative about MYC dependence beyond those lines",
       "type": "Assumption",
-      "rationale": "[Extractor note] Reconstructed; the source does not state it. Premise: the four lines are informative about dependence on MYC beyond those lines. Role: it carries A0 from the four lines in which A1 to A3 were observed to lung adenocarcinoma cells; the authors could not deny it and keep the conclusion as worded. The text that bears on it is the description of the lines as \"spanning distinct KRAS and TP53 mutational backgrounds\" and the phrase \"independent of the specific driver mutations examined here\". Why no evidence is offered for the premise, the standing it is expected to have in the field, and why the authors find it plausible are not stated in the material examined."
+      "rationale": "[Extractor note] Reconstructed; the source does not state it. Premise: the four lines are informative about dependence on MYC beyond those lines. Role: it carries C0 from the four lines in which C1 to C3 were observed to lung adenocarcinoma cells; the authors could not deny it and keep the conclusion as worded. The text that bears on it is the description of the lines as \"spanning distinct KRAS and TP53 mutational backgrounds\" and the phrase \"independent of the specific driver mutations examined here\". Why no evidence is offered for the premise, the standing it is expected to have in the field, and why the authors find it plausible are not stated in the material examined."
     }
   ],
   "relationships": [
     {
       "rel": "depends_on",
-      "source": "A0",
-      "target": "A1"
+      "source": "C0",
+      "target": "C1"
     },
     {
       "rel": "depends_on",
-      "source": "A0",
-      "target": "A2"
+      "source": "C0",
+      "target": "C2"
     },
     {
       "rel": "depends_on",
-      "source": "A0",
-      "target": "A3"
+      "source": "C0",
+      "target": "C3"
     },
     {
       "rel": "assumes",
-      "source": "A0",
+      "source": "C0",
       "target": "Z1"
     },
     {
       "rel": "grounded_by",
-      "source": "A1",
+      "source": "C1",
       "target": "G1"
     },
     {
       "rel": "grounded_by",
-      "source": "A2",
+      "source": "C2",
       "target": "G2"
     },
     {
       "rel": "grounded_by",
-      "source": "A3",
+      "source": "C3",
       "target": "G3"
     }
   ]

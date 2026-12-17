@@ -84,7 +84,8 @@ this draft points to an example, read `Assertion` as Claim, `claim` as
 ## Changes of meaning from version 1.0
 
 Decided on 2026-12-15, and for the rows on extraction on 2026-12-15 and
-2026-12-16. Everything else in the recast is meant to say what version 1.0
+2026-12-16, and for the row on citing another Argument on 2026-12-17.
+Everything else in the recast is meant to say what version 1.0
 says.
 
 | Change | Version 1.0 | Recast | Rule |

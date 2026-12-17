@@ -181,7 +181,11 @@ its Assumptions.
   into a Ground. Such a premise is the authors' own and is not marked as an
   extractor's inference; which material the authors rely on, where the
   extractor had to infer it, is marked (ARG-22). The assertion of a premise
-  cannot, alone, ground that premise.
+  cannot, alone, ground that premise. Where the source compares its own
+  result with earlier work, the two roles are kept apart: the earlier results
+  are premises taken from that work, and the comparison is the source's own
+  and may be cited as a Ground for what the authors infer from it. Such a
+  Ground does not establish the earlier results.
 
 ### Claim
 
@@ -253,7 +257,10 @@ Assumption takes a premise in with no such material identified (GRD-7).
   Where several contrary outcomes are plausible and the source does not choose
   among them, the Ground has no `criterion`. A reported significant result
   does not by itself establish that a nonsignificant one would have been
-  inconsistent with the Claim.
+  inconsistent with the Claim. The source must connect the outcome to the
+  Claim: a comparator or control the authors ran, or a significance threshold
+  they state, does not alone specify that connection. A threshold can settle
+  a Claim about meeting that threshold and leave a substantive Claim open.
 - **GRD-7** · MUST · judged — A Ground is used where specific material offered
   for the Claim can be inspected at a groundable address in this Record or in
   a Record linked to it. The material may be a reported result, an analysis or
@@ -342,6 +349,22 @@ No program can decide these. They are the author's responsibility.
   comparison it makes, and on another author's verdict. A Ground that cites a
   passage in which an author describes other people's work puts that
   description in front of the reader, not the work described.
+- **A gap and a premise can sit side by side in an extraction.** ARG-21 and
+  ARG-23 apply together. Where the authors' wording commits them to a narrow
+  premise, for example that their data bear on a recommendation wider than
+  the sample, that premise is added as an Assumption and marked as the
+  extractor's inference. How far the step reaches, and what would justify it,
+  is recorded as a gap and is not filled. The test for the premise is
+  ARG-21's: the authors could not deny it and keep their stated reasoning.
+  They could deny a wider one, such as that the sample estimates the whole
+  population accurately, so the wider one is not attributed to them.
+- **Shared provenance of Grounds in an extraction.** ARG-9 is met in the
+  Argument's `rationale`, where the reader weighs the Grounds: it names the
+  Grounds and says what they share (the same samples, the same data set, the
+  same control). That is a statement of fact about the source, marked only
+  where the extractor had to infer the connection. Whether the Grounds
+  corroborate one another, and how much weight they carry, is the
+  extractor's assessment and belongs in a review Argument (ARG-20).
 
 ### Reading one
 

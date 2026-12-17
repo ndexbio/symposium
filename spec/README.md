@@ -101,7 +101,7 @@ says.
 | Partial extraction | Not said | Permitted | ARG-25 |
 | Ground or Assumption | A Ground cites evidence; an Assumption is a claim taken in "without evidence" | The line is whether the particular material the author relies on can be identified and inspected in this Record or a Record linked to it; otherwise the premise is an Assumption, even if the cited work is in the Record | GRD-7 |
 | Outside literature in an extracted Argument | Not said | A Ground only where the source identifies the material it uses and that material can be addressed; otherwise an Assumption naming the authors' references | ARG-26 |
-| `criterion` in an extracted Argument | Not said | Only where the source supplies the logic of the test | GRD-6 |
+| `criterion` in an extracted Argument | Not said | Only where the source supplies the logic of the test; a comparator or a significance threshold alone does not | GRD-6 |
 | Assumption in an extracted Argument | Every Assumption states why no evidence is offered, its expected standing and why it is plausible | States the premise and its role; what the source does not give is said to be unstated | ASM-3 |
 | `purpose` of an extracted Argument | Purpose and stakes, always | Renders the source's question; "stakes not stated" suffices | ARG-13 |
 | Citation in free text | A Markdown link with angle brackets, always | A Markdown link, with or without angle brackets; they are required only when the address contains a space or a parenthesis | ADDR-5, ADDR-6 |

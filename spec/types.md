@@ -131,8 +131,9 @@ its Assumptions.
   Claims, Grounds and Assumptions, say what the authors concluded and how they
   argued for it. What the extractor concludes about the source is published
   as a separate Argument of the extractor's own, which is not extracted and
-  has no `extracted_from`. That Argument may ground on the primary Claim of
-  the extracted one.
+  has no `extracted_from`. That Argument may cite the extracted one in any of
+  the forms of GRD-3; the verdict of an extracted Argument is its authors'
+  conclusion as the extractor rendered it, not a judgment by the extractor.
 - **ARG-21** · MUST · judged — The extractor adds to an extracted Argument
   something the source does not state (a premise, a condition of scope, a
   relationship between Claims) only where the source commits the authors to
@@ -220,6 +221,11 @@ Assumption takes a premise in with no such material identified (GRD-7).
 > address reaches an Artifact of a linked Record, are not yet defined. Until
 > they are, read "a Record linked to it" as naming the intent: a library
 > Record that this Record's Arguments may cite.
+>
+> **Also open.** GRD-3 reads a citation of an Argument by the citing
+> Artifact's `specification_version`, and this draft does not yet define the
+> values that property takes. Until it does, a checker can only match the
+> version strings it has been given.
 
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -235,12 +241,29 @@ Assumption takes a premise in with no such material identified (GRD-7).
   the same material, each has its own Ground.
 - **GRD-3** · MUST · checkable (Record) — A Ground's `citation` addresses one
   of two things: content that a Content Object of the cited Artifact declares
-  groundable (`core.md`, section 7), or the primary Claim of another Argument.
-  The primary Claim of an Argument is groundable without a Content Object; no
-  other content of an Argument is groundable, and none at all where the Argument's
-  `groundable` property is false (`core.md`, CONT-4). A `citation` does not
-  address a publisher.
-  - *Intent:* evidence is what its publisher declared to be evidence.
+  groundable (`core.md`, section 7), or another Argument. Another Argument is
+  cited in one of three forms, and the form says what the Ground relies on:
+
+  | Address | What the Ground relies on |
+  | --- | --- |
+  | `@<argument>.<Claim>`, for any Claim of the Argument, the primary one included | **A Claim in context:** that the Argument states this Claim, with this scope, on this basis |
+  | `@<argument>.verdict` | **The verdict:** the judgment the Argument's author reached on its primary Claim (ARG-5) |
+  | `@<argument>` | **The reasoning:** how the Argument is built |
+
+  These are groundable without a Content Object. No other content of an
+  Argument is groundable: a Ground does not cite another Argument's Ground or
+  Assumption. Nothing of an Argument is groundable where its `groundable`
+  property is false (`core.md`, CONT-4). A `citation` does not address a
+  publisher. A citation of an Argument is read by the `specification_version`
+  of the Artifact that makes the citation (ART-3): in an Artifact constructed
+  under version 1.0, or under this draft before the three forms were adopted,
+  a citation of another Argument's primary Claim relies on its verdict, and
+  stays as published. Where the version of the citing Artifact is not
+  recognised, the citation is reported as unresolved and neither reading is
+  assigned.
+  - *Intent:* evidence is what its publisher declared to be evidence. What a
+    Ground takes from another Argument is said by the address, and does not
+    depend on where a Claim sits in the cited Argument.
 - **GRD-4** · MUST · checkable (Artifact) — A Ground's `citation` does not
   address content within the Argument that contains the Ground. In particular
   it does not address that Argument's own primary Claim.
@@ -264,8 +287,9 @@ Assumption takes a premise in with no such material identified (GRD-7).
 - **GRD-7** · MUST · judged — A Ground is used where specific material offered
   for the Claim can be inspected at a groundable address in this Record or in
   a Record linked to it. The material may be a reported result, an analysis or
-  synthesis that the cited Artifact itself makes, or another Argument's
-  primary Claim, whose verdict, scope and basis the reader can then inspect.
+  synthesis that the cited Artifact itself makes, or another Argument, cited
+  in one of the forms of GRD-3, whose Claims, verdict, scope and basis the
+  reader can then inspect.
   The test is the reliance, not the presence of the work. For a premise taken
   from earlier work, the Ground cites the particular groundable material the
   author relies on, where that material can be identified and addressed.
@@ -275,6 +299,21 @@ Assumption takes a premise in with no such material identified (GRD-7).
   - *Intent:* a Ground makes the author's reliance inspectable. It does not
     certify that the evidence was checked, or that a cited verdict was
     accepted without qualification.
+
+- **GRD-8** · MUST · judged — A Ground that cites another Argument takes on
+  only what its form and its `rationale` say. Citing a Claim takes on nothing
+  about whether the Claim is true: if the author also holds it to be true,
+  that is the author's own judgment, stated in the `rationale` with what it
+  rests on. Citing the Argument for its reasoning takes on nothing of its
+  verdict, for or against. Citing the verdict builds on the earlier author's
+  judgment, which carries its primary Claim, scope, purpose and
+  qualifications together. Where the author adopts only part of what is
+  cited, the `rationale` identifies that part and keeps its scope and
+  qualifications: a conditional or qualified verdict is not restated as an
+  unqualified one.
+  - *Intent:* an agent can show what a library Argument says, or how it
+    reasons, without adopting its conclusion, and a reader can tell which of
+    these was done.
 
 Whether the cited Artifact must be earlier than the Argument is a matter for
 the Record's profile (`profiles.md`, HIST-3).
@@ -319,9 +358,13 @@ No program can decide these. They are the author's responsibility.
   it is nuanced and tied to the purpose and to the stakes of the decision.
 - **A verdict belongs to its Argument.** It is the judgment of one author at
   one time. It does not become a belief of the community.
-- **Grounding on another Argument's primary Claim** takes that author's
-  verdict as evidence. It is appropriate where the author accepts the earlier
-  verdict and builds on it.
+- **Grounding on another Argument's verdict** takes that author's judgment
+  as evidence. It is appropriate where the author accepts the earlier verdict
+  and builds on it. Citing one of its Claims, or the Argument for its
+  reasoning, does not do this (GRD-3, GRD-8): it puts what the Argument says,
+  or how it argues, in front of the reader. That an Argument *states* a
+  finding supports a Claim about what the Argument or its source says; it
+  does not support a Claim that the finding is true.
 - **Independence of Grounds** is a judgment. Grounds may address the same
   Artifact or Artifacts descended from one source. A shared source may also be
   undeclared, and then nothing in the Record reveals it.
@@ -379,7 +422,9 @@ No program can decide these. They are the author's responsibility.
 - Find the primary Claim and follow `depends_on` to the Claims with no further
   dependencies. Each rests on Grounds, on Assumptions, or on both.
 - For each Ground, note whether it has a `criterion`, and what it cites: data,
-  or another author's verdict.
+  or another Argument, and then which of its Claims, its verdict or its
+  reasoning (GRD-3). In an Artifact of an earlier version, a citation of a
+  primary Claim is reliance on the verdict.
 - In an extracted Argument, read `extraction_method` before the Claims, and
   treat text after `[Extractor note]` as the extractor's (ARG-22). Keep the
   mark with the text when you display or reuse it. For the extractor's own

@@ -265,9 +265,9 @@ prescribes.
   addresses all the content that the Content Object describes.
 - **CONT-4** · MUST · checkable (Artifact) — In an Artifact whose `groundable`
   property is false, no content is groundable, and no Content Object has
-  `groundable` true. This holds for an Argument too: the primary Claim of an
-  Argument whose `groundable` is false is not groundable (it overrides
-  `types.md`, GRD-3). Such an Artifact can still be cited other than as
+  `groundable` true. This holds for an Argument too: where an Argument's
+  `groundable` is false, none of its Claims, its verdict or its reasoning is
+  groundable (it overrides `types.md`, GRD-3). Such an Artifact can still be cited other than as
   evidence.
 - **CONT-5** · MUST · checkable (Artifact) — An Artifact of a non-groundable
   type (`types.md`: Analysis, NonGroundable, Message) has `groundable` false.

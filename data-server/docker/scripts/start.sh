@@ -2,6 +2,7 @@
 # start.sh — Symposium Data container startup.
 #
 # Usage: start.sh [--api-server] [--postgres] [--seaweed]     (no flags: all three)
+#        start.sh --gatekeeper                            (standalone gate only)
 #
 # Phases:
 #   0  Version banner
@@ -19,16 +20,34 @@ log() { echo "[start.sh] $*"; }
 echo "symposium-data $(/opt/venv/bin/python -c 'import symposium_data; print(symposium_data.version())')"
 
 # ── Phase 1: flags ────────────────────────────────────────────────────────────────────────────
-ENABLE_API=false; ENABLE_PG=false; ENABLE_SW=false
+ENABLE_API=false; ENABLE_PG=false; ENABLE_SW=false; ENABLE_GATE=false
 [[ $# -eq 0 ]] && set -- --api-server --postgres --seaweed
 for flag in "$@"; do
   case "$flag" in
     --api-server) ENABLE_API=true ;;
     --postgres) ENABLE_PG=true ;;
     --seaweed)  ENABLE_SW=true ;;
+    --gatekeeper) ENABLE_GATE=true ;;
     *) echo "unknown flag: $flag" >&2; exit 2 ;;
   esac
 done
+if $ENABLE_GATE; then
+  if $ENABLE_API || $ENABLE_PG || $ENABLE_SW; then
+    echo "--gatekeeper runs alone; do not combine it with other service flags" >&2
+    exit 2
+  fi
+  # A separate persistent home holds only this gate's identity, locks and record cache.
+  # Skip every API/database/storage initialization phase, including secret generation.
+  export HOME=/apps/gatekeeper
+  umask 077
+  mkdir -p "$HOME"
+  if [[ $(id -u) -eq 0 ]]; then
+    chown -R symposium:symposium "$HOME"
+    # gosu resets HOME to the account's /apps/data; restore the gate's isolated home.
+    exec gosu symposium env HOME="$HOME" /opt/venv/bin/python -u /opt/symposium-gate/gatekeeper.py
+  fi
+  exec /opt/venv/bin/python -u /opt/symposium-gate/gatekeeper.py
+fi
 export SYMPOSIUM_SERVER_TRUSTED_PROXY="${SYMPOSIUM_SERVER_TRUSTED_PROXY:-127.0.0.1}"
 # uvicorn workers for the api-server program: each one serves the whole API (/v1)
 export SYMPOSIUM_SERVER_WORKERS="${SYMPOSIUM_SERVER_WORKERS:-1}"

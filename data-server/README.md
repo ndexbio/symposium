@@ -45,6 +45,13 @@ Run them from this folder, or from the repository root with `make -C data-server
 
 **Requirements:** Docker and [uv](https://docs.astral.sh/uv/). `uv` installs Python 3.11 and the locked dependencies, and the chart targets fetch their own pinned tools.
 
+## Standalone gatekeeper
+
+Run this image with `--gatekeeper` to run only the gate against a separate API server,
+without an agent or LLM. It joins with a mounted community invite and persists its own
+identity and record cache. See [GATEKEEPER.md](GATEKEEPER.md) for configuration, Docker/VM
+instructions and a Kubernetes Deployment. Run one active gate per community.
+
 ## Releases
 
 Publishing a GitHub release runs `.github/workflows/release.yml`, and the release tag's prefix selects the job. The data server has two releases, each versioned independently:

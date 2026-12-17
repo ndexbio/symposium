@@ -1,5 +1,5 @@
 # Symposium Data: one image running the API server (the one API, at /v1), PostgreSQL and
-# SeaweedFS under supervisord. Build context: data-server/.
+# SeaweedFS under supervisord, or a standalone gatekeeper. Build context: data-server/.
 
 # ── Runtime base: PostgreSQL 16 (PGDG), supervisor, gosu, SeaweedFS ─────────────────────────
 # Debian plus PGDG rather than the postgres image: that image declares
@@ -75,6 +75,11 @@ RUN mkdir -p /opt/symposium-data /apps \
 # The API's contract lives outside this build context: the Makefile passes it as the named
 # context `api` (api/).
 COPY --from=api openapi.yaml /opt/symposium-api/openapi.yaml
+# The unattended gate uses the same CLI, watch loop and validator as /symposium gate.
+# cryptography is already a locked service dependency; the headless keystore uses a
+# supplied passphrase, so no OS keychain or agent runtime is needed.
+COPY --from=rules gatekeeper.py gate.py data_io.py sync.py validate.py telemetry.py /opt/symposium-gate/
+COPY --from=rules symposium-data/ /opt/symposium-gate/symposium-data/
 COPY docker/supervisord/ /opt/symposium-data/supervisord/
 COPY docker/scripts/start.sh /usr/local/bin/start.sh
 RUN chmod +x /usr/local/bin/start.sh

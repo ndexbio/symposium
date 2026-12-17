@@ -362,9 +362,11 @@ No program can decide these. They are the author's responsibility.
   Argument's `rationale`, where the reader weighs the Grounds: it names the
   Grounds and says what they share (the same samples, the same data set, the
   same control). That is a statement of fact about the source, marked only
-  where the extractor had to infer the connection. Whether the Grounds
-  corroborate one another, and how much weight they carry, is the
-  extractor's assessment and belongs in a review Argument (ARG-20).
+  where the extractor had to infer the connection. Where the authors
+  themselves say that their lines of evidence corroborate one another, that
+  assessment is theirs and belongs in the extraction. The extractor's own
+  assessment of whether the Grounds corroborate one another, and of how much
+  weight they carry, belongs in a review Argument (ARG-20).
 
 ### Reading one
 

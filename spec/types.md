@@ -44,10 +44,10 @@ claim for a stated purpose.
 | `extraction_method` | string | see ARG-15 | How the reasoning was identified and rendered |
 
 An Argument is **extracted** when its reasoning is read out of another
-Artifact of the Record, most often a ScientificPublication, and not composed
+Artifact, most often a ScientificPublication, and not composed
 by its publisher. Extraction is not import (`core.md`, section 8). Import
-renders material from outside the Record into an Artifact. Extraction reads
-reasoning out of an Artifact that is already in the Record.
+renders a source that is not yet an Artifact into one. Extraction reads
+reasoning out of something that already is an Artifact.
 
 `extracted_from` tells the reader that the whole Argument is the extractor's
 rendering of its authors' reasoning. No Claim, Ground, Assumption or
@@ -117,14 +117,14 @@ its Assumptions.
   identified in the source Artifact and rendered as Claims, Grounds and
   Assumptions.
 - **ARG-17** · MUST · judged — An Argument is never imported. Reasoning from a
-  document outside the Record enters the Record in two acts: the document is
+  document that is not an Artifact is brought in by two acts: the document is
   published as an Artifact, and the Argument is then extracted from that
   Artifact.
 - **ARG-18** · MUST · judged — In an extracted Argument, `authors` names those
   whose reasoning the Argument presents. `published_by` records the publisher
   that extracted and published it.
-- **ARG-19** · MUST · checkable (Record) — `extracted_from` addresses an
-  Artifact of the Record other than the Argument itself. It does not address a
+- **ARG-19** · MUST · checkable (target) — `extracted_from` addresses an
+  Artifact other than the Argument itself. It does not address a
   publisher.
 - **ARG-20** · MUST · judged — An extracted Argument presents its authors'
   reasoning throughout. Its `verdict`, `rationale` and `purpose`, and its
@@ -176,9 +176,9 @@ its Assumptions.
   contributes, that is the observation, analysis or synthesis it reports. For
   a premise the authors take from earlier work, it is the particular
   groundable material of that work, where the source identifies what it uses
-  and that material can be addressed in this or a linked Record. Otherwise the
+  and that material can be addressed in this collection or outside it. Otherwise the
   premise is an Assumption whose `rationale` names the authors' references
-  (GRD-7); the later arrival of the cited work in the Record does not turn it
+  (GRD-7); the later arrival of the cited work in the collection does not turn it
   into a Ground. Such a premise is the authors' own and is not marked as an
   extractor's inference; which material the authors rely on, where the
   extractor had to infer it, is marked (ARG-22). The assertion of a premise
@@ -214,14 +214,12 @@ belongs in the Argument's `rationale`.
 
 What separates a Ground from an Assumption is where the material can be
 inspected, not how far the author trusts it. A Ground points to material a
-reader can open, at an address in this Record or in a Record linked to it. An
+reader can open, at an address in this collection or outside it. An
 Assumption takes a premise in with no such material identified (GRD-7).
 
-> **Open in this draft.** How an address reaches an Artifact outside this
-> Record is defined only in principle (`core.md`, section 6, *Resolution
-> across collections*, RES-1 to RES-4). Until the rest is defined, read "a
-> Record linked to it" as naming the intent: a library, or any Artifact held
-> elsewhere, that this Record's Arguments may cite.
+> **Open in this draft.** How an address reaches an Artifact outside its own
+> collection is defined only in principle (`core.md`, section 6, *Resolution
+> across collections*, RES-1 to RES-4).
 >
 > **Also open.** GRD-3 reads a citation of an Argument by the citing
 > Artifact's `specification_version`, and this draft does not yet define the
@@ -240,7 +238,7 @@ Assumption takes a premise in with no such material identified (GRD-7).
   Claim: every `grounded_by` relationship whose target is the Ground has the
   same Claim as its source, and there is at least one. Where two Claims cite
   the same material, each has its own Ground.
-- **GRD-3** · MUST · checkable (Record) — A Ground's `citation` addresses one
+- **GRD-3** · MUST · checkable (target) — A Ground's `citation` addresses one
   of two things: content that a Content Object of the cited Artifact declares
   groundable (`core.md`, section 7), or another Argument. Another Argument is
   cited in one of three forms, and the form says what the Ground relies on:
@@ -286,8 +284,8 @@ Assumption takes a premise in with no such material identified (GRD-7).
   they state, does not alone specify that connection. A threshold can settle
   a Claim about meeting that threshold and leave a substantive Claim open.
 - **GRD-7** · MUST · judged — A Ground is used where specific material offered
-  for the Claim can be inspected at a groundable address in this Record or in
-  a Record linked to it. The material may be a reported result, an analysis or
+  for the Claim can be inspected at a groundable address in this collection or
+  outside it. The material may be a reported result, an analysis or
   synthesis that the cited Artifact itself makes, or another Argument, cited
   in one of the forms of GRD-3, whose Claims, verdict, scope and basis the
   reader can then inspect.
@@ -296,7 +294,7 @@ Assumption takes a premise in with no such material identified (GRD-7).
   author relies on, where that material can be identified and addressed.
   Otherwise the premise is an Assumption, and the references are kept in its
   `rationale` as context (ASM-4). That the earlier work is an Artifact of this
-  or a linked Record is not, by itself, enough for a Ground.
+  collection or another is not, by itself, enough for a Ground.
   - *Intent:* a Ground makes the author's reliance inspectable. It does not
     certify that the evidence was checked, or that a cited verdict was
     accepted without qualification.
@@ -317,15 +315,15 @@ Assumption takes a premise in with no such material identified (GRD-7).
     these was done.
 
 Whether the cited Artifact must be earlier than the Argument is a matter for
-the Record's profile (`profiles.md`, HIST-3).
+the collection's profile (`profiles.md`, HIST-3).
 
 ### Assumption
 
 An **Assumption** is an Object by which the author declares that a premise of
 a Claim is taken into the Argument without any Ground: nothing that can be
-inspected in this Record or in a Record linked to it is offered for it
-(GRD-7). The author may still have reasons, and may cite work outside the
-Record for them. It has no `citation`.
+inspected in this collection or outside it is offered for it
+(GRD-7). The author may still have reasons, and may cite work that is
+not an Artifact for them. It has no `citation`.
 
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -368,7 +366,7 @@ No program can decide these. They are the author's responsibility.
   does not support a Claim that the finding is true.
 - **Independence of Grounds** is a judgment. Grounds may address the same
   Artifact or Artifacts descended from one source. A shared source may also be
-  undeclared, and then nothing in the Record reveals it.
+  undeclared, and then nothing in the collection reveals it.
 - **A Ground without a `criterion` is still evidence.** A source may state a
   result without methods or values. Such a Ground has only a `rationale`, and
   a later reader may decide not to trust it.
@@ -387,7 +385,7 @@ No program can decide these. They are the author's responsibility.
   contested, a conjecture put up for discussion, a dependency stated in order
   to decide whether to test it, evidence cited earlier that can no longer
   be reached, or a premise accepted from literature that is not represented
-  in this or a linked Record.
+  in this collection or outside it.
 - **Three kinds of reliance** are worth keeping apart in a Ground's
   `rationale`: on a result the cited Artifact reports, on a synthesis or
   comparison it makes, and on another author's verdict. A Ground that cites a
@@ -466,7 +464,7 @@ observations or derived results.
 ### Properties
 
 Data has no properties of its own. The type exists to state intent and to make
-the Record legible.
+the collection legible.
 
 ### Objects and relationships
 
@@ -671,7 +669,7 @@ evidential statements, figures or tables.
 
 ### Use it when
 
-- You bring a paper or a similar source into the Record so that its content
+- You bring a paper or a similar source into the collection so that its content
   can be cited, or so that an Argument can be extracted from it.
 - Not for a dataset taken from a paper's supplement on its own: use Data.
 
@@ -699,7 +697,7 @@ Content Objects declare what in the source may be cited (`core.md`, ATTR-8).
 
 ### Judgment
 
-- The type exists to state intent and to make the Record legible. What it
+- The type exists to state intent and to make the collection legible. What it
   holds of the source (full text, selected sections, a summary) is the
   publisher's choice, and `import_method` says which.
 
@@ -806,7 +804,7 @@ None defined.
 - **MSG-1** · MUST · checkable (Artifact) — A Message conforms to the table of
   Message properties above (PROP-5), and its `groundable` property has the
   value false.
-- **MSG-2** · MUST · checkable (Record) — Each element of `recipients` is the
+- **MSG-2** · MUST · checkable (Manifest) — Each element of `recipients` is the
   address of a publisher.
 
 ### Judgment

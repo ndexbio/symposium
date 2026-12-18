@@ -4,21 +4,29 @@
 > intended changes of meaning are those listed in [`README.md`](README.md). See [`README.md`](README.md) for how rules
 > are written.
 
-A **profile** is a set of rules that applies to a kind of Record, in addition
+A **profile** is a policy: a set of rules that applies to a collection whose
+Manifest declares it (`core.md`, section 1), in addition
 to the rules of [`core.md`](core.md) and [`types.md`](types.md).
 
 ## Applicability
 
-Version 1.0 describes one kind of Record: a strict publication history.
+Version 1.0 describes one policy, a strict publication history, and applies
+it everywhere. In this draft it is a profile that an application opts into.
 
-- **HIST-14** · applicability — In this restatement of version 1.0, the history
-  profile applies to every Record. Breaking a history rule does not take a
-  Record out of the profile.
+- **HIST-14** · applicability — The history profile applies to a collection
+  whose Manifest declares it, and to no other. Its rules bind the Artifacts
+  of that collection in their relations to one another. An address that
+  points out of the collection is not subject to HIST-3 or HIST-6. Breaking a
+  history rule does not take a collection out of the profile.
 
-Every rule below therefore binds wherever version 1.0 binds.
+Because a collection under the history profile may cite outside itself, order
+is guaranteed only within it. A chain of citations that leaves the collection
+and returns can contain a loop, or a citation of something later, that no rule
+here excludes. This is left to the reader, as comparable ambiguities are in
+the published literature: a reader following citations across collections
+looks out for them.
 
-How a Record declares its profile, and what other profiles there are, are not
-decided. Nothing here anticipates those decisions.
+What other profiles there are is not decided.
 
 ## History profile
 
@@ -30,23 +38,23 @@ in time. An Artifact can build only on what was published before it.
 - **HIST-1** · MUST · checkable (log) — The content of a published Artifact is
   never changed.
 - **HIST-2** · MUST · checkable (log) — An Artifact is never deleted on its
-  own. A server may delete a whole community, and its Record with it.
+  own. A server may delete a whole collection.
 
 ### Order
 
 An Artifact is *earlier* than another when its `created` time is strictly
 before the other's.
 
-- **HIST-3** · MUST · checkable (Record) — An address in an Artifact that
-  points to another Artifact, or to content of another Artifact, points to a
-  strictly earlier one.
+- **HIST-3** · MUST · checkable (Manifest) — An address in an Artifact that
+  points to another Artifact of the same collection, or to content of one,
+  points to a strictly earlier one.
 - **HIST-4** · MAY · checkable (Artifact) — A publisher address, such as the
   value of `published_by`, is not subject to HIST-3. A publisher is not
   published and has no place in the order.
 - **HIST-5** · MAY · checkable (Artifact) — An address to content within the
   same Artifact is not subject to HIST-3. The content and the reference to it
   are created in one act.
-- **HIST-6** · MUST · checkable (Record) — Two Artifacts with the same
+- **HIST-6** · MUST · checkable (Manifest) — Two Artifacts of the collection with the same
   `created` value do not refer to each other. Neither is earlier, and no means
   of breaking the tie is defined.
 
@@ -74,7 +82,7 @@ stands in place of an earlier one.
   new Artifact supersedes the earlier ones.
 - **HIST-11** · MUST · judged — `supersedes` states replacement only. It
   conveys no evidential support; the superseding Artifact makes its own case.
-- **HIST-12** · MUST · checkable (Record) — Supersession alone never
+- **HIST-12** · MUST · checkable (Manifest) — Supersession alone never
   invalidates a citation. A Ground whose `citation` addresses content of a
   superseded Artifact remains valid.
   - *Intent:* what was published and relied on at the time is not erased.

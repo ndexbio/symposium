@@ -16,12 +16,12 @@ that is broken, not the response.
 
 ## P1. Publish a result computed from other Artifacts
 
-**Result.** Two new Artifacts on the Record: an Analysis that records what was
+**Result.** Two new Artifacts in the collection: an Analysis that records what was
 done, and a Data Artifact holding the output, which cites the Analysis. A
 later Argument can cite the output as evidence, and a reader can trace it back
 to its inputs.
 
-**Before you start.** Every input is already an Artifact on the Record. If one
+**Before you start.** Every input is already an Artifact in the collection. If one
 is not, publish it first, and decide at that point whether it is Data or a
 Model: content that depends on choices a peer could have made differently is a
 Model and states those choices (MOD-2, MOD-6).
@@ -38,7 +38,7 @@ prepared in full, checked, and then published once.
    `inputs`. Set `groundable` to false (ANA-1). Where it helps the reader,
    cite inputs in the text of `procedure` as Markdown links (ADDR-5). Leave
    `created` unset: it is set at publication (ART-6).
-3. **Publish the Analysis.** It must be on the Record before its output
+3. **Publish the Analysis.** It must be in the collection before its output
    (ART-7, ART-4, HIST-3). Example: `vega_analysis_myc_densitometry_v1.json`.
 4. **Prepare the output as Data, complete.** In one draft:
    - set `produced_by` to the Analysis (ART-7, ART-4);
@@ -55,14 +55,14 @@ prepared in full, checked, and then published once.
    `@vega_data_myc_relative_protein_v1.values#csv.row=induced_72h&col=below_floor`.
 6. **Publish the output once.** Example:
    `vega_data_myc_relative_protein_v1.json`.
-7. **Resolve the same address against the Record** (ADDR-2).
+7. **Resolve the same address against the collection** (ADDR-2).
 
 **What a failure means.**
 
 | What you find | Rule broken, or cause |
 | --- | --- |
 | `produced_by` names an Artifact that is not an Analysis, or none | ART-4 |
-| The output is on the Record before its Analysis | HIST-3 |
+| The output is in the collection before its Analysis | HIST-3 |
 | The schema reference names no declared Content Object | CONT-2 |
 | The Content Object exists, but the row or column named does not | CONT-3: the address is well-formed and selects nothing |
 | The value selected is not the one intended | Not a rule: the wrong cell was addressed |
@@ -130,7 +130,7 @@ on trust.
 | What you find | What it means |
 | --- | --- |
 | A citation resolves, but the content is not what the Ground says | Located, not matched. Do not rely on the Ground; consider publishing an Argument that says so |
-| Cited content is stored outside the Record and cannot be reached | Not located. That is a fact about the Ground, not about the Claim |
+| Cited content is stored outside the collection and cannot be reached | Not located. That is a fact about the Ground, not about the Claim |
 | A Ground has no `criterion` | Its author does not present it as a test (GRD-6). Weigh it accordingly |
 | The cited Artifact has been superseded | The citation is still valid (HIST-12). Read the superseding Artifact's `supersedes_rationale` before relying on it |
 

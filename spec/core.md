@@ -64,7 +64,7 @@ names bound in the citing Artifact resolve (section 6, RES-4), and a publisher
 name identifies nobody.
 
 A publisher name in an Artifact is a string. It informs the reader, and this
-specification gives it no identity beyond the Manifest that lists it: the same
+specification gives it no identity beyond the Manifest designated for the Artifact that lists it (ART-2): the same
 name in two Manifests may be two publishers. Including an Artifact in a
 collection does not change who published it.
 
@@ -140,9 +140,14 @@ A type defined in `types.md` adds its own properties to these.
   the table *Properties of every Artifact* (PROP-5). A submission conforms to
   it except that it has no `created` value (ART-6).
 - **ART-2** · MUST · checkable (Artifact) — `published_by` is the address of a
-  publisher. Where the Artifact is read through a Manifest that lists that
-  name, the Manifest says who the publisher is. Where no Manifest lists it,
-  the attribution is unresolved; the Artifact is not thereby malformed.
+  publisher. Who the publisher is, is said by the Manifest designated for the
+  Artifact (ADDR-2), where that Manifest lists the name. A Manifest through
+  which the Artifact merely happens to be opened does not say who published
+  it. Where no Manifest is designated, or the designated one does not list
+  the name, a reader shows the name as a string and reports the publisher's
+  identity as unresolved; the Artifact is not thereby malformed.
+  - *Intent:* a second collection cannot silently reassign credit for an
+    Artifact it includes.
 - **ART-3** · MUST · judged — `specification_version` names the version of this
   specification under which the Artifact was constructed.
   - *Intent:* a later reader interprets an older Artifact by the rules it was

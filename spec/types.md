@@ -556,6 +556,61 @@ Content Objects, as for any Artifact (MOD-5).
   content.
 - **MOD-6** · SHOULD · judged — The Model type is used in preference to Data
   when the content depends strongly on modeling choices.
+- **MOD-7** · MUST · checkable (Artifact) — Where a publisher uses references
+  embedded in a Model's native content to associate the Model or its elements
+  with justifying Arguments, the Artifact also gives each distinct Argument
+  address in a recognised address position (`core.md`, ADDR-5), such as a
+  property that is a list of addresses. The same holds for an Artifact that
+  maps a Model's elements to Arguments. The rule covers only references the
+  publisher uses in this way: it does not require an inventory of every link
+  in an imported file.
+  - *Intent:* any reader can tell which Arguments a Model declares it depends
+    on, check that they resolve and verify, and report those that do not,
+    without reading the native format. A string inside native content is not
+    a citation (`core.md`, ADDR-6) and is not checked.
+- **MOD-8** · SHOULD · judged — In a Model that an agent builds, where the
+  representation allows it, the reference to a justifying Argument is stored
+  on the element it justifies, and the Content Object that describes the
+  elements names, in its `addressing_method`, the attribute that carries the
+  reference. The justifying Argument is an independent Artifact, published
+  before the Model that refers to it.
+
+### Justifying a Model
+
+*New in the recast; decided 2026-12-17.*
+
+A Model's elements, such as the edges of a pathway, can each rest on reasoning
+of their own. That reasoning is held in an Argument, not in the Model. The
+Argument brings together the papers, extracted Arguments, analyses,
+conflicting evidence and assumptions, and reaches a judgment about including
+the element for the Model's stated purpose. "The Model contains this edge" and
+"the evidence supports this edge" are different statements, and the biological
+claim and the decision to include an edge can warrant different judgments.
+
+- **Granularity is the publisher's choice.** No Argument is required for each
+  element. One Argument may justify many elements, an element may have several
+  assessments, and a justification of the whole Model is enough where its
+  parts have no useful independent interpretation, as in a classifier.
+- **Annotating afterwards.** To leave an imported Model unchanged, or where
+  its format cannot carry references, a separate Data Artifact maps the Model
+  and a selector for each element to the Argument. This keeps the original
+  justifications apart from later assessments. Changing a reference inside a
+  Model's content makes a different Model, so a later assessment belongs in
+  such a mapping.
+- **A reference from an element is not a Ground.** It identifies where the
+  justification is argued and takes on nothing by its form. The forms of
+  GRD-3 apply to a Ground's `citation` only.
+- **What a generic reader can and cannot confirm.** From MOD-7 it learns which
+  Arguments are declared and whether they resolve. It cannot confirm which
+  element each one justifies, or that the list is complete: if the references
+  on two elements were exchanged, the list would still verify. That check
+  needs a reader that knows the format.
+
+> **Open in this draft.** A general way to declare that a column of a table,
+> or an attribute of native content, holds addresses, so that those positions
+> are recognised, is not defined. Where a Model's native content is stored
+> outside the Artifact, the Artifact's digest does not cover it; pinning such
+> content is open (`core.md`, section 6).
 
 ### Typical uses
 

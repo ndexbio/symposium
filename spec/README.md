@@ -115,7 +115,7 @@ says.
 | Publisher identity | A Member of the community | A name, informative only; who it identifies is said by the Manifest designated for the Artifact, and otherwise is unresolved | Section 1 of `core.md`, ART-2 |
 | Citing outside a collection | Not possible | A Reference Object in the citing Artifact declares an alias for the target, with an optional digest and location hints; the address forms are unchanged | REF-1 to REF-6 |
 | Which Manifest resolves an Artifact's names | The one CommunityRecord | The Manifest whose `collection_id` the Artifact carries; a Manifest should be kept with what it describes | MAN-4 to MAN-6 |
-| Pinned and unpinned | Not said | An unpinned address is allowed and reported as such; a failed pin is never treated as unpinned; digests are SHA-256 of the exact bytes; content stored outside an Artifact has its own digest | RES-5 to RES-8, ATTR-10 |
+| Pinned and unpinned | Not said | An unpinned address is allowed and reported as such; a rejected copy is never accepted as unpinned; digests are SHA-256 of the exact bytes; content stored outside an Artifact has its own digest | RES-5 to RES-8, ATTR-10 |
 | Version values | A free string | `1.0` or `SAL-0.1`; an unknown value is given no interpretation | ART-3 |
 | Circular support | Excluded only by the order of publication | A Claim is not its own justification, including through a chain of verdict reliance, with or without the history profile | ARG-27 |
 | Inputs of an Analysis | Optional | Required, possibly empty; every Artifact actually read, with those read only to verify marked | ANA-4 to ANA-6 |

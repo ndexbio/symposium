@@ -63,9 +63,12 @@ concept. It holds only Artifacts.
 - **REC-1** · MUST · checkable (Manifest) — A publisher that a Manifest lists
   has a `name` (string).
 
-In a collection with no Manifest there is no namespace and no roster. Only
-names bound in the citing Artifact resolve (section 6, RES-4), and a publisher
-name identifies nobody.
+In a collection with no Manifest there is no namespace and no roster. An
+Artifact's own name still addresses it, and the aliases of its References
+still resolve, pinned or unpinned (section 6, REF-2). What needs a Manifest
+is looking a member up by a collection's name for it, and saying who a
+publisher is: without one, such a name is unresolved and a publisher name
+identifies nobody.
 
 A publisher name in an Artifact is a string. It informs the reader, and this
 specification gives it no identity beyond the Manifest designated for the Artifact that lists it (ART-2): the same
@@ -352,8 +355,16 @@ Manifest at all.
   unpinned Reference means whatever Artifact is at its location when the
   address is resolved: for it, the location is the identity.
 - **REF-3** · MUST · checkable (Artifact) — An alias does not equal the `name`
-  of the Artifact that contains the Reference. Where an alias equals a name
-  the designated Manifest gives, the Reference governs (ADDR-2).
+  of the Artifact that contains the Reference, and does not equal a name
+  that the Artifact uses as a publisher address: the value of its
+  `published_by`, or any address in it that has no further segments and is
+  meant for a publisher (ADDR-3), such as a recipient of a Message. Where an
+  alias equals a name the designated Manifest gives to a member, the
+  Reference governs (ADDR-2). An alias that equals a name the designated
+  Manifest gives to a publisher is a conflict, and addresses that use it are
+  unresolved.
+  - *Intent:* one name in one Artifact means one thing. A Reference cannot
+    turn the Artifact's publisher into an Artifact.
 - **REF-4** · MUST · checkable (Artifact) — A Reference is a declaration and
   not evidence. It is not groundable, and no Ground cites a Reference Object.
 - **REF-5** · MUST · checkable (target) — Where a Reference has a
@@ -410,14 +421,23 @@ what sense (the segments and schema reference of the address, unchanged).
 - **RES-5** · MAY · checkable (Artifact) — An address may be unpinned: it may
   resolve through an unpinned Reference or through a Manifest. A profile may
   require pins.
-- **RES-6** · MUST · checkable (target) — Resolution and integrity are
-  reported separately, as one of four results. *Verified:* a copy was
-  retrieved and matches the pin. *Retrieved, unpinned:* a copy was retrieved
-  and there is no pin to check it against. *Unresolved:* no copy could be
-  retrieved, whether missing or withheld. *Failed:* the copy retrieved does
-  not match the pin, and is rejected. A failed pin is never treated as
-  unpinned. A pin whose algorithm the reader does not support cannot be
-  verified, and is reported so.
+- **RES-6** · MUST · checkable (target) — What happened to a copy and what
+  happened to the address are reported separately.
+  *For each copy tried:* accepted, or rejected. A copy is rejected when its
+  digest does not match the pin, or its `name` does not match a
+  `target_name` (REF-5).
+  *For the address,* one of three results. *Verified:* a copy was accepted
+  against a pin held in the citing Artifact. *Retrieved, unpinned:* a copy
+  was accepted and the citing Artifact holds no pin for it. *Unresolved:* no
+  copy was accepted, whether none could be obtained or every one obtained
+  was rejected; the rejections are reported with it.
+  So a rejected copy followed by a matching one gives a verified address
+  with one rejection on record, and a rejected copy alone gives an
+  unresolved address. A rejected copy is never accepted as unpinned. A copy
+  that matches a digest given only by a Manifest is verified as that member
+  of that Manifest, while the address stays unpinned with respect to the
+  citing Artifact (MAN-6). A pin whose algorithm the reader does not support
+  cannot be verified, and is reported so.
 - **RES-7** · MUST · checkable (Artifact) — A digest is written `sha256:`
   followed by 64 lower-case hexadecimal digits, the SHA-256 of the bytes.
 - **RES-8** · SHOULD · judged — What is cited as evidence, and what an

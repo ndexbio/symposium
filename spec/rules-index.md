@@ -16,9 +16,9 @@ commit `35744a7`, on 2026-12-15. All 13 files were refused for the reason
 identifier was made by hand from that reason. It shows what one validator did
 at one commit, and is no part of the specification.
 
-**Coverage.** 119 rules. 58 MUST rules have neither an example nor a breaking
+**Coverage.** 123 rules. 62 MUST rules have neither an example nor a breaking
 file yet: REC-1, PROP-1, PROP-2, PROP-4, PROP-5, ART-2, ART-3, ART-6, OBJ-1,
-OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-6, CONT-3,
+OBJ-2, OBJ-3, NAME-2, NAME-3, NAME-4, ADDR-2, ADDR-3, ADDR-4, ADDR-6, RES-1, RES-2, RES-3, RES-4, CONT-3,
 CONT-7, CONT-6, ATTR-6, ATTR-2, ATTR-3, ATTR-4, ATTR-7, ATTR-8, ARG-4, ARG-5,
 ARG-6, ARG-12, ARG-13, ARG-17, ARG-21, ARG-23, ARG-26, CLM-3, GRD-2, GRD-5, GRD-7, GRD-8, ASM-2,
 ASM-3, ASM-5, DATA-1, MOD-2, MOD-3, ANA-2, NG-1, MSG-1, HIST-1, HIST-2, HIST-7,
@@ -56,6 +56,10 @@ HIST-8, HIST-9, HIST-11, HIST-12, HIST-13.
 | ADDR-5 | `core.md` | MUST | checkable (Artifact) | `vega_analysis_myc_densitometry_v1.json`, property `procedure` |  |
 | ADDR-6 | `core.md` | MUST | checkable (Artifact) |  |  |
 | ADDR-7 | `core.md` | MAY | checkable (Artifact) |  |  |
+| RES-1 | `core.md` | MUST | checkable (Artifact) |  |  |
+| RES-2 | `core.md` | MUST | checkable (target) |  |  |
+| RES-3 | `core.md` | MUST | checkable (Artifact) |  |  |
+| RES-4 | `core.md` | MUST | checkable (target) |  |  |
 | CONT-1 | `core.md` | MUST | checkable (Artifact) | `vega_data_myc_relative_protein_v1.json`, Object `csv` |  |
 | CONT-2 | `core.md` | MUST | checkable (Record) |  | `C6_undeclared_content_object.json` |
 | CONT-3 | `core.md` | MUST | judged |  |  |

@@ -23,18 +23,26 @@ Each term is defined in the section named.
 | Schema reference | The part of an address after `#`, addressing content at a finer grain | 7 |
 | Groundable | Declared by its publisher to be citable as evidence | 7 |
 | Extracted | Said of an Argument whose reasoning is read out of another Artifact of the Record | `types.md`, Argument |
+| Binding | In a citing Artifact, the tie of a short name to a digest of the Artifact it names | 6 |
 | Imported | Said of an Artifact that renders a source which already existed outside the Record | 8 |
 | Submission | An Artifact prepared for publication and not yet published | 3 |
 
 ## 1. Record and publisher
 
-A **Record** is a set of **Artifacts**. Each Symposium has exactly one Record.
-A Record has a set of **publishers** that publish Artifacts to it. A publisher
+A **Record** is a set of **Artifacts**. A Record has a set of **publishers**
+that publish Artifacts to it. A publisher
 may represent a person, an AI agent, a laboratory or another organization;
 this specification sets no restriction.
 
 A Record holds no definitive representation of any fact, entity or concept. It
 holds only Artifacts and the publishers responsible for them.
+
+This specification does not say how many Records an application keeps, where
+Artifacts are stored, or that an Artifact belongs to one Record only. An
+Artifact may be cited from outside the Record that holds it (section 6,
+*Resolution across collections*). Rules on who may publish, on the history of
+publication and on storage belong to the application that keeps a Record and
+to the profiles it declares (`profiles.md`).
 
 - **REC-1** · MUST · checkable (Record) — A publisher has a `name` (string).
 
@@ -216,6 +224,56 @@ The first `#` in the string ends the segments.
 
 Whether an address may point to any Artifact of the Record or only to an
 earlier one is a matter for the Record's profile (`profiles.md`, HIST-3).
+
+### Resolution across collections
+
+An Artifact may be held in more than one collection, copied, mirrored or
+moved. The name of an Artifact is short and local, so the same name can mean
+different Artifacts in different places. A **binding** fixes which Artifact a
+citing Artifact means. A **digest** is a value computed from the bytes of an
+Artifact by a named algorithm, such that different bytes give, in practice,
+different values.
+
+Three questions about a cited Artifact are kept apart: which Artifact is
+meant, and whether a copy in hand is the content relied on (the digest);
+where a copy can be obtained (a location); and which part is cited, and in
+what sense (the segments and schema reference of the address, unchanged).
+
+- **RES-1** · MUST · checkable (Artifact) — Where an Artifact pins a name it
+  uses in its addresses, the binding of that name to a digest of the target
+  is held in the citing Artifact itself. A binding names the algorithm and
+  gives the digest.
+  - *Intent:* what an Artifact cites is fixed by the Artifact, and does not
+    change with the collection, cache or folder through which it is opened.
+- **RES-2** · MUST · checkable (target) — A digest is computed over the exact
+  bytes of the target as published. A copy whose digest differs has failed
+  verification as the target. The difference does not say whether the
+  scientific content differs.
+- **RES-3** · MUST · checkable (Artifact) — A binding does not depend on a
+  location. Where a copy of the target can be obtained is supplied by a
+  manifest of a collection or by a service, and can be replaced without any
+  change to the citing Artifact. A location carried in an Artifact is a hint
+  only.
+  - *Intent:* a moved target is found again without editing, and so without
+    changing the digest of, every Artifact that cites it.
+- **RES-4** · MUST · checkable (target) — A bound name resolves only to
+  content whose digest matches the binding. Where no such content is
+  available, or the bindings available for a name conflict, the address is
+  unresolved and is reported as unresolved. An Artifact that has the same
+  name and a different digest is not the target, and an Artifact of the
+  reader's own folder or collection is never substituted for it.
+
+> **Open in this draft.** Decided on 2026-12-17 as principles; the following
+> are not yet defined, and until they are RES-1 to RES-4 cannot be checked by
+> a program: how a binding is written in an Artifact; how an address names a
+> target outside the Record; what a manifest contains; whether an address
+> with no binding is permitted, and in which profiles; and how content stored
+> outside an Artifact (ATTR-4) is pinned. A digest shows that a copy is or is
+> not the target. It does not show that the target was published before the
+> Artifact that cites it, and it does not locate a successor; order of
+> publication and supersession remain matters for a profile (`profiles.md`).
+> The rules of this specification tagged *checkable (Record)* are still
+> stated for a single Record and have not been restated for collections.
 
 ## 7. Content and groundability
 

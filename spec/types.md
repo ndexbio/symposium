@@ -217,10 +217,11 @@ inspected, not how far the author trusts it. A Ground points to material a
 reader can open, at an address in this Record or in a Record linked to it. An
 Assumption takes a premise in with no such material identified (GRD-7).
 
-> **Open in this draft.** How one Record is linked to another, and how an
-> address reaches an Artifact of a linked Record, are not yet defined. Until
-> they are, read "a Record linked to it" as naming the intent: a library
-> Record that this Record's Arguments may cite.
+> **Open in this draft.** How an address reaches an Artifact outside this
+> Record is defined only in principle (`core.md`, section 6, *Resolution
+> across collections*, RES-1 to RES-4). Until the rest is defined, read "a
+> Record linked to it" as naming the intent: a library, or any Artifact held
+> elsewhere, that this Record's Arguments may cite.
 >
 > **Also open.** GRD-3 reads a citation of an Argument by the citing
 > Artifact's `specification_version`, and this draft does not yet define the

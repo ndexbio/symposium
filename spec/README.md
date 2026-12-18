@@ -53,7 +53,8 @@ Every requirement is a rule with an identifier:
 - **Tag.** Either `checkable` or `judged`.
   - `checkable`: a program can decide whether the rule is met. The tag says
     what the program needs: `(Artifact)`, the one Artifact; `(Record)`, the
-    Artifact and the rest of the Record; `(log)`, the Record's history of
+    Artifact and the rest of the Record; `(target)`, the Artifact and a copy
+    of the Artifact it cites; `(log)`, the Record's history of
     publication, which a reader holding one copy of the Record does not have.
   - `judged`: only a reader can decide. A judged rule binds the publisher
     just the same; it is the publisher's responsibility and the reader's to
@@ -84,7 +85,8 @@ this draft points to an example, read `Assertion` as Claim, `claim` as
 ## Changes of meaning from version 1.0
 
 Decided on 2026-12-15, and for the rows on extraction on 2026-12-15 and
-2026-12-16, and for the row on citing another Argument on 2026-12-17.
+2026-12-16, and for the rows on citing another Argument, on Records and on
+resolution across collections on 2026-12-17.
 Everything else in the recast is meant to say what version 1.0
 says.
 
@@ -101,6 +103,8 @@ says.
 | Structure of an extracted Argument | Not said | `extraction_method` says how far it is the authors' own | ARG-24 |
 | Partial extraction | Not said | Permitted | ARG-25 |
 | Ground or Assumption | A Ground cites evidence; an Assumption is a claim taken in "without evidence" | The line is whether the particular material the author relies on can be identified and inspected in this Record or a Record linked to it; otherwise the premise is an Assumption, even if the cited work is in the Record | GRD-7 |
+| How many Records | "Each Symposium has exactly one" | Not said: the number of Records, where Artifacts are stored and who may publish are for the application and its profiles | Section 1 of `core.md` |
+| Citing an Artifact held elsewhere | Not said; an address resolves within the one Record | A name may be bound, in the citing Artifact, to a digest of the exact published bytes of its target; locations come from a manifest or a service and can be replaced; no match is unresolved, with no fallback to a same-named Artifact | RES-1 to RES-4 |
 | Citing another Argument | A Ground may cite only its primary Claim, which takes its author's verdict as evidence | Three forms: any Claim (what the Argument states, in context), `.verdict` (reliance on its judgment), or the Argument itself (its reasoning). The `rationale` says what part is adopted and keeps its scope and qualifications. Earlier citations of a primary Claim are read as reliance on the verdict, by the citing Artifact's version | GRD-3, GRD-8 |
 | Outside literature in an extracted Argument | Not said | A Ground only where the source identifies the material it uses and that material can be addressed; otherwise an Assumption naming the authors' references | ARG-26 |
 | `criterion` in an extracted Argument | Not said | Only where the source supplies the logic of the test; a comparator or a significance threshold alone does not | GRD-6 |

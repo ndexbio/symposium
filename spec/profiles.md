@@ -90,6 +90,25 @@ stands in place of an earlier one.
   an Artifact that supersedes it and retracts its content instead of restating
   it.
 
+### Manifests under the history profile
+
+A collection grows, so its Manifest changes. Under this profile no published
+Artifact changes (HIST-1), and a Manifest is an Artifact.
+
+- **HIST-15** · MUST · checkable (log) — A Manifest is changed only by
+  publishing a new Manifest that supersedes it (HIST-7) and has the same
+  `collection_id`. The Manifest designated for an Artifact of the collection
+  (`core.md`, MAN-4) is then the latest of that line.
+- **HIST-16** · MUST · checkable (log) — A name that a Manifest of the
+  collection has given to a member or to a publisher is never given, in a
+  later Manifest of the collection, to a different Artifact or a different
+  publisher. New content gets a new name. The locations given for a member
+  may change.
+  - *Intent:* an unpinned name in an Artifact of the collection keeps its
+    meaning as the collection grows. In a collection without this profile a
+    name may be reassigned, and a reader is told which Manifest was used
+    (`core.md`, MAN-6).
+
 ## Not yet restated
 
 Nothing from version 1.0 §1.9 is left out.

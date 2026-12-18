@@ -24,7 +24,11 @@ Each term is defined in the section named.
 | Schema reference | The part of an address after `#`, addressing content at a finer grain | 7 |
 | Groundable | Declared by its publisher to be citable as evidence | 7 |
 | Extracted | Said of an Argument whose reasoning is read out of another Artifact | `types.md`, Argument |
-| Binding | In a citing Artifact, the tie of a short name to a digest of the Artifact it names | 6 |
+| Reference | An Object by which an Artifact declares a local alias for an Artifact held elsewhere | 6 |
+| Alias | The `name` of a Reference, used as the first segment of an address | 6 |
+| Binding | In a citing Artifact, the tie of an alias to a digest of the Artifact it names | 6 |
+| Pinned | Said of a Reference, or an address that uses it, that has a digest | 6 |
+| Designated Manifest | The Manifest whose `collection_id` an Artifact carries | 1 |
 | Imported | Said of an Artifact that renders a source which already existed before it was rendered as an Artifact | 8 |
 | Submission | An Artifact prepared for publication and not yet published | 3 |
 
@@ -68,9 +72,45 @@ specification gives it no identity beyond the Manifest designated for the Artifa
 name in two Manifests may be two publishers. Including an Artifact in a
 collection does not change who published it.
 
-> **Open in this draft.** The Manifest is not yet defined as a type: its
-> properties, and how it names members, publishers and profiles, are to be
-> written.
+The Manifest as a type, with its properties and Objects, is defined in
+`types.md`.
+
+### Designating a Manifest
+
+An Artifact says which collection resolves its unpinned names by carrying that
+collection's identifier. The identifier is a plain string and not a place, so
+it stays true when the collection moves.
+
+- **MAN-4** · MUST · checkable (Manifest) — The Manifest **designated** for an
+  Artifact is a Manifest whose `collection_id` equals the Artifact's
+  `collection_id`. An Artifact with no `collection_id` has no designated
+  Manifest. Being held in the same container as a Manifest designates
+  nothing. An Artifact's `manifest_uri`, where present, is a hint to where
+  its Manifest may be found: it may be stale, and a Manifest found there with
+  a different `collection_id` is not the designated one.
+  - *Intent:* a copy of an Artifact placed in another collection sits beside
+    a Manifest that does not match, so its names are unresolved there and are
+    not silently given new meanings.
+- **MAN-5** · SHOULD · judged — A Manifest is kept in the container it
+  describes and moves with it, and gives the locations of members held in
+  that container relative to itself. A Manifest kept apart from what it
+  describes is permitted, for example for a curated collection of public
+  datasets that its curator cannot redistribute, and is less portable.
+  - *Intent:* a collection that corresponds to its container can be moved
+    without editing any Artifact.
+- **MAN-6** · MUST · checkable (Manifest) — A name resolved through a Manifest
+  means what the Manifest used says it means. A reader reports which Manifest
+  was used and that the result is unpinned with respect to the citing
+  Artifact. Where Manifests with the same `collection_id` give a name
+  different meanings and nothing says which supersedes the other, the name is
+  unresolved.
+  - *Intent:* a Manifest may change after an Artifact that relies on it was
+    written. A digest in a Manifest verifies a copy against that Manifest; it
+    does not show what the citing author saw. Where the exact content
+    matters, the citing Artifact pins it (RES-8).
+
+No rule requires an Artifact to hold a digest of its Manifest: a Manifest may
+hold digests of its members, and the two cannot each contain the other's.
 
 Rules on names are in section 5.
 
@@ -121,7 +161,9 @@ publishing it the publisher takes responsibility for it.
 | `type` | string | yes | The Artifact's type |
 | `created` | date-time | yes | The time at which the Artifact was published (ART-6) |
 | `published_by` | address | yes | The publisher of the Artifact |
-| `specification_version` | string | yes | The version of this specification under which it was published |
+| `specification_version` | string | yes | The version of this specification under which it was published (ART-3) |
+| `collection_id` | string | no | The identifier of the collection whose Manifest resolves this Artifact's unpinned names (MAN-4) |
+| `manifest_uri` | string | no | A hint to where that Manifest may be found (MAN-4) |
 | `title` | string | no | A short human-readable label; not constrained |
 | `description` | string | no | A prose account |
 | `text` | string | no | A free-text body |
@@ -148,10 +190,18 @@ A type defined in `types.md` adds its own properties to these.
   identity as unresolved; the Artifact is not thereby malformed.
   - *Intent:* a second collection cannot silently reassign credit for an
     Artifact it includes.
-- **ART-3** · MUST · judged — `specification_version` names the version of this
-  specification under which the Artifact was constructed.
+- **ART-3** · MUST · checkable (Artifact) — `specification_version` names the
+  version of this specification under which the Artifact was constructed. Its
+  value is one of: `1.0`, the legacy version, published as the Symposium
+  specification; `SAL-0.1`, this working draft. A reader that does not
+  recognise the value assigns no interpretation and reports the Artifact's
+  version as unknown. What a citation means is read by the version of the
+  citing Artifact; how the target is structured is read by the version of the
+  target.
+  Identifiers used in dated experiments made while this draft was written
+  are not versions of the specification.
   - *Intent:* a later reader interprets an older Artifact by the rules it was
-    built under, not by the rules then in force.
+    built under, not by the rules then in force, and never by a guess.
 - **ART-4** · MUST · checkable (target) — The value of a `produced_by` property
   resolves to an Artifact of type Analysis.
 - **ART-5** · MAY · checkable (Artifact) — A publisher may publish an Artifact
@@ -229,6 +279,11 @@ An address starts with `@`, followed by segments separated by `.`:
 | `@<artifact_name>.<property_name>` | A property of the Artifact |
 | `@<artifact_name>.<object_name>.<property_name>` | A property of that Object |
 
+The first segment is a name. In `@<artifact_name>` and the forms after it,
+the name is either the alias of a Reference in the citing Artifact (REF-1) or
+a name that the designated Manifest gives to a member (ADDR-2). The Artifact's
+own name addresses the Artifact itself (ADDR-7).
+
 Any form except the first may be followed by `#` and a **schema reference**
 (section 7), which addresses content at a finer grain within the thing named.
 The first `#` in the string ends the segments.
@@ -237,13 +292,15 @@ The first `#` in the string ends the segments.
 
 - **ADDR-1** · MUST · checkable (Artifact) — An address has one of the forms
   above.
-- **ADDR-2** · MUST · checkable (Manifest) — An address resolves in one of two
-  ways. Its name is bound in the citing Artifact, and content matching the
-  binding is available (RES-4). Or its name is one that a Manifest gives to a
-  publisher or to a member Artifact, and that Manifest is the one designated
-  for the citing Artifact: the Artifact declares it, or the way the Artifact
-  was published supplies it. A Manifest through which an Artifact merely
-  happens to be opened does not resolve its names.
+- **ADDR-2** · MUST · checkable (Manifest) — An address resolves by the first
+  of these that applies, and by no other. (1) Its first segment is the name
+  of the citing Artifact: it addresses that Artifact. (2) Its first segment
+  is the alias of a Reference in the citing Artifact: it resolves as the
+  Reference says (REF-1 to REF-6, RES-4). (3) Its first segment is a name
+  that the Manifest designated for the citing Artifact (MAN-4) gives to a
+  publisher or to a member. After a lookup by one of these has failed, no
+  other is tried. A Manifest through which an Artifact merely happens to be
+  opened does not resolve its names, and nor does the reader's own folder.
 - **ADDR-8** · MUST · checkable (Artifact) — An address that does not resolve
   is unresolved, and is reported as unresolved. An unresolved address does
   not make the citing Artifact malformed: a well-formed Artifact can have a
@@ -268,6 +325,46 @@ Whether an address may point to any Artifact of the same collection or only
 to an earlier one is a matter for a profile the collection's Manifest
 declares (`profiles.md`, HIST-3).
 
+### References
+
+A **Reference** is an Object of type `Reference`, by which an Artifact
+declares a local name, an **alias**, for an Artifact held elsewhere. Any
+Artifact may contain References. The addresses of the Artifact then use the
+alias as their first segment, with the same segments and schema references as
+any other address, so that one way of writing an address serves inside and
+outside a collection. A standalone Artifact can cite in this way with no
+Manifest at all.
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | The alias |
+| `digest` | string | see REF-2 | The digest of the target's exact published bytes (RES-2, RES-7) |
+| `locations` | list of strings | see REF-2 | URIs at which a copy of the target may be obtained |
+| `target_name` | string | no | The `name` the target Artifact gives itself, checked once a copy is retrieved (REF-5) |
+
+- **REF-1** · MAY · checkable (Artifact) — An Artifact may contain Reference
+  Objects. One Reference serves every address that uses its alias: with a
+  Reference named `prior`, the addresses `@prior.C1`, `@prior.verdict` and
+  `@prior` all address the one target.
+- **REF-2** · MUST · checkable (Artifact) — A Reference conforms to the table
+  above (PROP-5) and has a `digest`, at least one location, or both. A
+  Reference with a `digest` is **pinned**; one without is **unpinned**. An
+  unpinned Reference means whatever Artifact is at its location when the
+  address is resolved: for it, the location is the identity.
+- **REF-3** · MUST · checkable (Artifact) — An alias does not equal the `name`
+  of the Artifact that contains the Reference. Where an alias equals a name
+  the designated Manifest gives, the Reference governs (ADDR-2).
+- **REF-4** · MUST · checkable (Artifact) — A Reference is a declaration and
+  not evidence. It is not groundable, and no Ground cites a Reference Object.
+- **REF-5** · MUST · checkable (target) — Where a Reference has a
+  `target_name`, a retrieved Artifact whose `name` differs is not the target.
+  - *Intent:* for an unpinned Reference this guards against a location that
+    now serves a different file. For a pinned one the digest already
+    identifies the target.
+- **REF-6** · MUST · checkable (target) — Once a target is open, its own
+  addresses resolve in its own context: by its References and its designated
+  Manifest, never by those of the Artifact that cited it.
+
 ### Resolution across collections
 
 An Artifact may be held in more than one collection, copied, mirrored or
@@ -284,8 +381,8 @@ what sense (the segments and schema reference of the address, unchanged).
 
 - **RES-1** · MUST · checkable (Artifact) — Where an Artifact pins a name it
   uses in its addresses, the binding of that name to a digest of the target
-  is held in the citing Artifact itself. A binding names the algorithm and
-  gives the digest.
+  is held in the citing Artifact itself, in a Reference (REF-2). A binding
+  names the algorithm and gives the digest (RES-7).
   - *Intent:* what an Artifact cites is fixed by the Artifact, and does not
     change with the collection, cache or folder through which it is opened.
 - **RES-2** · MUST · checkable (target) — A digest is computed over the exact
@@ -294,9 +391,10 @@ what sense (the segments and schema reference of the address, unchanged).
   scientific content differs.
 - **RES-3** · MUST · checkable (Artifact) — A binding does not depend on a
   location. Where a copy of the target can be obtained is supplied by a
-  manifest of a collection or by a service, and can be replaced without any
-  change to the citing Artifact. A location carried in an Artifact is a hint
-  only.
+  Manifest or by a service, and can be replaced without any
+  change to the citing Artifact. A location carried in a pinned Reference is
+  a hint only: any copy that matches the digest is the target, there may be
+  any number of hints, and a stale one need not be corrected.
   - *Intent:* a moved target is found again without editing, and so without
     changing the digest of, every Artifact that cites it.
 - **RES-4** · MUST · checkable (target) — A bound name resolves only to
@@ -309,18 +407,36 @@ what sense (the segments and schema reference of the address, unchanged).
   name and a different digest is not the target, and an Artifact of the
   reader's own folder or collection is never substituted for it.
 
-> **Open in this draft.** Decided on 2026-12-17 as principles; the following
-> are not yet defined, and until they are RES-1 to RES-4 cannot be checked by
-> a program: how a binding is written in an Artifact; how an address names a
-> target outside its own collection; how a Manifest is written (section 1);
-> how an Artifact designates the Manifest that resolves its unbound names
-> (ADDR-2); whether an address
-> with no binding is permitted, and in which profiles; and how content stored
-> outside an Artifact (ATTR-4) is pinned. A digest shows that a copy is or is
-> not the target. It does not show that the target was published before the
-> Artifact that cites it, and it does not locate a successor; order of
-> publication and supersession remain matters for a profile (`profiles.md`).
-> Publisher identity across collections is left to Manifests and services.
+- **RES-5** · MAY · checkable (Artifact) — An address may be unpinned: it may
+  resolve through an unpinned Reference or through a Manifest. A profile may
+  require pins.
+- **RES-6** · MUST · checkable (target) — Resolution and integrity are
+  reported separately, as one of four results. *Verified:* a copy was
+  retrieved and matches the pin. *Retrieved, unpinned:* a copy was retrieved
+  and there is no pin to check it against. *Unresolved:* no copy could be
+  retrieved, whether missing or withheld. *Failed:* the copy retrieved does
+  not match the pin, and is rejected. A failed pin is never treated as
+  unpinned. A pin whose algorithm the reader does not support cannot be
+  verified, and is reported so.
+- **RES-7** · MUST · checkable (Artifact) — A digest is written `sha256:`
+  followed by 64 lower-case hexadecimal digits, the SHA-256 of the bytes.
+- **RES-8** · SHOULD · judged — What is cited as evidence, and what an
+  Analysis names as an input, is pinned. So is anything of which the exact
+  bytes at the time of citing matter.
+
+A digest shows that a copy is or is not the target. It is not proof of who
+wrote the target or of when it was published: it does not show that the
+target was published before the Artifact that cites it, and it does not
+locate a successor. Order of publication and supersession remain matters for
+a profile (`profiles.md`).
+
+> **Open in this draft.** Whether an unpinned Reference may give more than
+> one location, since copies with no digest can disagree with no way to
+> choose. A canonical form of an Artifact, so that two serializations of the
+> same content have one digest. Publisher identity across collections, which
+> is left to Manifests and services. A working reader for hosted folders: the
+> rules here have been exercised on examples and not yet against a live
+> service.
 
 ## 7. Content and groundability
 
@@ -343,6 +459,7 @@ outside it.
 | `groundable` | boolean | yes | Whether content reached by this method may be the `citation` of a Ground |
 | `location` | string | see ATTR-4, ATTR-9 | Where the content is, when stored outside the Artifact |
 | `access_method` | string | see ATTR-4 | How to obtain the content, when stored outside the Artifact |
+| `content_digest` | string | no | The digest of content stored outside the Artifact (ATTR-10) |
 
 ### Schema reference
 
@@ -375,7 +492,8 @@ prescribes.
   groundable (it overrides `types.md`, GRD-3). Such an Artifact can still be cited other than as
   evidence.
 - **CONT-5** · MUST · checkable (Artifact) — An Artifact of a non-groundable
-  type (`types.md`: Analysis, NonGroundable, Message) has `groundable` false.
+  type (`types.md`: Analysis, NonGroundable, Message, Manifest) has
+  `groundable` false.
   - *Intent:* a reader can tell from the type alone that nothing within is
     offered as evidence.
 - **CONT-6** · MUST · checkable (Manifest) — A publisher is not groundable.
@@ -412,6 +530,18 @@ imported.
   described by one or more Content Objects.
 - **ATTR-9** · MUST · judged — A Content Object whose content is stored outside
   its Artifact has a `location`, whether or not the Artifact is imported.
+- **ATTR-10** · MUST · checkable (target) — Where a Content Object has a
+  `content_digest`, it is the digest (RES-7) of the exact bytes of the
+  content as obtained from `location`, before any parsing or transformation.
+  The digest of an Artifact does not cover content stored outside it: the
+  two are verified independently. Where the content has no stable byte
+  representation, as with the answer of a query service, the Content Object
+  says which representation and snapshot were used, and the content is
+  reported as unpinned.
+- **ATTR-11** · SHOULD · judged — An imported Artifact records where its
+  content came from at a granularity useful to a reader, for example the
+  passage from which each row of a table was read. No rule requires this for
+  each value.
 - **ATTR-5** · MAY · checkable (Artifact) — A publisher may publish its own
   Artifact derived from a source that another publisher has already imported.
 

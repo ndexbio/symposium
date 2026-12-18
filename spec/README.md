@@ -1,4 +1,4 @@
-# Symposium specification (recast, draft)
+# Scientific Artifact Language (SAL): specification, working draft SAL-0.1
 
 > **Draft, not in force.** This folder holds a recast of the specification in
 > progress on the `revise-spec` branch. The specification in force is
@@ -7,7 +7,12 @@
 > are reasoning and not rules. It changes the meaning of v1.0 only where listed
 > under *Changes of meaning* below.
 
-## What Symposium is
+## What SAL is
+
+The **Scientific Artifact Language** (SAL) is the language specified here.
+Version 1.0 was published as the Symposium specification. *Symposium* now
+names an application for collaborative investigation that uses the language,
+and is not specified here.
 
 The specification describes **Artifacts** and the **publishers** responsible
 for them. An Artifact is a small property graph that a publisher publishes.
@@ -76,6 +81,7 @@ with each rule (refuse, warn or ignore) is not part of this specification.
 | --- | --- |
 | CommunityRecord | collection, described by a Manifest |
 | Member | publisher |
+| The Symposium specification | Scientific Artifact Language (SAL); version values `1.0` and `SAL-0.1` |
 | Assertion (Object type) | Claim |
 | `claim` (property of an Assertion) | `statement` |
 | `primary_assertion` | `primary_claim` |
@@ -107,6 +113,13 @@ says.
 | Ground or Assumption | A Ground cites evidence; an Assumption is a claim taken in "without evidence" | The line is whether the particular material the author relies on can be identified and inspected in this collection or a collection linked to it; otherwise the premise is an Assumption, even if the cited work is in the collection | GRD-7 |
 | The container of Artifacts | "Each Symposium has exactly one" CommunityRecord, which holds the namespace, the members and the history | A collection is any set of Artifacts kept together and has no structure of its own. A Manifest, which is optional, holds the namespace and the roster of publishers and declares profiles. An Artifact may belong to several collections or none | Section 1 of `core.md`, MAN-1 to MAN-3 |
 | Publisher identity | A Member of the community | A name, informative only; who it identifies is said by the Manifest designated for the Artifact, and otherwise is unresolved | Section 1 of `core.md`, ART-2 |
+| Citing outside a collection | Not possible | A Reference Object in the citing Artifact declares an alias for the target, with an optional digest and location hints; the address forms are unchanged | REF-1 to REF-6 |
+| Which Manifest resolves an Artifact's names | The one CommunityRecord | The Manifest whose `collection_id` the Artifact carries; a Manifest should be kept with what it describes | MAN-4 to MAN-6 |
+| Pinned and unpinned | Not said | An unpinned address is allowed and reported as such; a failed pin is never treated as unpinned; digests are SHA-256 of the exact bytes; content stored outside an Artifact has its own digest | RES-5 to RES-8, ATTR-10 |
+| Version values | A free string | `1.0` or `SAL-0.1`; an unknown value is given no interpretation | ART-3 |
+| Circular support | Excluded only by the order of publication | A Claim is not its own justification, including through a chain of verdict reliance, with or without the history profile | ARG-27 |
+| Inputs of an Analysis | Optional | Required, possibly empty; every Artifact actually read, with those read only to verify marked | ANA-4 to ANA-6 |
+| A Manifest under the history profile | Not said | Changed only by a superseding Manifest; a name is never reassigned | HIST-15, HIST-16 |
 | Justifying a Model | Not said | The reasoning for a Model or its elements is an independent Argument; references embedded in native content are also given in a recognised address position; a mapping Artifact annotates a Model after the fact | MOD-7, MOD-8 |
 | An address that does not resolve | The Artifact is invalid | Reported as unresolved; the Artifact is not malformed | ADDR-2, ADDR-8 |
 | Where the history rules apply | Everywhere | In a collection whose Manifest declares the history profile; addresses out of the collection are exempt, and order across collections is left to the reader | HIST-14, HIST-3 |

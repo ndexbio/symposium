@@ -187,6 +187,18 @@ its Assumptions.
   are premises taken from that work, and the comparison is the source's own
   and may be cited as a Ground for what the authors infer from it. Such a
   Ground does not establish the earlier results.
+- **ARG-27** · MUST · judged — A Claim is not used as its own evidentiary
+  justification. This includes a chain of reliance on verdicts that returns
+  to the Claim: an Argument does not rely on a verdict that itself relies,
+  directly or through other Arguments, on the verdict of the first. Two
+  Arguments may still discuss each other, and each may cite the other's
+  Claims in context or its reasoning (GRD-3), which takes on nothing of its
+  verdict. A chain that passes through an address that is unresolved is
+  unknown, and is reported so. Order of publication is not inferred from
+  digests.
+  - *Intent:* support that circles back supports nothing. The history
+    profile excludes such a chain within a collection; this rule holds with
+    or without it.
 
 ### Claim
 
@@ -217,15 +229,6 @@ inspected, not how far the author trusts it. A Ground points to material a
 reader can open, at an address in this collection or outside it. An
 Assumption takes a premise in with no such material identified (GRD-7).
 
-> **Open in this draft.** How an address reaches an Artifact outside its own
-> collection is defined only in principle (`core.md`, section 6, *Resolution
-> across collections*, RES-1 to RES-4).
->
-> **Also open.** GRD-3 reads a citation of an Argument by the citing
-> Artifact's `specification_version`, and this draft does not yet define the
-> values that property takes. Until it does, a checker can only match the
-> version strings it has been given.
-
 | Property | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `citation` | address | yes | The material on which the Ground's `rationale` rests |
@@ -254,12 +257,12 @@ Assumption takes a premise in with no such material identified (GRD-7).
   Assumption. Nothing of an Argument is groundable where its `groundable`
   property is false (`core.md`, CONT-4). A `citation` does not address a
   publisher. A citation of an Argument is read by the `specification_version`
-  of the Artifact that makes the citation (ART-3): in an Artifact constructed
-  under version 1.0, or under this draft before the three forms were adopted,
-  a citation of another Argument's primary Claim relies on its verdict, and
-  stays as published. Where the version of the citing Artifact is not
-  recognised, the citation is reported as unresolved and neither reading is
-  assigned.
+  of the Artifact that makes the citation (ART-3): in an Artifact whose
+  version is `1.0`, a citation of another Argument's primary Claim relies on
+  its verdict, and stays as published. Where the version of the citing
+  Artifact is not recognised, the citation is reported as unresolved and
+  neither reading is assigned. An Argument held elsewhere is cited in the
+  same three forms, through the alias of a Reference (`core.md`, REF-1).
   - *Intent:* evidence is what its publisher declared to be evidence. What a
     Ground takes from another Argument is said by the address, and does not
     depend on where a Claim sits in the cited Argument.
@@ -609,8 +612,8 @@ claim and the decision to include an edge can warrant different judgments.
 > **Open in this draft.** A general way to declare that a column of a table,
 > or an attribute of native content, holds addresses, so that those positions
 > are recognised, is not defined. Where a Model's native content is stored
-> outside the Artifact, the Artifact's digest does not cover it; pinning such
-> content is open (`core.md`, section 6).
+> outside the Artifact, the Artifact's digest does not cover it; such content
+> is pinned by a `content_digest` of its own (`core.md`, ATTR-10).
 
 ### Typical uses
 
@@ -664,7 +667,8 @@ work can be inspected and possibly reproduced.
 | --- | --- | --- | --- |
 | `procedure` | string | yes | The steps performed, including tools and execution |
 | `groundable` | boolean | yes | Always false (ANA-1) |
-| `inputs` | list of addresses | no | The inputs to the Analysis, such as Data or Models |
+| `inputs` | list of addresses | yes; may be empty | Every Artifact the Analysis read, such as Data or Models (ANA-4) |
+| `verification_inputs` | list of addresses | no | Those of the `inputs` that were read only to check, not to compute (ANA-5) |
 
 ### Objects and relationships
 
@@ -682,7 +686,24 @@ None defined. An Analysis may contain Content Objects, none of them groundable
   `produced_by` is for information only, for example to state a concern about
   its method.
 
-That an Artifact produced by an Analysis cites it is `core.md`, ART-7.
+- **ANA-4** · MUST · judged — `inputs` lists every Artifact the Analysis
+  actually read, including any read only to verify. Where it read none, the
+  list is present and empty (an exception to `core.md`, PROP-2).
+- **ANA-5** · MUST · checkable (Artifact) — Each element of
+  `verification_inputs` is also an element of `inputs`. It marks an input
+  that was read to check the work and on which no computed value depends.
+- **ANA-6** · MUST · judged — `inputs` names what was used at the time. An
+  Artifact that later supersedes an input does not take its place, and is
+  not what the Analysis used.
+  - *Intent:* provenance is pinned to the run. Source passages attached to a
+    later version of an input apply to the run only where the values are the
+    same, and a reader checks that before relying on them.
+
+That an Artifact produced by an Analysis cites it is `core.md`, ART-7. An
+input is pinned where the exact content matters (`core.md`, RES-8).
+
+No rule requires that each computed value be traced to the particular inputs
+it depends on. Where that matters, the `procedure` says so in words.
 
 ### Typical uses
 
@@ -824,6 +845,122 @@ CONT-4).
 ### Example
 
 `examples/record/agent_rigel_note_absence_misreading_v1.json`
+
+---
+
+## Manifest
+
+### Purpose
+
+A Manifest describes a collection: which Artifacts belong to it and under
+what names, who its publishers are, and which profiles apply. It is where a
+collection's namespace and roster are held (`core.md`, section 1). A
+collection needs no Manifest (`core.md`, MAN-1).
+
+### Use it when
+
+- Artifacts of a collection address one another by short names with no
+  Reference, or name publishers whose identity a reader should be able to
+  look up.
+- A collection declares a profile, such as the history profile.
+- Members are held in more than one place and a reader needs to be told
+  where.
+
+### Properties
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `collection_id` | string | yes | The identifier of the collection, which its Artifacts carry (`core.md`, MAN-4) |
+| `profiles` | list of strings | yes; may be empty | The profiles that apply to the collection (`profiles.md`) |
+| `groundable` | boolean | yes | Always false (`core.md`, CONT-5) |
+
+The optional `title` and `description` of the Manifest describe the
+collection.
+
+### Objects and relationships
+
+A **Member** Object lists one Artifact of the collection. Its `name` is the
+name by which Artifacts of the collection address that member.
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | The member's name in this collection |
+| `target_name` | string | no | The `name` the member gives itself, checked once a copy is retrieved |
+| `locations` | list of strings | no | URIs at which a copy may be obtained; relative to the Manifest for members held with it (`core.md`, MAN-5) |
+| `digest` | string | no | The digest of the member's exact published bytes (`core.md`, RES-7) |
+
+A **Publisher** Object lists one publisher. Its `name` is the publisher's name
+in this collection.
+
+| Property | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | The publisher's name in this collection |
+| `title` | string | yes | Who the publisher is, for display |
+| `identity_uri` | string | no | An identifier that tells this publisher from another of the same name |
+
+No relationships are defined.
+
+### Rules
+
+- **MAN-7** · MUST · checkable (Artifact) — A Manifest conforms to the table
+  of Manifest properties above (PROP-5). Its `profiles` list may be empty (an
+  exception to `core.md`, PROP-2), and its `groundable` property is false.
+- **MAN-8** · MUST · checkable (Artifact) — Each member of the collection is
+  listed as a Member Object that conforms to the Member table. A member may
+  be listed with no location and no digest; a reader then reports that the
+  Manifest does not say how to obtain it. A member that cannot be retrieved
+  stays listed.
+- **MAN-9** · MUST · checkable (Artifact) — Each publisher of the collection
+  is listed as a Publisher Object that conforms to the Publisher table.
+  - *Intent:* a roster records an assertion of identity. Whether it is true
+    is for a service or a profile to establish.
+- **MAN-10** · MUST · checkable (Artifact) — A Manifest's own `published_by`
+  names one of its Publisher Objects, and its own `collection_id` is the
+  collection's: a Manifest is resolved within itself. It need not list
+  itself as a member. Who published the Manifest says nothing about who
+  published the members.
+- **MAN-11** · MUST · checkable (target) — Where a Member has a `target_name`
+  or a `digest`, a retrieved Artifact that does not match is not that member
+  (`core.md`, REF-5, RES-4).
+
+That the names of Members and Publishers are unique together is `core.md`,
+NAME-1.
+
+### Judgment
+
+- A Manifest can describe a collection whose members are held in several
+  places, and an Artifact can be listed in several Manifests. Listing an
+  Artifact does not change who published it or what its addresses mean.
+- Keeping the Manifest with what it describes is the practice that makes a
+  collection portable (`core.md`, MAN-5).
+
+### Reading one
+
+- Check that the `collection_id` matches that of the Artifact you came from.
+  If it does not, this Manifest does not resolve that Artifact's names.
+- A digest here verifies a copy against this Manifest. It does not show what
+  an author who cited the member saw at the time (`core.md`, MAN-6).
+
+### Example
+
+Illustrative, with invented values:
+
+```json
+{
+  "artifact": {
+    "type": "Manifest", "name": "lab_collection",
+    "specification_version": "SAL-0.1",
+    "created": "2026-12-17T18:00:00Z", "published_by": "@lab",
+    "collection_id": "example-lab-2026", "groundable": false, "profiles": []
+  },
+  "objects": [
+    {"type": "Publisher", "name": "lab", "title": "Example Laboratory"},
+    {"type": "Member", "name": "study", "target_name": "study_v1",
+     "locations": ["study_v1.json"]}
+  ],
+  "relationships": []
+}
+```
 
 ---
 

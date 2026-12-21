@@ -129,3 +129,24 @@ def test_get_help_and_usage_name_the_flag():
     assert "--help [--check-min-version <version>]" in SKILL_MD
     assert "version_check" in SKILL_MD
     assert "--check-min-version" in main.USAGE
+
+
+def test_clone_is_routed_and_prints_its_own_help():
+    """`clone` runs its script with no session: its help names its modes, its members rule and
+    its exit codes."""
+    assert "|clone|" in main.USAGE
+    out = subprocess.run(
+        [sys.executable, str(MAIN), "clone", "--help"], capture_output=True, text=True
+    )
+    assert out.returncode == 0
+    for text in (
+        "--from <server>:<community>:<goal>",
+        "--check-links",
+        "--plan",
+        "--rewrite-url",
+        "--wait-seconds",
+        "members:",
+        "exit codes:",
+        "CLONE.md",
+    ):
+        assert text in out.stdout, text

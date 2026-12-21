@@ -1,6 +1,6 @@
 ---
 name: symposium
-description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, and answer a question from what the user's Symposium communities hold, from the communities and research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
+description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, copy, clone or promote a research goal, its corpus or its analysis, to another community, on this data server or another, and answer a question from what the user's Symposium communities hold, from the communities and research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
 license: MIT
 metadata:
   author: "UC San Diego Trey Ideker Lab"
@@ -122,6 +122,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `users list [--server]` | anyone in the community (root, with `--server`) | the community's users, removed ones marked, with their roles, and the server-level users |
 | `users remove --handle <h> [--server]`, `rebind-key`, `suspect-after` | community-admin, server-admin (root, with `--server`, for a server admin) | remove a user (a tombstone); replace a lost key; flag a user's writes |
 | `purge`, `export` | community-admin, server-admin | free a version's content; export the community |
+| `clone [--check-links\|--plan] --from <server>:<community>:<goal> --destination <server>:<community> [--rewrite-url <csv>]` | a member holding `publish` in the destination, for each publisher | copy a goal, its graph and its files to another community, on this server or another, through its gate; again, to bring the copy up to date ([`reference/CLONE.md`](reference/CLONE.md)) |
 | `import`, `port <ndex_credentials_file> <ndex_url>` | server-admin | import an export; port a community's record (port-ndex; see `reference/PORT_NDEX.md`) |
 | `gen-api-key <label> --access <role>[:<collections>] [--non-member]`, `list-api-keys`, `revoke-api-key <key id>` | anyone signed in to the community | issued keys for the data server (`/v1`), one community each: a member key, or with `--non-member` a key of its own for an application ([API keys](toolchain/data-server/RBAC.md#api-keys)). Key values go to 0600 files in the session's `api-keys/`, never to the chat |
 | `data <symposium-data command …>` | anyone | direct data work: `put`, `get`, `version`, `delete`, `collection`, `find`, `verify`, `changes`, … |
@@ -411,7 +412,8 @@ Read exactly one of these; they are long.
 | See what correct and refused artifacts look like | [`toolchain/examples/`](toolchain/examples/README.md) |
 | Check a record directory or artifacts against the specification | [`toolchain/tools/validate_record.py`](toolchain/tools/validate_record.py) (a record directory, in publication order) and [`toolchain/tools/check_refused.py`](toolchain/tools/check_refused.py) (artifacts that must be refused) |
 | Check that this toolchain behaves as specified | [`toolchain/tools/conformance.py`](toolchain/tools/conformance.py), run from `toolchain/tools/` |
-| Run or deploy a data server, port, export or import | [`README.md`](README.md) |
+| Run or deploy a data server, port, or export and import a whole community | [`README.md`](README.md) |
+| Copy, clone or promote a goal (its corpus, analysis or findings) to another community or another server | [`reference/CLONE.md`](reference/CLONE.md) |
 | Keep a run, for a skill built on this one or for asking the record: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
 | Publish from a run: its one community and one goal, the gate, each submission (`publishing …`) | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
 | Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |

@@ -10,6 +10,8 @@
 #                       DOCKER=false runs only the suites that need no container
 #                       (tests/skills/test_agent_process.py, test_sessions.py, test_runtime.py,
 #                       and tests/api)
+#                       Both forms also hold the clone's unit tests to 95% branch coverage of
+#                       skills/symposium/scripts/clone_goal.py (clone-coverage)
 #                       MAX_PER_TEST_WAIT (seconds, default 120) is the one limit on any wait
 #                       in any suite: reaching it means something hung
 #   make build          lint, then dist/symposium_skill-<version>.zip: one folder, symposium/,
@@ -34,7 +36,7 @@ DOCKER ?= true
 MAX_PER_TEST_WAIT ?= 120
 NO_DOCKER_SUITES := tests/skills/test_agent_process.py tests/skills/test_sessions.py \
 	tests/skills/test_runs.py tests/skills/test_goal_chooser.py tests/skills/test_publishing.py \
-	tests/skills/test_goal_supersede.py tests/skills/test_help.py \
+	tests/skills/test_goal_supersede.py tests/skills/test_clone_goal.py tests/skills/test_help.py \
 	tests/skills/test_long_running.py tests/skills/test_watch_primitives.py \
 	tests/skills/test_runtime.py tests/skills/test_local_server_docs.py \
 	tests/skills/test_session_folder_docs.py \
@@ -50,7 +52,7 @@ SKILLS ?= $(HOME)/.claude/skills
 
 include make/side-by-side.mk
 
-.PHONY: lint api-lint test data-suites chart-e2e top-suite build deploy-local
+.PHONY: lint api-lint test clone-coverage data-suites chart-e2e top-suite build deploy-local
 
 # set while `test` runs: it has made the image, the tools and the chart package once, so the
 # data server's chart-e2e takes them as made
@@ -70,13 +72,20 @@ ifeq ($(DOCKER),false)
 test:
 	SYMPOSIUM_TEST_DOCKER=false SYMPOSIUM_TEST_MAX_WAIT=$(MAX_PER_TEST_WAIT) \
 		$(UV) pytest -c tests/pytest.ini $(NO_DOCKER_SUITES)
+	$(MAKE) clone-coverage
 else
 # the lints first, so either fails before anything is built; then what every suite shares,
 # made once; then the suites, side by side
-test: lint api-lint
+test: lint api-lint clone-coverage
 	$(MAKE) -C data-server lint build-docker k8s-tools helm-package
 	$(call side_by_side,data-suites chart-e2e top-suite)
 endif
+
+# the clone's unit tests, which need no container, held to 95% branch coverage of the script
+clone-coverage:
+	SYMPOSIUM_TEST_DOCKER=false $(UV) pytest -c tests/pytest.ini -q -p no:cacheprovider \
+		tests/skills/test_clone_goal.py --cov=clone_goal --cov-branch \
+		--cov-report=term-missing --cov-fail-under=95
 
 data-suites:
 	$(MAKE) -C data-server service-suites MAX_PER_TEST_WAIT=$(MAX_PER_TEST_WAIT)

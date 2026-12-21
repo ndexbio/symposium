@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Symposium Skill 0.4.4] - 2026-12-20
+
+Works with Data Server 0.2.4. Skills built for 0.4.3 keep working: every addition is new.
+
+### Added
+
+- **Cloning a goal to another community.** `/symposium clone` copies a research goal, every
+  artifact in its graph and every data file they cite to another community, on the same data
+  server or another, through the destination's gate. Each copy keeps its source's name and is
+  published by its source's publisher; the clone first checks that every member the graph
+  names is one the destination's gate resolves, and that each publisher has a session on this
+  machine. It lists the references it cannot rewrite by itself, for the user to confirm, and
+  plans every action before it publishes. Cloning again brings the destination up to date by
+  standard supersession: unchanged copies are skipped, and changed ones are published as next
+  versions. `reference/CLONE.md` is the guide, reached from a request to copy, clone or
+  promote a goal.
+
 ## [Data Server 0.2.4] - 2026-12-20
 
 API version 1; skills built for Data Server 0.2 work against it.

@@ -474,6 +474,18 @@ def test_export_import_round_trip_preserves_the_community(server, tmp_path):
     assert_consistent(target)
 
 
+def test_an_archive_of_a_deleted_community_is_refused(server, tmp_path):
+    root, _ = community_with(server)
+    archive = export(root, "demo", tmp_path / "demo.tar")
+    deleted = HTTP.delete(f"{server.url}/v1/communities/demo", headers=root.headers())
+    assert deleted.status_code == 204, deleted.text
+
+    refused = import_(root, archive)
+    assert refused.status_code == 409 and "retired" in refused.json()["detail"]
+    assert psql(server, "SELECT count(*) FROM communities") == "0"
+    assert_consistent(server)
+
+
 def test_imported_identities_are_per_community(server, tmp_path):
     source = target = server
     root, owners = community_with(source, members=("lyra", "vega"))

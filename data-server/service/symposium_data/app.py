@@ -59,6 +59,7 @@ from .records import (
     PreconditionFailed,
     QuotaExceeded,
     Records,
+    Retired,
     iso,
 )
 from .runtime import Database, MultipartWriter, PayloadStore, Settings
@@ -1483,6 +1484,9 @@ def create_community_from(
         root = records.root_user(conn)
         try:
             created = records.create_community(conn, body.name, root["id"])
+        except Retired as e:
+            conn.rollback()
+            refuse(409, str(e))
         except Conflict as e:
             conn.rollback()
             refuse(400, f"{e}; names are unique ignoring case")

@@ -204,9 +204,11 @@ def admin_key(directory: Path) -> tuple[Path, str]:
 
 
 def test_the_chart_installs_takes_its_admin_key_and_keeps_its_data(cluster, tmp_path):
-    # the image is the one loaded into the cluster: never pulled
+    # the image is the one this commit built and loaded into the cluster, named in full so the
+    # chart's default (its appVersion) plays no part; never pulled
+    repository, tag = IMAGE.rsplit(":", 1)
     values = {
-        "image": {"pullPolicy": "Never"},
+        "image": {"repository": repository, "tag": tag, "pullPolicy": "Never"},
         "storage": {"size": "1Gi"},
         "resources": {"requests": {"cpu": "100m", "memory": "512Mi"}},
     }

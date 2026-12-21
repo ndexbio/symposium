@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Data Server 0.2.4] - 2026-12-20
+
+API version 1; skills built for Data Server 0.2 work against it.
+
+### Changed
+
+- **A deleted community's name is retired.** `DELETE /v1/communities/{community}` records the
+  name in `retired_communities`, so it is never used again: creating a community, or importing
+  one, under a retired name answers 409, as for a retired handle. A name identifies one
+  community for good: a change feed cursor, a record copy and a link into the community all
+  keep meaning that community, and a retired community answers 404 to each.
+
 ## [Data Server 0.2.3] - 2026-12-10
 
 API version 1; skills built for Data Server 0.2 work against it.

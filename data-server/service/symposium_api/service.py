@@ -633,12 +633,11 @@ class ApiService(Service):
 
     def current_findings(self, conn, community, row) -> list:
         """The validator's findings against the whole record now, computed once per index
-        position: a record that has not moved answers from the cache. The key holds when the
-        community was created, so one created again under a deleted one's name never meets
-        the deleted one's findings."""
+        position: a record that has not moved answers from the cache. The key is the
+        community, the artifact and the index position: a community's name is never used
+        for another community, so the key names one record state for good."""
         position = self.index.position(conn, community)
-        created = self.records.community_created(conn, community)
-        key = (community, created, row["name"], position)
+        key = (community, row["name"], position)
         if key not in self.findings_cache:
             others = [
                 r["doc"]

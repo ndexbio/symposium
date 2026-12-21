@@ -1,6 +1,6 @@
 """`/symposium clone` end to end (reference/CLONE.md), with the real skill and CLI against the
 data server's image. One operator machine holds the source members' sessions and each
-destination session; each community's admin runs its gate on a machine of its own.
+destination session; each community's community admin runs its gate on a machine of its own.
 
 The source, `lab`, holds a goal published by two members, lyra and vega: two Data artifacts
 with a file each, consolidated by a third; an Analysis of it and its output, whose prose
@@ -63,7 +63,7 @@ def artifact_file(actor, doc: dict) -> Path:
 
 
 def published(operator, steward, doc: dict, ctx: str) -> None:
-    """The operator publishes as `ctx`; the community's admin gates it."""
+    """The operator publishes as `ctx`; the community's community admin gates it."""
     code, out = operator.report(
         "publish", artifact_file(operator, doc), f"--user-context={ctx}"
     )
@@ -97,6 +97,71 @@ def clone(operator, *args) -> tuple[int, str, str]:
         timeout=MAX_WAIT * 10,
     )
     return result.returncode, result.stdout, result.stderr
+
+
+def chosen_run(operator, source: str, goal: str, destination: str) -> Path:
+    """A run folder holding both clone call sites, captured against the server and answered
+    as the dialog answers them: each response written from the item the user picks."""
+    folder = operator.work / "run"
+    folder.mkdir(exist_ok=True)
+    picks = {
+        "symposium.clone.source": (
+            {
+                "call_site": "symposium.clone.source",
+                "purpose": "the research goal to copy",
+                "goal_filter": {},
+                "access": "read",
+                "communities": "exactly_one",
+                "new_community": False,
+                "goals_per_community": "exactly_one",
+                "user_provided": {},
+            },
+            lambda i: i["community"] == source and i.get("goal") == goal,
+        ),
+        "symposium.clone.destination": (
+            {
+                "call_site": "symposium.clone.destination",
+                "purpose": "the community to copy the goal into",
+                "access": "read",
+                "communities": "exactly_one",
+                "new_community": False,
+                "goals_per_community": "none",
+                "user_provided": {},
+            },
+            lambda i: i["community"] == destination,
+        ),
+    }
+    for site, (request, wanted) in picks.items():
+        (folder / f"goal_chooser.{site}.request.json").write_text(json.dumps(request))
+        operator.ok(
+            "goal-chooser", "capture", "--skill", "symposium", "--call-site", site,
+            "--run-dir", folder,
+        )  # fmt: skip
+        items = json.loads((folder / f"goal_chooser.{site}.capture.json").read_text())[
+            "items"
+        ]
+        item = next(i for i in items if wanted(i))
+        community = {
+            "community": item["community"],
+            "new": False,
+            "user_context": item["user_context"],
+            "goals_scope": "chosen" if "goal" in item else "none",
+            "goals": [
+                {
+                    "name": item["goal"],
+                    "title": item["title"],
+                    "created": item["created"],
+                }
+            ]
+            if "goal" in item
+            else [],
+        }
+        (folder / f"goal_chooser.{site}.response.json").write_text(
+            json.dumps(
+                {"call_site": site, "status": "captured", "communities": [community]}
+            )
+        )
+    return folder
 
 
 def names(steward, collection: str) -> list:
@@ -293,8 +358,10 @@ def test_a_destination_holding_every_member_takes_the_clone_and_its_updates(
     )
     output = Output(watching.stdout)
     try:
-        # 2. the clone: every copy under its source name, by its source publisher
-        code, out, err = clone(operator, "--rewrite-url", confirmed, *args)
+        # 2. the clone, from the goal chooser's choices: every copy under its source name,
+        # by its source publisher
+        run = chosen_run(operator, "lab", G, "d_match")
+        code, out, err = clone(operator, "--rewrite-url", confirmed, "--run", run)
         assert code == 0, out + err
         assert "second plan:    all skips" in out and "files verified: 2/2" in out, out
         graph = {A, B, AB, ANALYSIS, OUTPUT, G}

@@ -37,15 +37,27 @@ from symposium_rules.validate import parse_address, passed, validate  # noqa: E4
 POLL = float(os.environ.get("SYMPOSIUM_POLL") or 5)
 
 EPILOG = """\
+the source and the destination, one of two forms:
+  --run <run folder>   the folder of a run whose goal chooser captured both: the call sites
+                       symposium.clone.source (one community, one goal) and
+                       symposium.clone.destination (one community). The clone reads each
+                       response with `/symposium goal-chooser response --run-dir`, and takes
+                       each side's server from the session its response names.
+  --from with --destination
+                       typed in full: <server>:<community>:<goal> and <server>:<community>.
+  A goal is never cloned into the community it is in.
+
 steps, in this order (reference/CLONE.md):
   1. check the members and the references; nothing is published
+       /symposium clone --check-links --run <run folder>  > <run folder>/clone-links.csv
+     or, typed in full:
        /symposium clone --check-links \\
            --from http://127.0.0.1:8790:ibd_library_demo:<goal name> \\
            --destination https://symposium.ndexbio.org:shawn_test  > clone-links.csv
   2. plan: each action (skip, create, supersede) and any conflict; nothing is published
-       /symposium clone --plan --from … --destination … [--rewrite-url clone-links.csv]
+       /symposium clone --plan --run <run folder> [--rewrite-url <run folder>/clone-links.csv]
   3. clone: publish each action through the destination's gate, then verify
-       /symposium clone --from … --destination … [--rewrite-url clone-links.csv]
+       /symposium clone --run <run folder> [--rewrite-url <run folder>/clone-links.csv]
 
 members:
   A copy keeps its source's name and `published_by`, and is submitted by that same member on
@@ -87,7 +99,8 @@ what it prints:
 exit codes:
   0  the destination matches the source (--check-links: the CSV was printed; --plan: no
      conflict)
-  1  stopped before publishing: a missing source session, a handle the destination's gate
+  1  stopped before publishing: a choice the run does not hold or the goal chooser refuses,
+     the same community as both source and destination, a missing source session, a handle the destination's gate
      does not resolve, or a publisher it does not decide for or without a session here, a
      reference without a CSV row, a rewrite that does not resolve, or a conflict
   2  stopped while publishing: a rejection, a moved head, or no gate decision in time; a
@@ -170,16 +183,21 @@ def parse_args(argv):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument(
+        "--run",
+        metavar="<run folder>",
+        help="the run folder whose goal chooser captured the source "
+        "(symposium.clone.source) and the destination (symposium.clone.destination); "
+        "in place of --from and --destination",
+    )
+    ap.add_argument(
         "--from",
         dest="source",
-        required=True,
         metavar="<server>:<community>:<goal>",
         help="the source data server's URL, its community, and the goal's artifact name "
         "(any version of it), e.g. http://127.0.0.1:8790:ibd_library_demo:<goal name>",
     )
     ap.add_argument(
         "--destination",
-        required=True,
         metavar="<server>:<community>",
         help="the destination data server's URL and community, "
         "e.g. https://symposium.ndexbio.org:shawn_test",
@@ -213,6 +231,14 @@ def parse_args(argv):
         ap.error(
             "--check-links lists the rewrites; --rewrite-url goes with --plan or a clone"
         )
+    a.src_ctx = a.dst_ctx = None
+    if a.run:
+        if a.source or a.destination:
+            ap.error("--run takes the place of --from and --destination")
+        a.src_server = a.src_community = a.goal = a.dst_server = a.dst_community = None
+        return a
+    if not (a.source and a.destination):
+        ap.error("give --run <run folder>, or both --from and --destination")
     parts = a.source.rsplit(":", 2)
     if len(parts) != 3 or not all(parts):
         ap.error("--from takes <server>:<community>:<goal>")
@@ -256,7 +282,96 @@ def at(all_s: list, server: str, community: str) -> list:
     return sorted(found, key=lambda s: (bool(s.get("server_level")), s["handle"]))
 
 
+#: the goal chooser's call sites for a clone (reference/CLONE.md)
+SOURCE_SITE, DESTINATION_SITE = "symposium.clone.source", "symposium.clone.destination"
+
+
+def read_choice(run_dir: str, call_site: str, goal: bool, all_s: list) -> tuple:
+    """One call site's response, read by the goal chooser -> (its community, its goal or
+    None, the session its `user_context` names); Stop(1) where the run does not hold one
+    choice of what the call site asks."""
+    p = run(
+        [
+            "goal-chooser",
+            "response",
+            "--skill",
+            "symposium",
+            "--call-site",
+            call_site,
+            "--run-dir",
+            run_dir,
+        ],
+        check=False,
+    )
+    try:
+        answer = json.loads(p.stdout)
+    except ValueError:
+        answer = None
+    if p.returncode != 0 or not isinstance(answer, dict):
+        detail = (
+            json.dumps(answer) if isinstance(answer, dict) else (p.stdout + p.stderr)
+        )
+        raise Stop(
+            f"{call_site}: the goal chooser refuses the response in {run_dir}: "
+            f"{detail.strip()[-1500:]}",
+            1,
+        )
+    status = answer.get("status")
+    if status == "absent":
+        raise Stop(f"{call_site}: no response in {run_dir}; hold its dialog first", 1)
+    if status == "cancelled":
+        raise Stop(f"{call_site}: the user cancelled the choice", 1)
+    found = answer.get("communities") or []
+    if len(found) != 1:
+        raise Stop(f"{call_site}: {len(found)} communities chosen; it asks for one", 1)
+    c = found[0]
+    if c.get("new"):
+        raise Stop(
+            f"{call_site}: community '{c.get('community')}' is to be created; "
+            "a clone takes an existing one",
+            1,
+        )
+    name = None
+    if goal:
+        goals = c.get("goals") or []
+        if c.get("goals_scope") != "chosen" or len(goals) != 1:
+            raise Stop(f"{call_site}: {len(goals)} goals chosen; it asks for one", 1)
+        name = goals[0]["name"]
+    held = [s for s in all_s if s["user_context"] == c.get("user_context")]
+    if not held:
+        raise Stop(
+            f"{call_site}: this machine holds no session '{c.get('user_context')}' "
+            "(`/symposium use` lists the sessions)",
+            1,
+        )
+    return c["community"], name, held[0]
+
+
+def resolve_sides(a, all_s) -> None:
+    """With --run, the two sides from the goal chooser's responses; in either form, refuse
+    one community as both source and destination."""
+    if a.run:
+        a.src_community, a.goal, a.src_ctx = read_choice(
+            a.run, SOURCE_SITE, True, all_s
+        )
+        a.dst_community, _, a.dst_ctx = read_choice(
+            a.run, DESTINATION_SITE, False, all_s
+        )
+        a.src_server, a.dst_server = a.src_ctx["url"], a.dst_ctx["url"]
+    if (
+        norm_url(a.src_server) == norm_url(a.dst_server)
+        and a.src_community.lower() == a.dst_community.lower()
+    ):
+        raise Stop(
+            "cannot clone the goal into the same community it is in: "
+            f"{a.src_community} on {a.src_server}",
+            1,
+        )
+
+
 def find_source(a, all_s) -> dict:
+    if a.src_ctx is not None:
+        return a.src_ctx
     src = [s for s in at(all_s, a.src_server, a.src_community) if "read" in s["grants"]]
     if not src:
         raise Stop(
@@ -276,7 +391,10 @@ def find_destination(a, all_s, handle: str) -> dict | None:
 
 
 def find_reader(a, all_s) -> dict:
-    """Any session this machine holds for the destination community."""
+    """The session the destination's choice names, or any this machine holds for the
+    destination community."""
+    if a.dst_ctx is not None:
+        return a.dst_ctx
     held = at(all_s, a.dst_server, a.dst_community)
     if not held:
         raise Stop(
@@ -449,10 +567,11 @@ def check_members(a, all_s, src, docs) -> tuple[dict, dict]:
             "lacks; nothing was written:\n" + "\n".join(table),
             1,
         )
-    # the reader: a publisher's session when there is one, so it reads as a member does
-    for s in publishers.values():
-        reader = s
-        break
+    # the reader: the session chosen; otherwise a publisher's, so it reads as a member does
+    if a.dst_ctx is None:
+        for s in publishers.values():
+            reader = s
+            break
     return publishers, reader
 
 
@@ -1355,6 +1474,7 @@ def prepare(a) -> dict:
     """Everything a mode needs, the member check first: the sessions, the source graph, and
     for --plan and a clone the destination and the rewrites."""
     all_s = sessions()
+    resolve_sides(a, all_s)
     src = find_source(a, all_s)
     warn(f"source:      {src['user_context']} on {src['url']}")
     reachable(src, "the source")

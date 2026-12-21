@@ -27,7 +27,7 @@ the `symposium-data` CLI. What a person may run follows from their access roles
     publishing <start|publish|status|finish> --skill <skill> …
                                            a skill run's publishing: its community, its goal,
                                            the gate, each submission (reference/PUBLISHING_RUNS.md)
-    clone [--check-links|--plan] --from <server>:<community>:<goal> --destination <server>:<community>
+    clone [--check-links|--plan] (--run <run folder> | --from <server>:<community>:<goal> --destination <server>:<community>)
                                            copy a goal, its graph and its files to another
                                            community, on this server or another; again, to
                                            bring the copy up to date (reference/CLONE.md)

@@ -32,6 +32,7 @@ DATA = "lyra_importer_panel_data_a_v1"
 NOTE = "vega_note_panel_v1"
 FROM = f"{SRC_URL}:lab:{G}"
 TO = f"{DST_URL}:pub"
+RUN = Path("/runs/clone_1")
 
 
 # ── the stand-in ──────────────────────────────────────────────────────────────────────────
@@ -97,6 +98,7 @@ class World:
         self.now = 0.0
         self.put_sha = None  # a stored file reported with other bytes
         self.publish_fails = False
+        self.responses: dict = {}  # call site -> (exit code, what `goal-chooser response` prints)
 
     def community(self, url: str, name: str) -> Community:
         return self.communities.setdefault((url, name), Community(url, name))
@@ -148,6 +150,13 @@ class World:
     def answer(self, args, ctx):
         if args == ["use"]:
             return 0, {"sessions": self.sessions}
+        if args[:2] == ["goal-chooser", "response"]:
+            assert ctx is None and args[args.index("--skill") + 1] == "symposium"
+            assert args[args.index("--run-dir") + 1] == str(RUN)
+            site = args[args.index("--call-site") + 1]
+            return self.responses.get(
+                site, (0, {"call_site": site, "status": "absent"})
+            )
         s, c = self.at(ctx)
         record = Path(s["directory"]) / "record"
         if args == ["sync"]:
@@ -383,12 +392,25 @@ def test_arguments_split_from_the_right():
             "x.csv",
         ],
         ["--destination", TO],
+        ["--from", FROM],
+        [],
+        ["--run", str(RUN), "--from", FROM],
+        ["--run", str(RUN), "--destination", TO],
     ],
 )
 def test_arguments_refused(argv, capsys):
     with pytest.raises(SystemExit) as e:
         cg.parse_args(argv)
     assert e.value.code == 2
+
+
+def test_arguments_with_a_run():
+    a = cg.parse_args(["--run", str(RUN)])
+    assert a.run == str(RUN) and a.src_ctx is None and a.dst_ctx is None
+    assert a.src_server is None and a.goal is None and a.dst_community is None
+    assert cg.parse_args(["--run", str(RUN), "--check-links"]).check_links
+    assert cg.parse_args(["--run", str(RUN), "--plan"]).plan
+    assert cg.parse_args(["--from", FROM, "--destination", TO]).run is None
 
 
 def test_sessions_and_choosing_them(world):
@@ -789,7 +811,7 @@ def test_a_head_changed_by_hand_is_brought_back_in_line(both, capsys):
 def test_a_stale_head_behind_new_source_versions(both, capsys):
     w, src, dst = both
     assert clone() == 0
-    # the destination's copy of the note no longer matches, and the source moved on
+    # the destination's copy of the note differs from the source, and the source moved on
     dst.record[NOTE]["artifact"]["text"] = "Stale."
     v2 = note_doc(
         "vega_note_panel_v2",
@@ -1286,7 +1308,7 @@ def test_rewriter_and_text_helpers():
         ]
     }
     assert cg.split_url("http://a/b).") == ("http://a/b)", ".")
-    assert cg.server_url_re("HTTP://h:1/").fullmatch("https://h:1/v1/x")
+    assert cg.server_url_re("HTTP://h:1/").fullmatch("https://h:1/v1/communities/x")
     names = {"lyra_analyst_panel_v1", "lyra_reader_panel_v1", "lyra_reader_other_v1"}
     assert (
         cg.role_twin("lyra_critic_other_v1", {"lyra"}, names) == "lyra_reader_other_v1"
@@ -1507,6 +1529,7 @@ def test_the_guide_restates_the_request_and_names_every_flag():
     script = (SKILL_DIR / "scripts" / "clone_goal.py").read_text()
     flags = set(re.findall(r'add_argument\(\s*"(--[a-z-]+)"', script))
     assert flags == {
+        "--run",
         "--from",
         "--destination",
         "--check-links",
@@ -1518,3 +1541,208 @@ def test_the_guide_restates_the_request_and_names_every_flag():
         assert flag in FLAT, flag
     steps = re.findall(r"^## (\d)\. ", GUIDE, re.M)
     assert steps == ["1", "2", "3", "4"]
+
+
+# ── the source and the destination chosen with the goal chooser ───────────────────────────
+
+
+def chosen(community, user_context, goals=None, **extra):
+    entry = {"community": community, "new": False, "user_context": user_context}
+    if goals is None:
+        entry.update(goals_scope="none", goals=[])
+    else:
+        entry.update(
+            goals_scope="chosen",
+            goals=[{"name": g, "title": "", "created": "2026-01-01"} for g in goals],
+        )
+    entry.update(extra)
+    return entry
+
+
+def choose(w, source=None, destination=None):
+    """The two responses the goal chooser hands the clone."""
+    w.responses[cg.SOURCE_SITE] = (
+        0,
+        {
+            "call_site": cg.SOURCE_SITE,
+            "status": "captured",
+            "communities": [source or chosen("lab", "lab/lyra", [G])],
+        },
+    )
+    w.responses[cg.DESTINATION_SITE] = (
+        0,
+        {
+            "call_site": cg.DESTINATION_SITE,
+            "status": "captured",
+            "communities": [destination or chosen("pub", "pub/lyra")],
+        },
+    )
+
+
+def captured(site, *communities):
+    return (
+        0,
+        {"call_site": site, "status": "captured", "communities": list(communities)},
+    )
+
+
+def test_read_choices_gives_each_side_and_its_server(both):
+    w, _, _ = both
+    choose(w)
+    a = cg.parse_args(["--run", str(RUN)])
+    cg.resolve_sides(a, cg.sessions())
+    assert (a.src_community, a.goal, a.src_ctx["user_context"]) == (
+        "lab",
+        G,
+        "lab/lyra",
+    )
+    assert (a.dst_community, a.dst_ctx["user_context"]) == ("pub", "pub/lyra")
+    assert (a.src_server, a.dst_server) == (cg.norm_url(SRC_URL), cg.norm_url(DST_URL))
+
+
+@pytest.mark.parametrize(
+    "site, response, needle",
+    [
+        (
+            cg.SOURCE_SITE,
+            (1, {"error": "the response cannot be read"}),
+            "refuses the response",
+        ),
+        (cg.SOURCE_SITE, (1, "not json"), "refuses the response"),
+        (cg.DESTINATION_SITE, None, "no response"),
+        (
+            cg.SOURCE_SITE,
+            (0, {"call_site": cg.SOURCE_SITE, "status": "cancelled"}),
+            "cancelled",
+        ),
+        (cg.SOURCE_SITE, captured(cg.SOURCE_SITE), "0 communities chosen"),
+        (
+            cg.DESTINATION_SITE,
+            captured(
+                cg.DESTINATION_SITE,
+                chosen("pub", "pub/lyra"),
+                chosen("pub", "pub/vega"),
+            ),
+            "2 communities chosen",
+        ),
+        (
+            cg.DESTINATION_SITE,
+            captured(
+                cg.DESTINATION_SITE,
+                {"community": "fresh", "new": True, "goals_scope": "none", "goals": []},
+            ),
+            "is to be created",
+        ),
+        (
+            cg.SOURCE_SITE,
+            captured(cg.SOURCE_SITE, chosen("lab", "lab/lyra", [])),
+            "0 goals chosen",
+        ),
+        (
+            cg.SOURCE_SITE,
+            captured(cg.SOURCE_SITE, chosen("lab", "lab/lyra", [G, "lyra_other_v1"])),
+            "2 goals chosen",
+        ),
+        (
+            cg.SOURCE_SITE,
+            captured(cg.SOURCE_SITE, chosen("lab", "lab/lyra", goals_scope="every")),
+            "0 goals chosen",
+        ),
+        (
+            cg.DESTINATION_SITE,
+            captured(cg.DESTINATION_SITE, chosen("pub", "pub/nobody")),
+            "holds no session 'pub/nobody'",
+        ),
+    ],
+)
+def test_a_choice_the_clone_refuses(both, capsys, site, response, needle):
+    w, _, _ = both
+    choose(w)
+    if response is None:
+        del w.responses[site]
+    else:
+        w.responses[site] = response
+    for mode in (["--check-links"], ["--plan"], []):
+        assert cg.main(["--run", str(RUN), *mode]) == 1
+        err = capsys.readouterr().err
+        assert site in err and needle in err, err
+    assert w.writes() == []
+
+
+def test_a_clone_from_the_chosen_sessions(both, capsys):
+    w, src, dst = both
+    w.session(SRC_URL, "lab", "vega")
+    dst.user("steward", role="community-admin")
+    w.session(DST_URL, "pub", "steward", grants=("read", "gate"))
+    choose(
+        w,
+        source=chosen("lab", "lab/vega", [G]),
+        destination=chosen("pub", "pub/steward"),
+    )
+    assert cg.main(["--run", str(RUN)]) == 0
+    reads = {(a[0], ctx) for a, ctx in w.log if a[0] in ("graph", "sync")}
+    assert ("graph", "lab/vega") in reads and ("graph", "lab/lyra") not in reads
+    assert ("sync", "pub/steward") in reads
+    assert set(dst.record) == set(src.record)
+    publishers = {ctx for a, ctx in w.log if a[0] == "publish"}
+    assert publishers == {"pub/lyra", "pub/vega"}
+
+
+def test_the_same_community_is_refused_in_either_form(world, capsys):
+    lab(world)
+    world.session(SRC_URL, "lab", "vega")
+    message = (
+        f"cannot clone the goal into the same community it is in: lab on {SRC_URL}"
+    )
+    assert cg.main(["--from", FROM, "--destination", f"{SRC_URL}/:LAB"]) == 1
+    assert message in capsys.readouterr().err
+    choose(
+        world,
+        source=chosen("lab", "lab/lyra", [G]),
+        destination=chosen("lab", "lab/vega"),
+    )
+    assert cg.main(["--run", str(RUN), "--plan"]) == 1
+    assert "cannot clone the goal into the same community it is in: lab on" in (
+        capsys.readouterr().err
+    )
+    assert world.writes() == []
+    assert [a[0] for a, _ in world.log if a[0] not in ("use", "goal-chooser")] == []
+
+
+def test_the_guide_chooses_both_sides_with_the_goal_chooser():
+    import goal_chooser
+
+    schema = goal_chooser.load_schema(
+        SKILL_DIR / "reference", "goal_chooser_request_schema.json"
+    )
+    requests = [
+        json.loads(" ".join(line.strip() for line in block.splitlines()))
+        for block in re.findall(r"```json\n(.*?)```", GUIDE, re.S)
+    ]
+    assert [r["call_site"] for r in requests] == [cg.SOURCE_SITE, cg.DESTINATION_SITE]
+    for r in requests:
+        assert goal_chooser.faults(r, schema, schema) == [], r
+    source, destination = requests
+    assert source["goals_per_community"] == "exactly_one" and "skill" not in source
+    assert destination["goals_per_community"] == "none"
+    assert source["communities"] == destination["communities"] == "exactly_one"
+    assert not source["new_community"] and not destination["new_community"]
+    assert (
+        "/symposium run start --skill symposium --short-name clone --pool "
+        "--retain-unfinished 1" in FLAT
+    )
+    for site in (cg.SOURCE_SITE, cg.DESTINATION_SITE):
+        assert f"<path>/goal_chooser.{site}.request.json" in FLAT
+        assert f"<path>/goal_chooser.{site}.response.json" in FLAT
+    assert (
+        "goal-chooser capture --skill symposium --call-site symposium.clone.source"
+        in FLAT
+    )
+    assert "goal-chooser response --skill symposium" in FLAT
+    commands = re.findall(r"`/symposium clone [^`]*`", FLAT)
+    assert len(commands) == 3 and all("--run <path>" in c for c in commands), commands
+    assert FLAT.count("<path>/clone-links.csv") >= 3
+    before = FLAT.split("## 1. Check the members")[0]
+    clone_step = FLAT.split("## 3. Clone")[1].split("## 4.")[0]
+    assert "gate --watch" not in before and "gate --watch" in clone_step
+    assert "only into another community" in FLAT

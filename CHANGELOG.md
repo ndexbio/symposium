@@ -21,8 +21,9 @@ Works with Data Server 0.2.4. Skills built for 0.4.3 keep working: every additio
   machine. It lists the references it cannot rewrite by itself, for the user to confirm, and
   plans every action before it publishes. Cloning again brings the destination up to date by
   standard supersession: unchanged copies are skipped, and changed ones are published as next
-  versions. `reference/CLONE.md` is the guide, reached from a request to copy, clone or
-  promote a goal.
+  versions. The user chooses the source goal and the destination community with the goal
+  chooser, and the clone reads both choices from the run's folder. `reference/CLONE.md` is
+  the guide, reached from a request to copy, clone or promote a goal.
 
 ## [Data Server 0.2.4] - 2026-12-20
 

@@ -37,6 +37,10 @@ class Conflict(Exception):
     pass
 
 
+class Retired(Conflict):
+    """A community name that was deleted: it is never used again."""
+
+
 class Forbidden(Exception):
     pass
 
@@ -87,7 +91,10 @@ class Records:
     def create_community(self, conn, name: str, owner_id) -> bool:
         """Create a community and its default collections, owned by `owner_id` (the root user).
         -> True when created, False when exactly this name already exists. A name differing
-        only in case from an existing one is a Conflict."""
+        only in case from an existing one is a Conflict, and a retired name, ignoring case, is
+        Retired. The retirement is read after the insert: a create racing the deletion of the
+        same name waits on the `communities` key, then reads the retirement once the deletion
+        commits."""
         existing = self.community_name(conn, name)
         if existing == name:
             return False
@@ -96,6 +103,7 @@ class Records:
         try:
             with conn.transaction():
                 conn.execute("INSERT INTO communities (name) VALUES (%s)", (name,))
+                self.refuse_retired(conn, name)
         except psycopg.errors.UniqueViolation:
             raise Conflict(f"community '{name}' already exists") from None
         self.ensure_collections(conn, name, owner_id)
@@ -106,9 +114,17 @@ class Records:
             "SELECT name, created FROM communities ORDER BY lower(name)"
         ).fetchall()
 
+    def refuse_retired(self, conn, name: str) -> None:
+        """Retired when `name`, ignoring case, is a deleted community's name."""
+        row = conn.execute(
+            "SELECT name FROM retired_communities WHERE lower(name) = lower(%s)",
+            (name,),
+        ).fetchone()
+        if row:
+            raise Retired(f"community name '{row['name']}' is retired")
+
     def community_created(self, conn, community: str):
-        """When the community was created, or None: a community created again under a
-        deleted one's name has a later instant, so (name, created) names one community."""
+        """When the community was created, or None when there is no such community."""
         row = conn.execute(
             "SELECT created FROM communities WHERE name = %s", (community,)
         ).fetchone()
@@ -118,8 +134,9 @@ class Records:
         """Delete a community and everything in it, in the caller's transaction. Its
         collections are locked first, so a write into the community in progress finishes
         before, and one after finds no collection. Its stored payloads move to 'purging', for
-        the janitor to free their bytes; their rows stay, as a purged version's do. -> the ids of those payloads. A Conflict while a port of the
-        community runs."""
+        the janitor to free their bytes; their rows stay, as a purged version's do. Its name
+        is retired: never used again for another community. -> the ids of those payloads. A
+        Conflict while a port of the community runs."""
         self.lock_community(conn, community)
         conn.execute(
             "SELECT 1 FROM collections WHERE community = %s ORDER BY name FOR UPDATE",
@@ -158,6 +175,7 @@ class Records:
             "DELETE FROM challenges WHERE home = %(c)s",
             "DELETE FROM users WHERE home = %(c)s",
             "DELETE FROM ports WHERE community = %(c)s",
+            "INSERT INTO retired_communities (name) VALUES (%(c)s) ON CONFLICT DO NOTHING",
             "DELETE FROM communities WHERE name = %(c)s",
         ):
             conn.execute(statement, {"c": community})

@@ -72,9 +72,11 @@ from data_io import (
     DataError,
     Mirror,
     SymposiumData,
+    failed,
     file_lock,
     pause,
     stop_on_signals,
+    stopped_by_key,
     watch_alone,
 )
 from validate import parse_address, passed, validate
@@ -225,6 +227,8 @@ class Sync:
             # resolves, exactly as at the gate
             self.members = self.data.members()
         except DataError as e:
+            if e.key_error:
+                raise  # this session's key, not the server
             return [], False, str(e)
         citations = list(state["pending"])
         for item in feed["items"]:
@@ -425,8 +429,7 @@ def list_replies(sync):
         items = sync.data.query("inbox", {REPLY_MARK: True})
     except DataError as e:
         if e.report.get("status") != 403:
-            print(f"! {e}")
-            return 1
+            return failed(e)
         items = []  # an account that reads no inbox has no replies
     if not items:
         print("  no reply from the gate is addressed to you")
@@ -462,17 +465,18 @@ def main(argv):
     try:
         sync.data.context()  # local: with none, the CLI's message names setup and bootstrap
     except DataError as e:
-        print(f"! {e}")
-        return 1
+        return failed(e)
     sync.mirror.root.mkdir(parents=True, exist_ok=True)
 
-    if "--messages" in argv:
-        return list_messages(sync)
-    if "--replies" in argv:
-        return list_replies(sync)
-
     if "--watch" not in argv:
-        result = sync.once()
+        try:
+            if "--messages" in argv:
+                return list_messages(sync)
+            if "--replies" in argv:
+                return list_replies(sync)
+            result = sync.once()
+        except DataError as e:
+            return failed(e)
         if result is None:
             return 1  # unreachable: never report a stale copy as fine
         if not result["added"]:
@@ -506,6 +510,9 @@ def main(argv):
                 else:
                     misses = 0
             except Exception as e:
+                if isinstance(e, DataError) and e.key_error:
+                    # another pass would only ask the user's keychain again
+                    return stopped_by_key(e)
                 print(f"  ! sync error (will retry): {e}", flush=True)
             pause(POLL)
     except KeyboardInterrupt:

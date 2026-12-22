@@ -274,12 +274,43 @@ def take_over(
     return handle
 
 
+#: the exit code of a command whose session's key is on this machine and cannot be opened, as
+#: the CLI's (symposium-data/main.py)
+KEY_UNUSABLE = 4
+
+
 class DataError(Exception):
     """A CLI command that failed: `report` is the JSON object it printed."""
 
     def __init__(self, report: dict):
         super().__init__(report.get("error", json.dumps(report)))
         self.report = report
+
+    @property
+    def key_error(self) -> str | None:
+        """Why this session's key cannot be opened, when that is what failed. Neither the
+        server nor a grant is the problem then, and trying again would only ask the user's
+        keychain again."""
+        return self.report.get("key_error")
+
+    @property
+    def exit_code(self) -> int:
+        return KEY_UNUSABLE if self.key_error else 1
+
+
+def failed(error: DataError) -> int:
+    """Print a failed CLI command in a free-text report. -> the tool's exit code."""
+    print(f"! {error}")
+    if error.key_error:
+        print(f"  key_error: {error.key_error}")
+    return error.exit_code
+
+
+def stopped_by_key(error: DataError) -> int:
+    """The last lines of a watch whose session's key cannot be opened. -> its exit code."""
+    code = failed(error)
+    print("stopped: once the key opens, start this again", flush=True)
+    return code
 
 
 class SymposiumData:

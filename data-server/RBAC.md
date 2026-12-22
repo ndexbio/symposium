@@ -140,6 +140,8 @@ changed belongs: their community, or the whole server for a server-level user:
 - **`inbox`:** a submission takes `publish`, a reply takes `gate`, and nothing else goes in.
 - **A retired handle:** a removed person's handle is never used again, so inviting it, or
   naming it as a new community's first community admin, is refused.
+- **A retired community name:** a deleted community's name is never used again, so creating or
+  importing a community under it, ignoring case, is refused.
 
 ## Removing someone
 

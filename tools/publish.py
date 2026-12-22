@@ -34,7 +34,8 @@ data server must be reachable; when it is not, nothing is checked and nothing is
 That pass's Messages addressed to you are listed first, one `message for you` line each, as
 `sync` lists them.
 
-Exit 0 = published (or --check passed). Exit 1 = nothing was uploaded.
+Exit 0 = published (or --check passed). Exit 1 = nothing was uploaded. Exit 4 = nothing
+was uploaded, because this session's key cannot be opened; the message says what to do.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import telemetry
-from data_io import SUBMISSION_MARK, DataError, Mirror, SymposiumData, rbac
+from data_io import SUBMISSION_MARK, DataError, Mirror, SymposiumData, failed, rbac
 from symposium_rules.checks import naming_refusal, payload_excess
 from sync import Sync, message_line
 from validate import (
@@ -187,7 +188,10 @@ def main(argv):
     if role == "none":
         role = None
     sync = Sync(data, quiet=True, lists_messages=True)
-    synced = sync.once()
+    try:
+        synced = sync.once()
+    except DataError as e:
+        return failed(e)
     if synced is None:
         print(
             "! the data server could not be reached — nothing was checked and nothing was "
@@ -198,8 +202,7 @@ def main(argv):
     try:
         data.require(rbac.PUBLISH, "publishing")
     except DataError as e:
-        print(f"! {e}")
-        return 1
+        return failed(e)
     # Listed here, at once, and not only by `sync`: a member asked only to publish never runs
     # sync, and this pass is the one that brings a Message into its copy of the record. Printed
     # before anything can return, because the pass has already marked these as listed.

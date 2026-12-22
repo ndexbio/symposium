@@ -224,7 +224,7 @@ Each step says where it runs, who runs it, the commands, and the check that prov
 Everyone from here on works from their own workstation, with the skill installed (`make deploy-local` from a clone, or a release's `symposium_skill-<version>.zip`, unzipped into the agent's skills directory: [Installing Skill](https://github.com/ndexbio/symposium/blob/main/README.md#installing-skill)). Each receives an invite file out of band, as a file, and keeps it out of any chat.
 
 6. **Community admin: join.**
-   - Run `/symposium setup --invite-file <community>-<handle>.invite`. It generates the community admin's key on this machine (encrypted, in the OS keychain, or under `SYMPOSIUM_KEY_PASSPHRASE` on a headless machine), registers it with the server, which assigns `community-admin` from the stored invite, creates the session `<community>/<handle>` and syncs its `record/`.
+   - Run `/symposium setup --invite-file <community>-<handle>.invite`. It generates the community admin's key on this machine (a file that only its owner can read), registers it with the server, which assigns `community-admin` from the stored invite, creates the session `<community>/<handle>` and syncs its `record/`.
    - Check: `/symposium access` shows `community-admin` in `<community>`; `/symposium users list` shows the community admin registered.
 7. **Community admin: invite members.**
    - Run `/symposium invite --handle <h> --access community-member:* --out <h>.invite` for each member. Use `--access community-observer:*` for a read-only member, or `--access community-member:` for a member limited to the collections it creates.

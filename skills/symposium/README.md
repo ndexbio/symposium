@@ -39,6 +39,11 @@ community admin) from a community invite; `bootstrap` and `use-community` make a
 user's session for a community. Each session's folder is the `directory` `/symposium use` lists
 for it.
 
+**Copying a goal to another community**, on this server or another, is `/symposium clone`: the
+goal, every artifact in its graph and every file they cite, published through the destination's
+gate by the members who published them, and brought up to date by cloning again
+([`reference/CLONE.md`](reference/CLONE.md)).
+
 Each holds the session's context (with the access the server resolved for it), its copy of the record (`record/`) and its event log. `setup`, `bootstrap` and `use-community` make the session they create the current one for the agent session that runs them; `/symposium use <community> <handle>` switches to another (`/symposium use <handle>` for a server-wide one), and `/symposium use` alone lists them all, each with the `user_context` that names it. Every user has their own sessions, so root and a server admin can share a machine: `bootstrap`, `use-community` and `import` work as the server-level user of the current session, and `--handle <h>` names another. Every other command works in the session its `--user-context <user_context>` names, else the current session, else the machine's only one. Each agent session keeps its own current session, and any command can name another for itself, so several agents work on one machine side by side and one agent works as several members at once: [SKILL.md](SKILL.md#agent-runtime), "Agent runtime", has the rules for working in parallel, on one machine and across machines. Every command names the session it worked in (`session` in its JSON, or a first line `session: <community>/<handle>`). A command the session's roles do not allow names the sessions on this machine that hold the grant it takes. Relative paths you give a command are read from the directory you are in.
 
 - **Server admins:** `/symposium bootstrap --community-file community.json` creates the

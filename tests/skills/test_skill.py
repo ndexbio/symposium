@@ -209,7 +209,7 @@ def test_usage_and_an_unknown_command(skill, tmp_path):
     usage = skill.ok(tmp_path, "--help")
     assert usage["usage"].startswith(
         "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|"
-        "goal-chooser|publishing|access|"
+        "goal-chooser|publishing|clone|access|"
     )
     assert "[--user-context <user_context>]" in usage["usage"]
     code, out = skill(tmp_path, "frobnicate")

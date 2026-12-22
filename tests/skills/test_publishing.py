@@ -21,7 +21,7 @@ import goals  # noqa: E402
 from agent_process import AgentProcess, Process  # noqa: E402
 from goal_chooser import faults, load_schema  # noqa: E402
 from publishing import FLAGS, REFERENCE, SCHEMA, WAIT_SECONDS, command  # noqa: E402
-from runs import Runs  # noqa: E402
+from runs import RunError, Runs  # noqa: E402
 from sessions import Sessions  # noqa: E402
 
 SKILL = "symposium-example"
@@ -856,3 +856,22 @@ def test_the_state_schema_refuses_an_empty_role_types_map_or_list():
         "at least 1 items" in f
         for f in faults({**base, "role_types": {"hypothesize": []}}, STATE)
     )
+
+
+@pytest.mark.parametrize("reason", ["retry_unlock", "no_valid_passphrase"])
+def test_a_key_that_cannot_be_opened_stops_the_command_at_that_call(
+    publishing, symposium, tmp_path, monkeypatch, reason
+):
+    opened(publishing, tmp_path)
+    report = {"error": "The key is shut.", "key_error": reason}
+    calls = []
+
+    def shut(_self, argv):
+        calls.append(argv)
+        raise RunError(report)
+
+    monkeypatch.setattr(type(symposium), "__call__", shut)
+    code, answer = publishing(
+        "publish", "--publisher-handle", "qa_member", artifact_file(tmp_path, TABLE)
+    )
+    assert code == 4 and answer == report and len(calls) == 1

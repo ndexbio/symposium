@@ -213,4 +213,4 @@ def command(rest: list, sessions=None, symposium=None):
     try:
         return 0, GoalSupersede(sessions, symposium or run_symposium).run(rest)
     except RunError as e:
-        return 1, e.report
+        return e.exit_code, e.report

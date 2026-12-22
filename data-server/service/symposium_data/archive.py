@@ -27,7 +27,7 @@ from datetime import datetime
 import psycopg
 
 from .cleanup import Cleanup, PendingBatch
-from .records import Records
+from .records import Records, Retired
 from .runtime import Database, MultipartWriter, PayloadStore
 from .wire import (
     PRIVILEGED_REFUSAL,
@@ -234,11 +234,19 @@ class Archive:
 
     def check_target(self, conn, manifest: dict):
         """-> this server's root user, which owns what server-level users owned at the
-        source. Refused when the community exists here: checked from the manifest, before any
-        bytes move, and again in the commit."""
+        source. Refused when the community exists here or its name is retired: checked from
+        the manifest, before any bytes move, and again in the commit."""
         if self.community_exists(conn, manifest["community"]):
             raise Refused(f"community '{manifest['community']}' already exists here")
+        self.refuse_retired(conn, manifest["community"])
         return self.records.root_user(conn)
+
+    def refuse_retired(self, conn, community: str):
+        """Refused when `community` is a retired name, ignoring case."""
+        try:
+            self.records.refuse_retired(conn, community)
+        except Retired as e:
+            raise Refused(str(e)) from None
 
     def check_users(self, conn, tables: dict):
         """A server-level handle is never used in a community: no imported user may have one."""
@@ -291,6 +299,9 @@ class Archive:
                 root = self.check_target(conn, manifest)
                 self.check_users(conn, tables)
                 conn.execute("INSERT INTO communities (name) VALUES (%s)", (community,))
+                # read after the insert, so an import racing the deletion of the same name
+                # reads the retirement once the deletion commits
+                self.refuse_retired(conn, community)
                 ids = {}
                 handles = [
                     self.create_user(conn, community, u, ids) for u in tables["users"]

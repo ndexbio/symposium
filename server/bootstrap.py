@@ -167,7 +167,7 @@ def main(argv=None) -> int:
         result = Bootstrap(SymposiumData()).run(args.community_file, args.handle)
     except DataError as e:
         print(json.dumps(e.report))
-        return 1
+        return e.exit_code
     print(json.dumps(result))
     return 0
 

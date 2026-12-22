@@ -7,6 +7,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from suite import REPO
@@ -129,3 +130,49 @@ def test_get_help_and_usage_name_the_flag():
     assert "--help [--check-min-version <version>]" in SKILL_MD
     assert "version_check" in SKILL_MD
     assert "--check-min-version" in main.USAGE
+
+
+def test_clone_is_routed_and_prints_its_own_help():
+    """`clone` runs its script with no session: its help names its modes, its members rule and
+    its exit codes."""
+    assert "|clone|" in main.USAGE
+    out = subprocess.run(
+        [sys.executable, str(MAIN), "clone", "--help"], capture_output=True, text=True
+    )
+    assert out.returncode == 0
+    for text in (
+        "--from <server>:<community>:<goal>",
+        "--check-links",
+        "--plan",
+        "--rewrite-url",
+        "--wait-seconds",
+        "members:",
+        "exit codes:",
+        "CLONE.md",
+    ):
+        assert text in out.stdout, text
+
+
+@pytest.mark.parametrize("reason", ["retry_unlock", "no_valid_passphrase"])
+def test_a_refusal_is_not_given_for_a_key_that_cannot_be_opened(
+    tmp_path, monkeypatch, capsys, reason
+):
+    """The cached access lacks the grant and is read again: when that read fails on the key,
+    the key is what is reported."""
+    report = {"error": "The key is shut.", "key_error": reason}
+    cli = tmp_path / "cli.py"
+    cli.write_text(f"import sys\nprint({json.dumps(report)!r})\nsys.exit(4)\n")
+    session = SimpleNamespace(label=lambda: "lab/lyra")
+    sessions = SimpleNamespace(
+        settle=lambda: None,
+        place=lambda command, rest: (tmp_path, session, rest),
+        refusal=lambda command, s: {"error": "takes the `gate` grant"},
+    )
+    monkeypatch.setattr(main, "Sessions", lambda: sessions)
+    monkeypatch.setattr(
+        main,
+        "Runtime",
+        lambda *a, **k: SimpleNamespace(command=lambda: [sys.executable, str(cli)]),
+    )
+    assert main.main(["gate"]) == 4
+    assert json.loads(capsys.readouterr().out) == {**report, "session": "lab/lyra"}

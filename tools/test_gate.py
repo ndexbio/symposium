@@ -28,10 +28,16 @@ Analysis must still be ordered after it, never beside it.
 
 from __future__ import annotations
 
+import contextlib
+import io
+import pathlib
 import sys
+import tempfile
+import types
 
 sys.path.insert(0, ".")
 import gate  # noqa: E402
+from data_io import DataError  # noqa: E402
 
 
 def art(name, typ, objs=(), **header):
@@ -102,6 +108,31 @@ CASES = [
 ]
 
 
+def key_error_mid_pass(mode: str) -> tuple:
+    """A pass whose sign-in worked and whose sync then meets a key that does not open."""
+
+    class Shut:
+        def __init__(self, *_args, **_kwargs):
+            self.members = set()
+
+        def once(self):
+            raise DataError({"error": "The key is shut.", "key_error": "retry_unlock"})
+
+    given, gate.Sync = gate.Sync, Shut
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            g = gate.Gate(dry=True)
+            g.data = types.SimpleNamespace(require=lambda *a: None, access=lambda: None)
+            g.mirror = types.SimpleNamespace(root=pathlib.Path(tmp))
+            g.alone = contextlib.nullcontext
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                code = getattr(g, mode)()
+    finally:
+        gate.Sync = given
+    return code, said.getvalue()
+
+
 def run():
     ok = 0
     for label, subs, record_names, want_order, want_deferred in CASES:
@@ -113,8 +144,17 @@ def run():
         if not good:
             print(f"         order    want {want_order}  got {got_o}")
             print(f"         deferred want {want_deferred}  got {got_d}")
-    print(f"\n{ok}/{len(CASES)} gate cases behaved as specified")
-    return 0 if ok == len(CASES) else 1
+    modes = ("once", "rebuild")
+    for mode in modes:
+        got = key_error_mid_pass(mode)
+        good = got == (4, "! The key is shut.\n  key_error: retry_unlock\n")
+        ok += good
+        print(f"  [{'ok ' if good else 'FAIL'}] a key error during `{mode}` exits 4")
+        if not good:
+            print(f"         got {got}")
+    total = len(CASES) + len(modes)
+    print(f"\n{ok}/{total} gate cases behaved as specified")
+    return 0 if ok == total else 1
 
 
 if __name__ == "__main__":

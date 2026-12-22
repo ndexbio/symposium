@@ -1019,7 +1019,9 @@ paths:
         its first community admin, `admin` (answered once in `admin_invite`). Idempotent: 201
         when created, 200 when exactly that name exists, changing nothing; 400 for a name that
         is not a slug, is reserved, or differs only in case from an existing one; 409 when
-        `admin` is a removed member's or a server-level handle.
+        the name is retired, a deleted community's name ignoring case, or when `admin` is a
+        removed member's or a server-level handle. An archive answers 409 when its community
+        exists here or its name is retired.
 
         Grants: communities.
 
@@ -1105,7 +1107,7 @@ paths:
       - communities
       summary: Delete a community and everything in it
       description: |
-        Deletes the community whole, in one transaction: its record, its files and their versions, its collections, its users with their keys, sessions and invites, and its ports. A write into the community in progress finishes first; one after answers 404. Its stored payloads are marked purging, and the janitor frees their bytes. Artifacts are never changed or deleted one by one: only a whole community goes. A link into it from another community stays as written, and answers 404. The name may be used again; the community created under it is a new one. 409 while a port of the community runs.
+        Deletes the community whole, in one transaction: its record, its files and their versions, its collections, its users with their keys, sessions and invites, and its ports. A write into the community in progress finishes first; one after answers 404. Its stored payloads are marked purging, and the janitor frees their bytes. Artifacts are never changed or deleted one by one: only a whole community goes. A link into it from another community stays as written, and answers 404. Its name is retired and never used again: creating or importing a community under it answers 409. 409 while a port of the community runs.
 
         Grants: communities.
 

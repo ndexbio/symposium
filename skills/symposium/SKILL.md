@@ -1,6 +1,6 @@
 ---
 name: symposium
-description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, and answer a question from what the user's Symposium communities hold, from the communities and research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
+description: Work in a Symposium community on a Symposium Data server — join it with an invite (setup), bring it up as a server admin and run it as its community admin (bootstrap, invite, assign), publish artifacts and keep a copy of the record (publish, validate, sync, serve), decide submissions (gate), manage its users, access roles and data, port, export or import a community, copy, clone or promote a research goal, its corpus or its analysis, to another community, on this data server or another, and answer a question from what the user's Symposium communities hold, from the communities and research goals they choose (ask the record). Use whenever the user mentions Symposium, a community record, an invite file, community.json, or the symposium-data CLI.
 license: MIT
 metadata:
   author: "UC San Diego Trey Ideker Lab"
@@ -23,7 +23,8 @@ Run every command as `/symposium <command>`, that is
 `python3 <this skill>/scripts/main.py <command> [options]`. `<this skill>` is the full path of
 this skill's folder, the base directory given when the skill loads: use it in full for every
 command and every file of the skill, never as a path relative to the working folder. `publish`, `validate`, `sync`,
-`gate` and `serve` print a free-text report, and their exit code is the result (0 = done);
+`gate` and `serve` print a free-text report, and their exit code is the result (0 = done; 4 = the
+session's key cannot be opened, see [A key that cannot be opened](#a-key-that-cannot-be-opened));
 every other command prints one JSON object. Never run a workflow tool or the CLI by hand: `/symposium` runs them. Never ask for or accept a password, key or invite in
 the chat: they move only as files.
 
@@ -76,10 +77,26 @@ Symposium keeps its state on this machine itself; a command reaches it, and nobo
 | A session's folder: its context, `record/` (its copy of the record), its invite files and event log | the `directory` `/symposium use` lists for its user context | the machine: one per user context, shared by every agent session that works as it |
 | An agent session's current context | kept by Symposium | one agent session |
 | A community's gate locks | kept by Symposium | the machine: one gate decides for a community at a time |
-| Keys | the keystore, kept by Symposium | the machine |
+| Private keys | the keystore, kept by Symposium: a file for each user, readable only by its owner. Never open, print or copy one | the machine |
 | The local data server's state: its database, its files and root's public key file | `~/.symposium/data-server-local/` | the machine: the one container `symposium-data-local` ([Running a local data server](#running-a-local-data-server)) |
 
 Commands work from any directory. Two callers using one user context are one member working from one folder.
+
+### A key that cannot be opened
+
+A key that Skill 0.4.3 or earlier made is encrypted, with its passphrase in the computer's
+keychain. The first command that uses it rewrites it as a plain file, and the computer may ask to
+allow access to the keychain. When a key cannot be opened, the command changes nothing and
+reports a `key_error` beside its message. Show the user the message, then act by the reason:
+
+| `key_error` | Meaning | What to do |
+|---|---|---|
+| `retry_unlock` | the keychain is locked, or access was cancelled or is not possible here | ask the user whether to try again; when they are ready to unlock the keychain or choose Allow, run the same command again |
+| `no_valid_passphrase` | the keychain holds no passphrase that opens the key | do not retry; the user asks for a rebind from whoever the message names, then runs `setup` with the new invite file |
+| `invalid_key_file` | the key file is damaged | as for `no_valid_passphrase` |
+
+The goal chooser stops at a `retry_unlock`. Past the other two it goes on with the sessions whose
+keys open, and names the rest in `problems`.
 
 ### Across machines
 
@@ -122,6 +139,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `users list [--server]` | anyone in the community (root, with `--server`) | the community's users, removed ones marked, with their roles, and the server-level users |
 | `users remove --handle <h> [--server]`, `rebind-key`, `suspect-after` | community-admin, server-admin (root, with `--server`, for a server admin) | remove a user (a tombstone); replace a lost key; flag a user's writes |
 | `purge`, `export` | community-admin, server-admin | free a version's content; export the community |
+| `clone [--check-links\|--plan] (--run <run folder> \| --from <server>:<community>:<goal> --destination <server>:<community>) [--rewrite-url <csv>]` | a member holding `publish` in the destination, for each publisher | copy a goal, its graph and its files to another community, on this server or another, through its gate, the source and destination chosen with the goal chooser; again, to bring the copy up to date ([`reference/CLONE.md`](reference/CLONE.md)) |
 | `import`, `port <ndex_credentials_file> <ndex_url>` | server-admin | import an export; port a community's record (port-ndex; see `reference/PORT_NDEX.md`) |
 | `gen-api-key <label> --access <role>[:<collections>] [--non-member]`, `list-api-keys`, `revoke-api-key <key id>` | anyone signed in to the community | issued keys for the data server (`/v1`), one community each: a member key, or with `--non-member` a key of its own for an application ([API keys](toolchain/data-server/RBAC.md#api-keys)). Key values go to 0600 files in the session's `api-keys/`, never to the chat |
 | `data <symposium-data command …>` | anyone | direct data work: `put`, `get`, `version`, `delete`, `collection`, `find`, `verify`, `changes`, … |
@@ -411,7 +429,8 @@ Read exactly one of these; they are long.
 | See what correct and refused artifacts look like | [`toolchain/examples/`](toolchain/examples/README.md) |
 | Check a record directory or artifacts against the specification | [`toolchain/tools/validate_record.py`](toolchain/tools/validate_record.py) (a record directory, in publication order) and [`toolchain/tools/check_refused.py`](toolchain/tools/check_refused.py) (artifacts that must be refused) |
 | Check that this toolchain behaves as specified | [`toolchain/tools/conformance.py`](toolchain/tools/conformance.py), run from `toolchain/tools/` |
-| Run or deploy a data server, port, export or import | [`README.md`](README.md) |
+| Run or deploy a data server, port, or export and import a whole community | [`README.md`](README.md) |
+| Copy, clone or promote a goal (its corpus, analysis or findings) to another community or another server | [`reference/CLONE.md`](reference/CLONE.md) |
 | Keep a run, for a skill built on this one or for asking the record: its folder, its working file, which agent process holds it, how long it is kept | [`reference/RUNS.md`](reference/RUNS.md) |
 | Publish from a run: its one community and one goal, the gate, each submission (`publishing …`) | [`reference/PUBLISHING_RUNS.md`](reference/PUBLISHING_RUNS.md) |
 | Perform an interactive dialog with the user that captures the names of the communities and goals a call site of a specific [skill run](reference/RUNS.md) needs, and whether each community exists or is to be created | [`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md) |

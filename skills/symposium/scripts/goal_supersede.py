@@ -1,14 +1,16 @@
 """`/symposium goal-supersede`: revise or withdraw a research goal by publishing its next version.
 
-    goal-supersede --goal <g> --reason <text> --publisher-handle <h> (--goal-file <new.json> | --withdraw)
+    goal-supersede --goal <g> --reason <text> --publisher-handle <h> [--community <c>]
+                   (--goal-file <new.json> | --withdraw)
 
 reference/GOAL_GRAPH.md, "Superseding a goal", sets it out. The goal's latest version is found in
-the record copy of the publisher's session that holds the goal; the next version carries every
-property of it unchanged but `text`, `title` and `description` (from `--goal-file`, revising),
-`authors` (the publisher), `supersedes` (the latest version) and `supersedes_rationale` (the
-reason, or for a withdrawal `Withdrawn by @<h>: <reason>`), named
-`<h>_principal_<short name>_goal_v<N+1>`. It is submitted with Symposium's `publish` as
-`<community>/<h>`, publishing role `principal`, and the gate decides it as any submission. Nothing
+the record copy of the publisher's session that holds the goal; where several of the publisher's
+communities hold it, `--community` names one, `<community>` or `<host>/<community>`. The next
+version carries every property of it unchanged but `text`, `title` and `description` (from
+`--goal-file`, revising), `authors` (the publisher), `supersedes` (the latest version) and
+`supersedes_rationale` (the reason, or for a withdrawal `Withdrawn by @<h>: <reason>`), named
+`<h>_principal_<short name>_goal_v<N+1>`. It is submitted with Symposium's `publish` in that
+session, publishing role `principal`, and the gate decides it as any submission. Nothing
 is removed from the record. Prints one JSON object; exit 0 when submitted, 1 on a refusal.
 
 Standard library only, Python 3.9+.
@@ -29,9 +31,16 @@ SKILL = Path(__file__).resolve().parents[1]
 TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
 USAGE = (
     "/symposium goal-supersede --goal <g> --reason <text> --publisher-handle <h> "
-    "(--goal-file <new.json> | --withdraw)"
+    "[--community <c>] (--goal-file <new.json> | --withdraw)"
 )
-FLAGS = ("--goal", "--reason", "--publisher-handle", "--goal-file", "--withdraw")
+FLAGS = (
+    "--goal",
+    "--reason",
+    "--publisher-handle",
+    "--community",
+    "--goal-file",
+    "--withdraw",
+)
 #: what a revision may change; every other property is carried from the latest version
 REVISABLE = ("text", "title", "description")
 #: what the next version sets itself, never carried
@@ -62,12 +71,18 @@ class GoalSupersede:
         self.sessions = sessions
         self.symposium = symposium
 
-    def session_holding(self, handle: str, goal: str):
-        """The publisher's session whose record copy, synced, holds the goal."""
-        mine = [s for s in self.sessions.all() if s.handle == handle and s.community]
+    def session_holding(self, handle: str, goal: str, community: str | None):
+        """The publisher's session, in `community` where one is named, whose record copy,
+        synced, holds the goal."""
+        held = (
+            self.sessions.in_community(community) if community else self.sessions.all()
+        )
+        mine = [s for s in held if s.handle == handle and s.community]
         if not mine:
             refuse(
-                f"this machine holds no session of {handle}; `/symposium use` lists the sessions"
+                f"this machine holds no session of {handle}"
+                + (f" in {community}" if community else "")
+                + "; `/symposium use` lists the sessions"
             )
         found = []
         for s in mine:
@@ -81,8 +96,13 @@ class GoalSupersede:
             )
         if len(found) > 1:
             refuse(
-                f"{goal} is in the record of several communities {handle} belongs to",
-                communities=sorted(s.community for s in found),
+                f"{goal} is in the record of several communities {handle} belongs to: ask "
+                "the user which, and pass it as --community",
+                communities=sorted(
+                    f"{s.host}/{s.community}" if s.shared else s.community
+                    for s in found
+                ),
+                user_contexts=sorted(s.user_context() for s in found),
             )
         session = found[0]
         self.symposium(["access", "--user-context", session.user_context()])
@@ -124,7 +144,7 @@ class GoalSupersede:
                 usage=USAGE,
             )
         changes = self.revision(goal_file) if goal_file else {}
-        session = self.session_holding(handle, goal)
+        session = self.session_holding(handle, goal, option(args, "--community"))
         goals = goals_module()
         record = goals.Record(Path(session.directory) / "record")
         if (problem := goals.require_goal(record, goal)) is not None:

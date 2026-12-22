@@ -133,6 +133,25 @@ def key_error_mid_pass(mode: str) -> tuple:
     return code, said.getvalue()
 
 
+def lock_of(server_id: str, community: str, kind: str) -> pathlib.Path:
+    g = gate.Gate(dry=True)
+    g.context = {"server_id": server_id, "community": community, "handle": "keeper"}
+    return g.locks(kind)
+
+
+def locks_by_server() -> bool:
+    """One community name on two data servers: a lock each, held side by side; sessions of
+    one server share theirs."""
+    a, b = "https://a.example.org:1", "https://b.example.org:1"
+    kinds = ("lock", "watch.lock")
+    paths = {lock_of(s, "lab", k) for s in (a, b) for k in kinds}
+    return (
+        len(paths) == 4
+        and {p.parent for p in paths} == {gate.GATE_LOCKS}
+        and lock_of(a, "Lab", "lock") == lock_of(a, "lab", "lock")
+    )
+
+
 def run():
     ok = 0
     for label, subs, record_names, want_order, want_deferred in CASES:
@@ -152,7 +171,13 @@ def run():
         print(f"  [{'ok ' if good else 'FAIL'}] a key error during `{mode}` exits 4")
         if not good:
             print(f"         got {got}")
-    total = len(CASES) + len(modes)
+    good = locks_by_server()
+    ok += good
+    print(
+        f"  [{'ok ' if good else 'FAIL'}] gates of one community name on two servers hold "
+        "their own locks"
+    )
+    total = len(CASES) + len(modes) + 1
     print(f"\n{ok}/{total} gate cases behaved as specified")
     return 0 if ok == total else 1
 

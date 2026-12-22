@@ -289,6 +289,51 @@ def test_start_refuses_a_community_with_no_session_here(publishing, run_dir):
     assert not (run_dir / "publishing.json").exists()
 
 
+def test_a_community_on_two_servers_is_named_with_its_host(
+    home, publishing, sessions, symposium, run_dir, tmp_path
+):
+    """One community name on two data servers: `start` asks for the host, and every later
+    command works in that server's sessions."""
+    member = home / ".symposium" / "member" / COMMUNITY
+    server_level = home / ".symposium" / "admin" / COMMUNITY
+    urls = {"": "http://hosta:8790", "@hostb_8790": "http://hostb:8790"}
+    for folder in (
+        member / "qa_member",
+        member / "qa_reader",
+        server_level / "qa_gate",
+    ):
+        context = json.loads((folder / ".symposium" / "context.json").read_text())
+        for suffix, url in urls.items():
+            on = folder.with_name(folder.name + suffix) / ".symposium"
+            on.mkdir(parents=True, exist_ok=True)
+            (on / "context.json").write_text(
+                json.dumps({**context, "data-server-url": url, "server_id": url})
+            )
+    code, answer = publishing(*START, "--gate-handle", "qa_gate")
+    assert code == 1 and "pass it as --community <host>/<community>" in answer["error"]
+    assert answer["communities"] == [
+        f"hosta:8790/{COMMUNITY}",
+        f"hostb:8790/{COMMUNITY}",
+    ]
+    assert not (run_dir / "publishing.json").exists()
+    start = ("start", "--community", f"hostb:8790/{COMMUNITY}")
+    start = (*start, "--goal-name-property", "short_name", "--gate-handle", "qa_gate")
+    code, answer = publishing(*start)
+    assert code == 0, answer
+    assert answer["publishing"]["community"] == COMMUNITY
+    assert answer["publishing"]["host"] == "hostb:8790"
+    assert publishing(*start)[0] == 0  # again: the same run
+    other = [a.replace("hostb", "hosta") for a in start]
+    assert "a new run" in publishing(*other)[1]["error"].replace("\n", " ")
+    symposium.decide = "wait"
+    code, answer = publishing(
+        "publish", "--publisher-handle", "qa_member", goal_file(tmp_path)
+    )
+    assert f"--user-context hostb:8790/{COMMUNITY}/qa_gate`" in answer["error"]
+    used = {c[c.index("--user-context") + 1] for c in symposium.calls}
+    assert used and all(u.startswith(f"hostb:8790/{COMMUNITY}/") for u in used), used
+
+
 def test_start_refuses_a_taken_short_name(publishing, symposium, run_dir):
     symposium.accept(
         art(

@@ -30,8 +30,8 @@ for goals, `--where skill=<skill>` where the request names one and `--where <k>=
 `goal_filter` property. The data server answers in one call:
 
 - each community where one of those sessions holds the `access` asked, once, with the session to
-  use there (`user_context`): the community's own user where this machine holds one, a
-  server-level session otherwise;
+  use there: the community's own user where this machine holds one, a server-level session
+  otherwise. `capture` gives it as the `user_context` `/symposium use` lists for that session;
 - where the request asks for goals, each community's current goals carrying those properties:
   each goal by its latest version, withdrawn goals left out.
 
@@ -163,7 +163,7 @@ What the dialog captured.
 | `communities` | array of objects | yes when `captured` (empty where zero is allowed and none was chosen) | each community captured, in the order chosen |
 | `communities[].community` | string | yes | the community's name |
 | `communities[].new` | boolean | yes | true when the community is to be created (the user named it) |
-| `communities[].user_context` | string | when `new` is false | the session this machine holds there, exactly as Symposium prints it |
+| `communities[].user_context` | string | when `new` is false | the session this machine holds there, exactly as Symposium prints it: `field_lab/qa_member`, or `127.0.0.1:8790/field_lab/qa_member` where this machine holds that name on two data servers |
 | `communities[].goals_scope` | `"chosen"` \| `"every"` \| `"none"` | yes | the goals listed below; every matching goal; or no goals asked (always `none` for a community to be created) |
 | `communities[].goals` | array of objects | yes (empty unless `goals_scope` is `chosen`) | each goal chosen, all existing |
 | `communities[].goals[].name` | string | yes | the goal's artifact name |

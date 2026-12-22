@@ -18,6 +18,7 @@
  "properties": {
   "skill": {"type": "string", "minLength": 1},
   "community": {"type": "string", "minLength": 1},
+  "host": {"type": "string", "minLength": 1},
   "goal_name_property": {"type": "string", "minLength": 1},
   "goal_short_name_default": {"type": "string", "minLength": 1},
   "gate_handle": {"type": ["string", "null"], "minLength": 1},

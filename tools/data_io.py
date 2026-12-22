@@ -48,9 +48,9 @@ WINDOWS = os.name == "nt"
 # where a session keeps its own watchers' locks (`sync --watch`, `serve`): beside the context,
 # in the session's directory
 LOCKS = Path(".symposium")
-# where a machine keeps each community's gate locks, shared by every session on it that holds
-# `gate` there: `<community>.lock` is held for the length of one pass, and
-# `<community>.watch.lock` by the gate that is watching
+# where a machine keeps the gate locks of each community of each data server, shared by every
+# session on it that holds `gate` there: `<server_id>.<community>.lock` is held for the length of
+# one pass, and `<server_id>.<community>.watch.lock` by the gate that is watching
 GATE_LOCKS = Path.home() / ".symposium" / "gate"
 
 

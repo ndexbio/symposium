@@ -10,8 +10,9 @@
 
 The run is the one this agent process holds (runs.py); its publishing state is
 `<run>/publishing.json`, written only here and checked against reference/publishing_schema.json.
-Every Symposium command run here names its user context, `<community>/<handle>`. Each command
-prints one JSON object; the exit code is 0 when it did what it says, 1 on a refusal, 4 when
+`<c>` is a community, or `<host>/<community>` where this machine holds sessions for a community of
+that name on two data servers. Every Symposium command run here names its session's
+`user_context`. Each command prints one JSON object; the exit code is 0 when it did what it says, 1 on a refusal, 4 when
 the session's key cannot be opened.
 
 Standard library only, Python 3.9+.
@@ -167,19 +168,24 @@ class Publishing:
         return state
 
     # ── sessions ────────────────────────────────────────────────────────────────────────
-    def sessions_in(self, community: str) -> list:
-        return [s for s in self.sessions.all() if s.community == community]
+    def sessions_in(self, state: dict) -> list:
+        """This machine's sessions in the run's community, on the run's data server."""
+        held = self.sessions.in_community(state["community"])
+        if self.sessions.servers_of(held):
+            held = [s for s in held if s.host == state.get("host")]
+        return held
 
-    def holding(self, community: str, handle: str, grant: str, purpose: str):
-        """This machine's session of `handle` in `community`, its access read afresh, holding
-        `grant`; refused otherwise."""
-        session = next(
-            (s for s in self.sessions_in(community) if s.handle == handle), None
-        )
+    def session_of(self, state: dict, handle: str):
+        return next((s for s in self.sessions_in(state) if s.handle == handle), None)
+
+    def holding(self, state: dict, handle: str, grant: str, purpose: str):
+        """This machine's session of `handle` in the run's community, its access read afresh,
+        holding `grant`; refused otherwise."""
+        session = self.session_of(state, handle)
         if session is None:
             self.refuse(
-                f"{purpose}: this machine holds no session of {handle} in {community}; "
-                "`/symposium use` lists the sessions"
+                f"{purpose}: this machine holds no session of {handle} in "
+                f"{state['community']}; `/symposium use` lists the sessions"
             )
         self.symposium(["access", "--user-context", session.user_context()])
         session = self.sessions.at(session.directory) or session
@@ -258,9 +264,11 @@ class Publishing:
         role_types = self.role_types(types_file)
         size_classes = self.size_classes(classes_file)
         existing = self.state()
+        host, _, name_given = community.rpartition("/")
         if existing is not None:
             same = (
-                existing["community"] == community
+                existing["community"] == name_given
+                and host in ("", existing.get("host"))
                 and existing["gate_elsewhere"] == bool(no_gate)
                 and existing["gate_handle"] == (gate_handle or None)
                 and short in (None, existing["goal_short_name_default"])
@@ -274,11 +282,20 @@ class Publishing:
                     "new run"
                 )
             return self.view(existing)
-        readers = self.sessions_in(community)
+        readers = self.sessions.in_community(community)
         if not readers:
             self.refuse(f"no session is established for {community} on this machine")
+        if servers := self.sessions.servers_of(readers):
+            self.refuse(
+                f"{community} is on more than one data server: ask the user which, and pass "
+                "it as --community <host>/<community>",
+                communities=servers,
+            )
+        place = {"community": name_given}
+        if readers[0].host:
+            place["host"] = readers[0].host
         if gate_handle:
-            self.holding(community, gate_handle, "gate", "--gate-handle")
+            self.holding(place, gate_handle, "gate", "--gate-handle")
         name = short or self.runs.read(self.folder)["short_name"]
         if not SHORT_NAME.fullmatch(name):
             self.refuse(
@@ -308,7 +325,7 @@ class Publishing:
             )
         state = {
             "skill": self.skill,
-            "community": community,
+            **place,
             "goal_name_property": prop,
             "goal_short_name_default": name,
             "gate_handle": gate_handle or None,
@@ -342,9 +359,7 @@ class Publishing:
             )
         if step != "open_goal" and is_goal:
             self.refuse("the run has its goal: a second ResearchGoal is refused")
-        publisher = self.holding(
-            state["community"], handle, "publish", "--publisher-handle"
-        )
+        publisher = self.holding(state, handle, "publish", "--publisher-handle")
         short = state["goal_short_name_default"]
         if f"_{short}_" not in f"_{name}_":
             self.refuse(
@@ -514,9 +529,7 @@ class Publishing:
             doc["artifact"]["name"]
         except (OSError, ValueError, KeyError, TypeError) as e:
             self.refuse(f"{file} is not an artifact file ({e})")
-        publisher = self.holding(
-            state["community"], handle, "read", "--publisher-handle"
-        )
+        publisher = self.holding(state, handle, "read", "--publisher-handle")
         context = publisher.user_context()
         self.symposium(["sync", "--user-context", context])
         _, moves = self.sized(state, doc, publisher, context, False, file)
@@ -561,11 +574,13 @@ class Publishing:
                     **self.view(state),
                 }
             if self.clock() >= deadline:
+                keeper = self.session_of(state, state["gate_handle"])
                 gate = (
                     "the gate runs on another host"
                     if state["gate_elsewhere"]
                     else "`/symposium gate --watch --user-context "
-                    f"{state['community']}/{state['gate_handle']}` must be running"
+                    f"{keeper.user_context() if keeper else state['gate_handle']}` "
+                    "must be running"
                 )
                 self.refuse(
                     f"no decision on {name} within {WAIT_SECONDS} seconds: {gate}; run the "
@@ -655,18 +670,12 @@ class Publishing:
             self.refuse("finish follows ready: activate the active step first")
         if not handle:
             self.refuse("finish takes --publisher-handle <h>")
-        context = next(
-            (
-                s.user_context()
-                for s in self.sessions_in(state["community"])
-                if s.handle == handle
-            ),
-            None,
-        )
-        if context is None:
+        session = self.session_of(state, handle)
+        if session is None:
             self.refuse(
                 f"this machine holds no session of {handle} in {state['community']}"
             )
+        context = session.user_context()
         self.symposium(["sync", "--user-context", context])
         code, report = self.symposium(
             [
@@ -684,9 +693,6 @@ class Publishing:
         state = {**state, "finished": True, "active_step": "finished"}
         self.save(state)
         # a goal withdrawn while the run published: the run carried on, and says so
-        session = next(
-            s for s in self.sessions_in(state["community"]) if s.handle == handle
-        )
         record = one_goal_checker().Record(Path(session.directory) / "record")
         withdrawn = record.withdrawal(state["published_goal_name"])
         return {**self.view(state), **({"withdrawn": withdrawn} if withdrawn else {})}

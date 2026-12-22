@@ -470,10 +470,15 @@ class GoalChooser:
             with ThreadPoolExecutor(min(len(groups), MAX_PARALLEL)) as pool:
                 answers = list(pool.map(read, groups.items()))
         model, problems = [], []
-        for (url, _), (code, answer) in zip(groups, answers):
+        for ((url, _), held), (code, answer) in zip(groups.items(), answers):
             if code == 0 and isinstance(answer, dict):
                 host = urlsplit(url).netloc
-                model += [{"host": host, **c} for c in answer.get("communities", [])]
+                # the server names a session as it was sent; the machine, by its user_context
+                names = {f"{s.community}/{s.handle}": s.user_context() for s in held}
+                model += [
+                    {"host": host, **c, "user_context": names[c["user_context"]]}
+                    for c in answer.get("communities", [])
+                ]
                 # one key can serve many sessions: each thing to do is said once
                 for unusable in answer.get("unusable_keys", []):
                     if unusable["error"] not in problems:

@@ -13,7 +13,8 @@ the `symposium-data` CLI. What a person may run follows from their access roles
                                            server admins: a session for an existing community
                                            (--handle: which server-level user, when this machine
                                            holds several)
-    use [<community>] <handle>             choose this agent session's current session; alone,
+    use [<community>] <handle> | use <user_context>
+                                           choose this agent session's current session; alone,
                                            list every session on this machine, each with the
                                            `user_context` that names it
     agent-session [<pid>]                  this agent session: its agent process's PID and start
@@ -73,7 +74,8 @@ code is the result (0 = done); every other command prints one JSON object. Any c
 works in a session this machine holds takes `--user-context <user_context>` and works in the
 one it names (a `user_context` from `use`). Every command names
 the session it worked in: a `session` key in its JSON object, or a first line
-`session: <community>/<handle>` before its free text, which then streams through as it comes.
+`session: <community>/<handle>` before its free text, which then streams through as it comes;
+where this machine holds that name on two data servers, the server's host comes first.
 
 Every command runs in its session's directory, which the skill keeps under ~/.symposium/
 (sessions.py): `setup`, `bootstrap`, `use-community`, `import` and `admin-config` name theirs,
@@ -94,8 +96,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import goal_chooser
@@ -105,6 +105,7 @@ import runs
 from long_running import LongRunning
 from runtime import Runtime, RuntimeUnavailable
 from sessions import SessionError, Sessions
+from sessions import server_status as read_status
 
 SKILL = Path(__file__).resolve().parents[1]
 # Installed from the bundle, the toolchain sits inside the skill; in a checkout (the test
@@ -256,17 +257,10 @@ def server_status(rest: list) -> tuple | None:
     url = Sessions.option(rest[1:], "--data-server-url")
     if url is None:
         return None
-    url = url.rstrip("/")
     try:
-        with urllib.request.urlopen(url + "/v1/status", timeout=30) as response:
-            return 0, json.loads(response.read())
-    except urllib.error.HTTPError as e:
-        if e.code == 503:  # a dependency is down: the body still says which
-            return 0, json.loads(e.read())
-        reason = f"HTTP {e.code}"
-    except (urllib.error.URLError, ValueError) as e:
-        reason = getattr(e, "reason", e)
-    return 1, {"error": f"the data server at {url} does not answer: {reason}"}
+        return 0, read_status(url.rstrip("/"))
+    except SessionError as e:
+        return 1, e.report
 
 
 def server_eligible(rest: list) -> int | None:
@@ -403,8 +397,8 @@ def main(argv=None) -> int:
             print(json.dumps(refused))
             return 1
     if command == "use-community":
-        url = server_url(sessions, Sessions.option(rest, "--handle"))
-        if url is None:
+        wide = sessions.server_wide(Sessions.option(rest, "--handle") or "")
+        if wide is None or not wide.data_server_url:
             print(
                 json.dumps(
                     {
@@ -415,7 +409,7 @@ def main(argv=None) -> int:
                 )
             )
             return 1
-        rest = [*rest, "--data-server-url", url]
+        rest = [*rest, "--data-server-url", wide.data_server_url]
     process = command_line(command, rest, cli)
     if command in FREE_TEXT:
         # the session first; the report then streams through, each line as it is printed
@@ -441,18 +435,6 @@ def main(argv=None) -> int:
             session = made
     print(named(result.stdout, session), end="")
     return result.returncode
-
-
-def server_url(sessions: Sessions, handle: str | None) -> str | None:
-    """The data server of the server-level user's server-wide session, for `use-community`;
-    None when this machine holds no such session."""
-    if not handle:
-        return None
-    context = sessions.server_session(handle) / ".symposium" / "context.json"
-    try:
-        return json.loads(context.read_text())["data-server-url"]
-    except (OSError, ValueError, KeyError):
-        return None
 
 
 def keeps_running(command: str, rest: list) -> bool:

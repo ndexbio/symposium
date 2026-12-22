@@ -46,15 +46,15 @@ Read this before running commands side by side: from several agents, from sub-ag
 
 **Agent session.** One agent session is one agent process: the long-lived process that starts the shell each `/symposium` command runs in. Everything that process starts, its sub-agents included, is the same agent session. `/symposium agent-session` reports it as `pid` and `started`; `/symposium agent-session <pid>` reports that process's `started` and whether it is `running`. A skill built on this one keys its own per-session state on those two values. [`reference/RUNS.md`](reference/RUNS.md) sets out how a run is kept, by a skill built on this one or by Symposium itself, with the `run` commands.
 
-**User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one. `/symposium use` alone lists every user context on the machine, each with its roles, its folder (`directory`), whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else. A session's folder is the `directory` `use` gives for it, and a command opens only the folder of the user context it works as.
+**User context.** A user context is one session this machine holds: one user, in one community or, for a server-level user, server-wide. It is named `<community>/<handle>`, or `<handle>` alone for a server-wide one, with its data server's host first (`<host>/<community>/<handle>`, or `<host>/admin/<handle>` server-wide) where this machine holds that name on two data servers. `/symposium use` alone lists every user context on the machine, each with its roles, its folder (`directory`), whether it is `current`, and `user_context`, the exact value that names it. That listing is the whole set: take a value from it, and from nowhere else. A session's folder is the `directory` `use` gives for it, and a command opens only the folder of the user context it works as.
 
 **Which user context a command works in.**
 
-1. The one its `--user-context <user_context>` names. The option decides for that one command, whatever `use` chose, and leaves the current context as it is. A value this machine holds no session for is refused, and the refusal lists every value it does hold.
-2. Otherwise the agent session's **current context**: the one `/symposium use <community> <handle>` chose (`/symposium use <handle>` for a server-wide one), or the one `setup`, `bootstrap` or `use-community` last made.
+1. The one its `--user-context <user_context>` names. The option decides for that one command, whatever `use` chose, and leaves the current context as it is. A value this machine holds no session for is refused, and the refusal lists every value it does hold; so is a value without its host that fits sessions on two data servers, and the refusal lists both.
+2. Otherwise the agent session's **current context**: the one `/symposium use <community> <handle>` chose (`/symposium use <handle>` for a server-wide one, or `/symposium use <user_context>` for any), or the one `setup`, `bootstrap` or `use-community` last made.
 3. Otherwise the machine's only one. A machine holding several asks for a choice.
 
-Every command names the session it worked in: `session` in its JSON, or a first line `session: <community>/<handle>`. Read it to confirm a command ran as the member you meant.
+Every command names the session it worked in: `session` in its JSON, or a first line `session: <community>/<handle>`, with the host first where the `user_context` has it. Read it to confirm a command ran as the member you meant.
 
 **The net rule.** Any number of agent sessions run side by side on one machine, each with its own current context. Any command runs as another user context with `--user-context`, so one agent session works as several members at once.
 
@@ -64,7 +64,7 @@ Every command names the session it worked in: `session` in its JSON, or a first 
 | One agent session, several members at once, sub-agents included | every command names its member with `--user-context`; a `use` by one sub-agent changes the current context for all of them |
 | One member used by two callers at once | each artifact name is used once, and a taken name is refused; each caller reads the decision on its own submission by artifact name: accepted, it is in the copy after `sync`; rejected, it is in `sync --replies` |
 | A gate watching while members publish | any user context holding the `gate` grant watches: a community admin or a gate-keeper |
-| Several `gate --watch` for one community on one machine | one decides, the rest stand by, and a standby watches when the decider ends |
+| Several `gate --watch` for one community of a data server on one machine | one decides, the rest stand by, and a standby watches when the decider ends |
 | Several `sync --watch` under one user context | one runs, the rest stand by, and a standby watches when it ends |
 | Citing another artifact | publish it after the gate has accepted the one it cites |
 
@@ -76,7 +76,7 @@ Symposium keeps its state on this machine itself; a command reaches it, and nobo
 |---|---|---|
 | A session's folder: its context, `record/` (its copy of the record), its invite files and event log | the `directory` `/symposium use` lists for its user context | the machine: one per user context, shared by every agent session that works as it |
 | An agent session's current context | kept by Symposium | one agent session |
-| A community's gate locks | kept by Symposium | the machine: one gate decides for a community at a time |
+| A community's gate locks | kept by Symposium | the machine: one gate decides for a community of a data server at a time |
 | Private keys | the keystore, kept by Symposium: a file for each user, readable only by its owner. Never open, print or copy one | the machine |
 | The local data server's state: its database, its files and root's public key file | `~/.symposium/data-server-local/` | the machine: the one container `symposium-data-local` ([Running a local data server](#running-a-local-data-server)) |
 
@@ -107,7 +107,7 @@ Parallel use is supported on one machine. The skill neither coordinates nor dete
 | Members publishing to one community, each from its own machine | yes | each submission is its own file on the server, and the gate decides them in order |
 | Reading and syncing one community from many machines | yes | each machine keeps its own copy |
 | One member's handle set up on two machines, both publishing | yes | the server treats them as one member; keep artifact names distinct |
-| The gate for one community running on two machines at once | **no** | each machine's gate decides alone: a submission can be rejected by one and accepted by the other, and a rejection sent twice. Run a community's gate from one machine; the runbook's hand-over moves it to another |
+| The gate for one community of a data server running on two machines at once | **no** | each machine's gate decides alone: a submission can be rejected by one and accepted by the other, and a rejection sent twice. Run a community's gate from one machine; the runbook's hand-over moves it to another |
 | A gate standing by on another machine | **no** | standing by works through a lock on one machine; a gate started on another decides at once |
 | Symposium's state on this machine, on a drive shared between machines | **no** | its locks and its agent-session records are one machine's |
 
@@ -121,7 +121,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `admin-config --handle <h> --data-server-url <url> [--new-key]` | root | make or reuse root's key, print where to place it, and set up root's server-wide session |
 | `bootstrap --community-file <file> [--handle <h>]` | server-admin | create the community with its first community admin; write invite files |
 | `use-community <community> [--handle <h>]` | server-admin | a session for an existing community |
-| `use [[<community>] <handle>]` | anyone | make that session this agent session's current one; alone, list every session on the machine, each with its `user_context` |
+| `use [[<community>] <handle>]`, `use <user_context>` | anyone | make that session this agent session's current one; alone, list every session on the machine, each with its `user_context` |
 | `agent-session [<pid>]` | anyone | this agent session's `pid` and `started`; with a PID, that process's, and whether it is `running` |
 | `run <start\|current\|list\|resume\|finish\|remove\|prune> --skill <skill> …` | a skill built on this one, or Symposium itself for asking the record | that skill's runs on this machine: start or take up a run, `--pool` for a scratch run, which agent process holds it, how long it is kept ([`reference/RUNS.md`](reference/RUNS.md)) |
 | `goal-chooser <capture\|page\|response\|graph> --skill <skill> --call-site <call site>` | a skill built on this one, or Symposium itself for asking the record | check a call site's saved request and print the first page of what its dialog offers; print another page (`page --at <key>`), or one community's goals (`page --community <host>/<community>`); print the saved response; print the input set of one or more read call sites, every community captured synced first (`graph`) ([`reference/GOAL_CHOOSER.md`](reference/GOAL_CHOOSER.md)) |
@@ -132,7 +132,7 @@ The "Usually run by" column names the role that typically runs each command; wha
 | `sync [--watch [--take-over]\|--messages\|--replies]` | anyone in the community | bring the session's `record/`, its copy of the record, up to date; list the gate's replies to you, and each Message whose `recipients` include you (`message for you from @<sender>: <title> (@<name>)`), once; `--messages` lists every Message to you again, and `--replies` every reply from the gate with the artifact it is about, newest first, new ones marked; `--watch` keeps running (see below) |
 | `gate [--dry-run\|--verify\|--rebuild\|--watch [--take-over]]` | community-admin, gate-keeper | accept or reject the submissions waiting in `inbox`; `--verify` compares the session's `record/` with the record, `--rebuild` rebuilds the gate's caches from the server, `--watch` runs a pass every `SYMPOSIUM_POLL` seconds (default 30) and keeps running (see below) |
 | `goals [--where <property>=<value> …] [--versions]`, `graph --goal <name> … [--type <type>] [--versions]`, `provenance --artifact <name>`, `check-goal --goal <name>` | anyone in the community | read goals and their graphs from the session's `record/`: the goals by their latest versions, filtered by property, withdrawn goals left out; the artifacts a goal owns and cites, over every version of the goal; how one artifact was made; whether a goal keeps the one-goal rule for runs; every version with `--versions`. Nothing is written ([`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md)) |
-| `goal-supersede --goal <g> --reason <text> --publisher-handle <h> (--goal-file <new.json> \| --withdraw)` | a member holding `publish` | revise a goal's wording, or withdraw it, by publishing its next version through the gate; nothing is removed ([`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal") |
+| `goal-supersede --goal <g> --reason <text> --publisher-handle <h> [--community <c>] (--goal-file <new.json> \| --withdraw)` | a member holding `publish` | revise a goal's wording, or withdraw it, by publishing its next version through the gate; nothing is removed ([`reference/GOAL_GRAPH.md`](reference/GOAL_GRAPH.md), "Superseding a goal") |
 | `serve [<record dir>] [--port N]` | anyone | browse the session's `record/` (or the record directory given) at `http://localhost:8760`, titled with the session's community and rebuilt as it changes; its Goals page shows each current goal and, clicked, the goal's graph; keeps running (see below) |
 | `invite --handle <h> --access <role>[:<collections>] [--community <c>] --out <file>`, `invite list --out-dir <dir>` | community-admin, server-admin (root for `server-admin`) | an invite file; the server gives the roles stored with it when the person joins; every pending invite written again. From a server-wide session, `--community` names the community a community role invites into |
 | `assign`, `unassign` `(--handle <h> \| --api-key <id>) --access <role>[:<collections>]` | community-admin; an owner, for `community-observer` on its own collections | add or remove access roles, or some collections of one |
@@ -158,7 +158,7 @@ with no time limit of its own. For each one:
   sessions stop them after 30 minutes by default). A restart is safe: it resumes where the last
   run left off, so nothing is missed and nothing is decided twice.
 - **Start one whenever you need one; the command keeps exactly one working.** A `gate --watch`
-  started while another gate watches the community on this machine, under any user context,
+  started while another gate watches the same data server's community on this machine, under any user context,
   stands by: it prints which gate is watching, decides nothing, and watches from the moment
   that one ends. A `sync --watch` does the same within its user context. So a watcher someone
   else started is left running, and yours is ready behind it. `--watch --take-over` stops the
@@ -411,7 +411,7 @@ agent> /symposium sync --replies --user-context <community_name>/<handle_one>
 
 A **publishing role** limits which Artifact types a session may publish. It is not a Member and not an access role: one account operates in different publishing roles in different sessions, and every Artifact is attributed to the Member either way. Roles are governance, which the specification deliberately declines to define, so they live in the tooling and never appear in the record. The limit is self-imposed — the gate has no basis to reject a conformant Artifact for being out of role, and does not try.
 
-The symposium skill and data server equally support multiple communities concurrently. In the agent prompt, `/symposium use <community name> <your handle>` chooses which one the agent session works in, and every command after it works there, until the next `use`; `--user-context` on a command names another for that command ([Agent runtime](#agent-runtime)). `/symposium use` alone lists them all; the names are also in your invite file's name, `<community_name>-<your_handle_name>.invite`. On the data server, a server admin defines each community with `/symposium bootstrap --community-file <community_file>.json`, which creates it with the name and first community admin the file gives.
+The symposium skill and data server equally support multiple communities concurrently. In the agent prompt, `/symposium use <community name> <your handle>` chooses which one the agent session works in (`/symposium use <user_context>` where two data servers hold the name), and every command after it works there, until the next `use`; `--user-context` on a command names another for that command ([Agent runtime](#agent-runtime)). `/symposium use` alone lists them all; the names are also in your invite file's name, `<community_name>-<your_handle_name>.invite`. On the data server, a server admin defines each community with `/symposium bootstrap --community-file <community_file>.json`, which creates it with the name and first community admin the file gives.
 
 ## What to read for the task in front of you
 

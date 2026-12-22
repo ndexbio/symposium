@@ -5,6 +5,7 @@ record copy built here, and a stand-in for the /symposium commands it runs (sync
 publish)."""
 
 import json
+import shutil
 import sys
 
 import pytest
@@ -219,6 +220,56 @@ def test_revising_builds_the_next_version_from_the_latest(
     }
     findings = validate(candidate, docs, {"qa_member", "qa_other"})
     assert passed(findings), findings
+
+
+@pytest.mark.parametrize("two_servers", [False, True])
+def test_a_goal_in_two_communities_is_superseded_in_the_one_named(
+    home, sessions, symposium, two_servers
+):
+    """A cloned goal: the same name and publisher in two communities of one data server, or in
+    one community name on two."""
+    base_record(home)
+    root = home / ".symposium" / "member"
+    source = root / COMMUNITY / "qa_member"
+    urls = [
+        "http://hosta:8790",
+        "http://hostb:8790" if two_servers else "http://hosta:8790",
+    ]
+    copy = (
+        root / COMMUNITY / "qa_member@hostb_8790"
+        if two_servers
+        else root / "copy_lab" / "qa_member"
+    )
+    shutil.copytree(source, copy)
+    for folder, url in zip((source, copy), urls):
+        path = folder / ".symposium" / "context.json"
+        context = {**json.loads(path.read_text()), "data-server-url": url}
+        context.update(server_id=url, community=COMMUNITY)
+        if folder == copy and not two_servers:
+            context.update(community="copy_lab", home="copy_lab")
+        path.write_text(json.dumps(context))
+    named = (
+        [f"hosta:8790/{COMMUNITY}", f"hostb:8790/{COMMUNITY}"]
+        if two_servers
+        else ["copy_lab", COMMUNITY]
+    )
+    argv = ["--goal", G2, "--reason", "Done.", "--publisher-handle", "qa_member"]
+    code, answer = run(sessions, symposium, *argv, "--withdraw")
+    assert code == 1 and "pass it as --community" in answer["error"]
+    assert answer["communities"] == named
+    assert answer["user_contexts"] == [f"{c}/qa_member" for c in named]
+    assert symposium.published == []
+    for community in named:
+        code, answer = run(
+            sessions, symposium, *argv, "--withdraw", "--community", community
+        )
+        assert code == 0, answer
+        publish = [c for c in symposium.calls if c[0] == "publish"][-1]
+        assert publish[2] == f"{community}/qa_member"
+    code, answer = run(
+        sessions, symposium, *argv, "--withdraw", "--community", "nowhere"
+    )
+    assert code == 1 and "no session of qa_member in nowhere" in answer["error"]
 
 
 def test_withdrawing_writes_the_marker_exactly(home, sessions, symposium):
@@ -473,6 +524,10 @@ def test_skill_md_routes_revising_and_withdrawing_a_goal():
     assert "Revise or supersede a research goal" in SKILL_DOC
     assert "Withdraw, retire, stop, delete or remove a research goal" in SKILL_DOC
     assert "goal-supersede" in SKILL_DOC
+    graph_doc = REPO / "skills" / "symposium" / "reference" / "GOAL_GRAPH.md"
+    assert "[--community <c>]" in SKILL_DOC
+    assert "[--community <c>]" in graph_doc.read_text()
+    assert "[--community <c>]" in command([])[1]["usage"]
 
 
 @pytest.mark.parametrize("reason", ["retry_unlock", "no_valid_passphrase"])

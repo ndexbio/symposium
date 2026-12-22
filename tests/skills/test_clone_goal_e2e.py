@@ -8,10 +8,12 @@ holds a URL to another goal's artifact and a broken URL; and mia, a third member
 `authors`, who publishes nothing. Preflight stops on each member a destination lacks before
 anything is written. A destination holding every member takes the clone; after a source
 supersession and a changed rewrite, a second clone supersedes exactly those copies; a third
-publishes nothing."""
+publishes nothing. A second data server holds a `lab` of its own: the goal is cloned from one to
+the other, by the same publishers, from the one operator machine."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import signal
 import subprocess
@@ -19,10 +21,10 @@ import sys
 from pathlib import Path
 
 import pytest
-from harness import MAX_WAIT, Output
+from harness import MAX_WAIT, TEST_ENV, Output, Server
 from skills.test_clone_goal import art, data_doc, goal_doc, note_doc
 from skills.test_delegation_e2e import community, gate, member, server_admin
-from suite import ROOT, SKILL, Actor
+from suite import ROOT, SKILL, Actor, place_root_key
 
 G = "lyra_principal_panel_goal_v1"
 OTHER_GOAL = "lyra_principal_other_goal_v1"
@@ -54,6 +56,48 @@ def root(people, server) -> Actor:
     root = people(ROOT)
     root.ok("admin-config", "--handle", ROOT, "--data-server-url", server.url)
     return root
+
+
+def host(server) -> str:
+    return server.url.partition("://")[2]
+
+
+@pytest.fixture
+def second(lab, root):
+    """A second data server, brought up by the same root on the same machine, with ana its
+    server admin too."""
+    server = Server(TEST_ENV)
+    try:
+        server.start()
+        configure = ("admin-config", "--handle", ROOT, "--data-server-url")
+        config = root.ok(*configure, server.url)
+        place_root_key(server, Path(config["public_key_file"]), config["fingerprint"])
+        root.ok(*configure, server.url)  # where it answers since the restart
+        root.ok("use", f"{host(server)}/admin/{ROOT}")
+        lab[1].join(root.invite("ana", "server-admin"))
+        yield server
+    finally:
+        server.remove()
+
+
+@contextlib.contextmanager
+def gate_watching(steward):
+    """The community admin's gate, deciding for as long as the block runs."""
+    watching = subprocess.Popen(
+        [sys.executable, str(SKILL), "gate", "--watch"],
+        cwd=steward.work,
+        env={**steward.env, "SYMPOSIUM_POLL": "1"},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    output = Output(watching.stdout)
+    try:
+        yield
+    finally:
+        watching.send_signal(signal.SIGINT)
+        watching.wait(MAX_WAIT)
+        output.end()
 
 
 def artifact_file(actor, doc: dict) -> Path:
@@ -99,9 +143,12 @@ def clone(operator, *args) -> tuple[int, str, str]:
     return result.returncode, result.stdout, result.stderr
 
 
-def chosen_run(operator, source: str, goal: str, destination: str) -> Path:
+def chosen_run(
+    operator, source: str, goal: str, destination: str, hosts=(None, None)
+) -> Path:
     """A run folder holding both clone call sites, captured against the server and answered
-    as the dialog answers them: each response written from the item the user picks."""
+    as the dialog answers them: each response written from the item the user picks, on the
+    data server `hosts` names for that side where the machine reaches two."""
     folder = operator.work / "run"
     folder.mkdir(exist_ok=True)
     picks = {
@@ -116,7 +163,11 @@ def chosen_run(operator, source: str, goal: str, destination: str) -> Path:
                 "goals_per_community": "exactly_one",
                 "user_provided": {},
             },
-            lambda i: i["community"] == source and i.get("goal") == goal,
+            lambda i: (
+                i["community"] == source
+                and i.get("goal") == goal
+                and hosts[0] in (None, i["host"])
+            ),
         ),
         "symposium.clone.destination": (
             {
@@ -128,7 +179,7 @@ def chosen_run(operator, source: str, goal: str, destination: str) -> Path:
                 "goals_per_community": "none",
                 "user_provided": {},
             },
-            lambda i: i["community"] == destination,
+            lambda i: i["community"] == destination and hosts[1] in (None, i["host"]),
         ),
     }
     for site, (request, wanted) in picks.items():
@@ -181,7 +232,7 @@ def output_doc(server, text: str, name=OUTPUT, **header) -> dict:
         "Data",
         "lyra",
         title="The panel's scores",
-        authors=["lyra", "mia"],
+        authors=["lyra", "mia", "ana"],  # ana is a server admin
         description=f"The scores the analysis produced. {text}",
         produced_by=f"@{ANALYSIS}",
         serves_goals=[f"@{G}"],
@@ -219,7 +270,7 @@ def lab(server, root, people):
         "lyra",
         title="Scoring the panel",
         authors=["lyra", "mia"],
-        description="Scores the merged panel.",
+        description="Scores the merged panel, processed in the lab.",
         procedure=f"Rank the rows of [the merged panel](@{AB}) by score.",
         inputs=[f"@{AB}"],
         serves_goals=[f"@{G}"],
@@ -277,8 +328,8 @@ CASES = {
     ),
     "author": (
         lambda s, op, people: publishers_join(s, op),
-        "| mia |",
-        "an invite from the destination's community admin |",
+        "| mia | community user |",
+        "an invite from the destination's community admin (`community-observer:`)",
     ),
 }
 
@@ -348,16 +399,7 @@ def test_a_destination_holding_every_member_takes_the_clone_and_its_updates(
     )
     untouched(steward)
 
-    watching = subprocess.Popen(
-        [sys.executable, str(SKILL), "gate", "--watch"],
-        cwd=steward.work,
-        env={**steward.env, "SYMPOSIUM_POLL": "1"},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    output = Output(watching.stdout)
-    try:
+    with gate_watching(steward):
         # 2. the clone, from the goal chooser's choices: every copy under its source name,
         # by its source publisher
         run = chosen_run(operator, "lab", G, "d_match")
@@ -376,6 +418,9 @@ def test_a_destination_holding_every_member_takes_the_clone_and_its_updates(
         assert copies[AB]["artifact"]["supersedes"] == [f"@{A}", f"@{B}"]
         assert other_url in copies[OUTPUT]["artifact"]["description"]
         assert fixed in copies[OUTPUT]["artifact"]["description"]
+        # members of both kinds went through the gate, and text naming `lab` is kept
+        assert copies[OUTPUT]["artifact"]["authors"] == ["lyra", "mia", "ana"]
+        assert "processed in the lab" in copies[ANALYSIS]["artifact"]["description"]
 
         # 3. the source supersedes its output, and the user points the other goal's URL
         # somewhere new: exactly the output's copy is superseded, once
@@ -404,10 +449,87 @@ def test_a_destination_holding_every_member_takes_the_clone_and_its_updates(
         code, out, err = clone(operator, "--rewrite-url", confirmed, *args)
         assert code == 0 and "published:      0 of 0" in out, out + err
         assert len(names(steward, "record")) == 7
-    finally:
-        watching.send_signal(signal.SIGINT)
-        watching.wait(MAX_WAIT)
-        output.end()
+
+
+def test_the_advice_for_an_author_is_enough(lab, people):
+    """The access the stop table names for an absent author, once set up, passes preflight."""
+    server, operator = lab[0], lab[2]
+    steward = destination(lab, people, "d_advice")
+    publishers_join(steward, operator)
+    args = ["--check-links", "--from", f"{server.url}:lab:{G}"]
+    args += ["--destination", f"{server.url}:d_advice"]
+    code, _, err = clone(operator, *args)
+    assert code == 1 and "| mia |" in err and "(`community-observer:`)" in err, err
+    member(steward, people, "mia", "community-observer:")
+    code, _, err = clone(operator, *args)
+    assert code == 0 and "members:" not in err, err
+
+
+def test_a_goal_is_cloned_to_the_same_name_on_another_server(lab, second, people):
+    server, ana, operator, _, other_url, broken = lab
+    steward = community(second, ana, people, "lab", "s_two")
+    publishers_join(steward, operator)
+    member(steward, people, "mia")
+    here, there = f"{host(server)}/lab/lyra", f"{host(second)}/lab/lyra"
+    held = {s["user_context"]: s for s in operator.ok("use")["sessions"]}
+    assert {here, there} <= set(held) and "lab/lyra" not in held
+    code, refused = operator.run("access", "--user-context", "lab/lyra")
+    assert code == 1 and "holds 2 sessions for lyra in lab" in refused["error"]
+
+    fixed = f"{second.url}/v1/communities/lab/artifacts/{OUTPUT}"
+    confirmed = operator.work / "clone-links.csv"
+    confirmed.write_text(
+        f"original_url,proposed_url\n{other_url},{other_url}\n{broken},{fixed}\n"
+    )
+    run = chosen_run(operator, "lab", G, "lab", (host(server), host(second)))
+    with gate_watching(steward):
+        code, out, err = clone(operator, "--rewrite-url", confirmed, "--run", run)
+    assert code == 0, out + err
+    assert "published:      6 of 6" in out and "second plan:    all skips" in out, out
+    assert "files verified: 2/2" in out, out
+
+    # the source session is as it was: its own folder, synced from the first server
+    source, copies = record_copy(operator, here), record_copy(operator, there)
+    assert OTHER in source and OTHER not in copies
+    assert {n for n in copies if not n.startswith(".")} == {
+        A,
+        B,
+        AB,
+        ANALYSIS,
+        OUTPUT,
+        G,
+    }
+    for name in (A, B, AB, ANALYSIS, OUTPUT, G):
+        copy = copies[name]
+        for key in ("type", "published_by", "authors", "title"):
+            assert copy["artifact"].get(key) == source[name]["artifact"].get(key), name
+    assert (
+        copies[ANALYSIS]["artifact"]["description"]
+        == (source[ANALYSIS]["artifact"]["description"])
+    )
+
+
+def test_a_publisher_who_administers_the_other_server_is_blocked(
+    lab, second, root, people
+):
+    server, ana, operator = lab[:3]
+    server_admin(root, people, "vega")
+    steward = community(second, ana, people, "pub", "s_two")
+    operator.join(steward.invite("lyra", "community-member:*"))
+    member(steward, people, "mia")
+    args = ["--from", f"{server.url}:lab:{G}", "--destination", f"{second.url}:pub"]
+    for mode in (["--check-links"], ["--plan"], []):
+        code, out, err = clone(operator, *mode, *args)
+        assert code == 1 and out == "", out + err
+        [row] = [line for line in err.splitlines() if line.startswith("| vega |")]
+        assert "a server-level user there" in row and "invite" not in row, row
+    untouched(steward)
+    # what the row says: the server gives this handle no community account
+    code, refused = steward.run(
+        "invite", "--handle", "vega", "--access", "community-member:*",
+        "--out", steward.work / "vega.invite",
+    )  # fmt: skip
+    assert code != 0 and "vega" in refused["error"], refused
 
 
 def record_copy(operator, ctx: str) -> dict:

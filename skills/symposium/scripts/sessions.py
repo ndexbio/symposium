@@ -1,7 +1,7 @@
 """The skill's sessions: where each agent session's state lives, and which session a
 command works in. Nobody creates or enters a session directory; the skill keeps them under
-`~/.symposium/`, beside the keystore, one folder per community and user (`admin`, the one name
-no community may take, holds the server-wide sessions):
+`~/.symposium/`, beside the keystore, one folder per data server, community and user (`admin`,
+the one name no community may take, holds the server-wide sessions):
 
     ~/.symposium/admin/admin/<handle>/           a server-level user's server-wide session
                                                  (admin-config for root, with root's public key
@@ -12,11 +12,17 @@ no community may take, holds the server-wide sessions):
                                                  invite)
     ~/.symposium/current/<pid>.json              each agent session's current session
 
+A session is one user, in one community or server-wide, on one data server: the server its
+context's `data-server-url` or `server_id` names. Where `<handle>/` already holds the session of
+another data server, the folder is `<handle>@<host>/`, the host and port of the server's URL with
+`:` written `_`.
+
 Beside the sessions, under the same `~/.symposium/`:
 
     ~/.symposium/keys/                           the keystore (keystore.py): each user's key
-    ~/.symposium/gate/                           each community's gate locks (gate.py): one gate
-                                                 decides for a community at a time
+    ~/.symposium/gate/                           the gate locks (gate.py), by data server and
+                                                 community: one gate decides for a community of
+                                                 a data server at a time
     ~/.symposium/data-server-local/              the local data server's state, mounted on its
                                                  container's /apps (main.py, LOCAL_DIRECTORY)
 
@@ -40,7 +46,9 @@ themselves; `bootstrap`, `use-community` and `import` work as the server-level u
 with `--handle`, else the current session's, else the machine's only one. Every other command
 works in the session its `--user-context` names: a session's `user_context`, which is
 `<community>/<handle>`, or the handle alone for a server-wide one, as `/symposium use` lists
-them. The option decides for that one command and leaves the current session as it is, so one
+them. While this machine holds that name on two data servers, each is listed with its server's
+host first, `<host>/<community>/<handle>` or `<host>/admin/<handle>`, and the shorter form is
+refused with both listed. The option decides for that one command and leaves the current session as it is, so one
 agent session works as several users at once. A command that carries none works in the agent
 session's current session: the one `/symposium use` chose, or the one `setup`, `bootstrap` or
 `use-community` made; when the agent session has chosen none, the machine's only session. The
@@ -60,8 +68,11 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from agent_process import AgentProcess
 
@@ -80,6 +91,8 @@ NOT_ON_THIS_COMMAND = (
 # names that may name a session directory: a community (a slug) and a handle
 COMMUNITY = re.compile(r"^[A-Za-z0-9_]{1,20}$")
 HANDLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+# a data server's host as a `user_context` carries it: the host and port of its URL
+HOST = re.compile(r"^[A-Za-z0-9_.:\[\]-]+$")
 # commands that name their own session, from their own arguments
 NAMED = {"admin-config", "bootstrap", "import", "setup", "use-community"}
 # the NAMED commands that work as a server-level user in a community's session
@@ -152,6 +165,24 @@ class SessionError(Exception):
         self.report = report
 
 
+def server_status(url: str) -> dict:
+    """`/v1/status` of the data server at `url`, answered in either mode."""
+    try:
+        with urllib.request.urlopen(url + "/v1/status", timeout=30) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 503:  # a dependency is down: the body still says which
+            return json.loads(e.read())
+        reason = f"HTTP {e.code}"
+    except (urllib.error.URLError, ValueError) as e:
+        reason = getattr(e, "reason", e)
+    raise SessionError({"error": f"the data server at {url} does not answer: {reason}"})
+
+
+def host_of(url: str) -> str:
+    return urlsplit(url).netloc
+
+
 @dataclass(frozen=True)
 class Session:
     directory: Path
@@ -161,18 +192,40 @@ class Session:
     access: dict
     data_server_url: str = ""  # the data server the session was made on
     server_id: str = ""  # that server's id
+    # this machine holds the same community and handle on another data server too
+    shared: bool = False
+
+    @property
+    def host(self) -> str:
+        return host_of(self.data_server_url)
+
+    def elsewhere(self, other: Session) -> bool:
+        """Whether `other` is on another data server: another host, and another server id."""
+        return (
+            bool(self.host and other.host)
+            and self.host.lower() != other.host.lower()
+            and not (self.server_id and self.server_id == other.server_id)
+        )
 
     def label(self) -> str:
+        if self.shared:
+            return self.user_context()
         return f"{self.community or 'server'}/{self.handle}"
 
     def use_command(self) -> str:
+        if self.shared:
+            return f"/symposium use {self.user_context()}"
         if not self.community:
             return f"/symposium use {self.handle}"
         return f"/symposium use {self.community} {self.handle}"
 
     def user_context(self) -> str:
         """The value `--user-context` takes for this session: `<community>/<handle>`, or the
-        handle alone for a server-wide session (a handle holds no slash)."""
+        handle alone for a server-wide session (a handle holds no slash). Where this machine
+        holds the name on two data servers, `<host>/<community>/<handle>`, or
+        `<host>/admin/<handle>`."""
+        if self.shared:
+            return f"{self.host}/{self.community or SERVER}/{self.handle}"
         return f"{self.community}/{self.handle}" if self.community else self.handle
 
     def grants(self) -> dict | None:
@@ -207,19 +260,55 @@ class Sessions:
         root: Path | None = None,
         caller: Path | None = None,
         agent: AgentProcess | None = None,
+        status=server_status,
     ):
         self.root = root or Path.home() / ".symposium"
         self.caller = caller or Path.cwd()
         self.agent = agent or AgentProcess()
+        self.status = status
 
     # ── the sessions on this machine ─────────────────────────────────────────────────────
     def all(self) -> list:
-        return [
+        held = [
             s
             for context in sorted(self.root.glob("admin/*/*/.symposium/context.json"))
             + sorted(self.root.glob("member/*/*/.symposium/context.json"))
-            if (s := self.at(context.parents[1])) is not None
+            if (s := self.read_session(context.parents[1])) is not None
         ]
+        named: dict = {}
+        for s in held:
+            named.setdefault((s.community.lower(), s.handle), []).append(s)
+        return [
+            replace(s, shared=True)
+            if any(
+                s.elsewhere(other) for other in named[(s.community.lower(), s.handle)]
+            )
+            else s
+            for s in held
+        ]
+
+    def at(self, directory: Path) -> Session | None:
+        """The session kept in `directory`, or None."""
+        listed = (s for s in self.all() if s.directory == directory)
+        return next(listed, None) or self.read_session(directory)
+
+    def in_community(self, name: str) -> list:
+        """The sessions for the community `name` gives: `<community>`, or
+        `<host>/<community>` for the one on that data server."""
+        host, _, community = name.rpartition("/")
+        return [
+            s
+            for s in self.all()
+            if s.community == community and (not host or s.host.lower() == host.lower())
+        ]
+
+    @staticmethod
+    def servers_of(held: list) -> list:
+        """`<host>/<community>` for each data server `held`, sessions for one community name,
+        is on, where that is more than one; else empty."""
+        if not any(a.elsewhere(b) for a in held for b in held):
+            return []
+        return sorted({f"{s.host}/{s.community}" for s in held})
 
     def settle(self):
         """Give each server-level session its user's own folder: a session whose context sits
@@ -262,8 +351,8 @@ class Sessions:
             return None
         return handle if isinstance(handle, str) and HANDLE.match(handle) else None
 
-    def at(self, directory: Path) -> Session | None:
-        """The session in a directory, from its context, or None."""
+    def read_session(self, directory: Path) -> Session | None:
+        """The session in a directory, from its context alone, or None."""
         try:
             held = json.loads((directory / ".symposium" / "context.json").read_text())
         except (OSError, ValueError):
@@ -283,11 +372,63 @@ class Sessions:
             str(held.get("server_id") or ""),
         )
 
-    def server_session(self, handle: str) -> Path:
-        return self.root / "admin" / SERVER / handle
+    def folder(self, scope: Path, handle: str, url: str) -> Path:
+        """The folder of the session of `handle` in `scope` on the data server at `url`: the
+        one that already holds it, matched by the server's URL or its id (a server that moved
+        keeps its id; one rebuilt keeps its URL); else `<handle>`, or, where that is another
+        data server's session, `<handle>@<host>`."""
+        plain = scope / handle
+        folders = [plain, *sorted(scope.glob(f"{handle}@*"))]
+        held = [s for d in folders if (s := self.read_session(d)) is not None]
+        url = url.rstrip("/")
+        if not held or not url:
+            return plain
+        for s in held:
+            if s.data_server_url.lower() == url.lower():
+                return s.directory
+        server_id = str(self.status(url).get("server_id") or "")
+        for s in held:
+            if not s.data_server_url or (server_id and s.server_id == server_id):
+                return s.directory
+        if all(s.directory != plain for s in held):
+            return plain
+        qualified = scope / f"{handle}@{host_of(url).replace(':', '_')}"
+        if any(s.directory == qualified for s in held):
+            raise SessionError(
+                {
+                    "error": f"this machine holds a session of {handle} on another data "
+                    f"server at {host_of(url)}: {url} is not that server",
+                    "sessions": self.listing(held),
+                }
+            )
+        return qualified
 
-    def admin_session(self, community: str, handle: str) -> Path:
-        return self.root / "admin" / community / handle
+    def server_session(self, handle: str, url: str = "") -> Path:
+        return self.folder(self.root / "admin" / SERVER, handle, url)
+
+    def admin_session(self, community: str, handle: str, url: str = "") -> Path:
+        return self.folder(self.root / "admin" / community, handle, url)
+
+    def server_wide(self, handle: str) -> Session | None:
+        """The server-wide session of the server-level user `handle`, which names the data
+        server `use-community` works on; None when this machine holds none. Where it holds
+        one on each of several data servers, the current session's server decides."""
+        wide = [
+            s for s in self.all() if not (s.home or s.community) and s.handle == handle
+        ]
+        if len(wide) > 1:
+            current = self.current()
+            if current is None or current.home or current.handle != handle:
+                raise SessionError(
+                    {
+                        "error": f"this machine holds {handle} server-wide on several data "
+                        "servers: choose one with `/symposium use <user_context>`, then run "
+                        "this again",
+                        "sessions": self.listing(wide),
+                    }
+                )
+            wide = [s for s in wide if not s.elsewhere(current)]
+        return wide[0] if wide else None
 
     def server_handle(self, rest: list) -> str:
         """The server-level user a command works as: `--handle`, else the current session's
@@ -325,8 +466,8 @@ class Sessions:
             }
         )
 
-    def member_session(self, community: str, handle: str) -> Path:
-        return self.root / "member" / community / handle
+    def member_session(self, community: str, handle: str, url: str = "") -> Path:
+        return self.folder(self.root / "member" / community, handle, url)
 
     def listing(self, sessions: list | None = None) -> list:
         """The views of `sessions` (every session on this machine when none are given), each
@@ -353,13 +494,7 @@ class Sessions:
             return None
         if record.get("started") != agent.started:
             return None  # the PID was reused: the record belongs to an ended process
-        found = [
-            s
-            for s in self.all()
-            if s.community == record.get("community")
-            and s.handle == record.get("handle")
-        ]
-        return found[0] if found else None
+        return self.at(Path(str(record.get("directory"))))
 
     def make_current(self, session: Session):
         """Record `session` as this agent session's current one, and purge the records of
@@ -384,8 +519,7 @@ class Sessions:
         staged.write_text(
             json.dumps(
                 {
-                    "community": session.community,
-                    "handle": session.handle,
+                    "directory": str(session.directory),
                     "started": agent.started,
                 }
             )
@@ -418,28 +552,27 @@ class Sessions:
         return {"pid": int(rest[0]), "started": started, "running": started is not None}
 
     def use(self, rest: list) -> dict:
-        """`/symposium use <community> <handle>` (or `use <handle>`, a server-wide session):
-        make that session this agent session's current one. With no arguments, or a session
-        that does not exist, list them all."""
+        """`/symposium use <community> <handle>` (or `use <handle>`, a server-wide session;
+        or either as its `user_context`): make that session this agent session's current one.
+        With no arguments, or a session that does not exist, list them all."""
         sessions = self.all()
         if self.names_user_context(rest):
             raise SessionError({"error": NOT_ON_THIS_COMMAND.format(command="use")})
         if not rest and sessions:
             return {"sessions": self.listing(sessions)}
-        if len(rest) in (1, 2):
-            community, handle = ("", rest[0]) if len(rest) == 1 else rest
-            for session in sessions:
-                if (
-                    session.community.lower() == community.lower()
-                    and session.handle == handle
-                ):
-                    self.make_current(session)
-                    return {**session.view(), "current": True}
-            where = community or "the server-wide sessions"
-            error = f"no session for {handle} in {where} on this machine"
+        parts = self.parts("/".join(rest)) if len(rest) in (1, 2) else None
+        if parts is not None:
+            found = self.matching(parts, sessions)
+            if any(s.shared for s in found[1:]):
+                raise SessionError(self.several(parts, found, "`use`"))
+            if found:
+                self.make_current(found[0])
+                return {**found[0].view(), "current": True}
+            error = f"no session for {self.said(parts)} on this machine"
         else:
             error = (
-                "usage: /symposium use <community> <handle>, or /symposium use <handle>"
+                "usage: /symposium use <community> <handle>, /symposium use <handle>, or "
+                "/symposium use <user_context>"
             )
         raise SessionError(
             {
@@ -449,6 +582,49 @@ class Sessions:
         )
 
     # ── the user context a command names ─────────────────────────────────────────────────
+    @staticmethod
+    def parts(value: str) -> tuple | None:
+        """A `user_context` as (host, community, handle): the host "" where it names none, the
+        community "" for a server-wide session. None for a value of neither form."""
+        *scope, handle = value.split("/")
+        if len(scope) > 2 or not HANDLE.match(handle):
+            return None
+        host = scope[0] if len(scope) == 2 else ""
+        community = scope[-1] if scope else ""
+        if scope and not COMMUNITY.match(community):
+            return None
+        if len(scope) == 2:
+            if not HOST.match(host):
+                return None
+            if community.lower() == SERVER:
+                community = ""
+        return host, community, handle
+
+    @staticmethod
+    def matching(parts: tuple, sessions: list) -> list:
+        host, community, handle = parts
+        return [
+            s
+            for s in sessions
+            if s.community.lower() == community.lower()
+            and s.handle == handle
+            and (not host or s.host.lower() == host.lower())
+        ]
+
+    @staticmethod
+    def said(parts: tuple) -> str:
+        host, community, handle = parts
+        where = community or "the server-wide sessions"
+        return f"{handle} in {where}" + (f" on {host}" if host else "")
+
+    def several(self, parts: tuple, found: list, taker: str) -> dict:
+        """The refusal of a value that fits several sessions, listing them."""
+        return {
+            "error": f"this machine holds {len(found)} sessions for {self.said(parts)}: "
+            f"{taker} takes the `user_context` of one, as listed here",
+            "sessions": self.listing(found),
+        }
+
     @staticmethod
     def names_user_context(rest: list) -> bool:
         return any(arg.partition("=")[0] == USER_CONTEXT for arg in rest)
@@ -474,39 +650,27 @@ class Sessions:
                 skip = True
         if value is None:
             return None, rest
-        community, slash, handle = value.rpartition("/")
-        well_formed = (
-            bool(HANDLE.match(handle))
-            and (not slash or bool(COMMUNITY.match(community)))
-            and "/" not in community
-        )
-        if not well_formed:
+        parts = self.parts(value)
+        if parts is None:
             raise SessionError(
                 {
                     "error": f"`{USER_CONTEXT}` takes <community>/<handle>, or <handle> for a "
-                    f"server-wide session, and got {value!r}: take the value from "
+                    "server-wide session, each with its data server's host before it where "
+                    f"two servers hold the name, and got {value!r}: take the value from "
                     "`user_context` in `/symposium use`",
                     "sessions": self.listing(),
                 }
             )
-        found = [
-            s
-            for s in self.all()
-            if s.community.lower() == community.lower() and s.handle == handle
-        ]
+        found = self.matching(parts, self.all())
         if len(found) == 1:
             return found[0], out
-        where = community or "the server-wide sessions"
+        if found:
+            raise SessionError(self.several(parts, found, f"`{USER_CONTEXT}`"))
         raise SessionError(
             {
-                "error": (
-                    f"this machine holds {len(found)} sessions for {handle} in {where}: "
-                    f"`{USER_CONTEXT}` takes one that `/symposium use` lists once"
-                    if found
-                    else f"no session for {handle} in {where} on this machine: "
-                    f"`{USER_CONTEXT}` takes a `user_context` that `/symposium use` lists"
-                ),
-                "sessions": self.listing(found or None),
+                "error": f"no session for {self.said(parts)} on this machine: "
+                f"`{USER_CONTEXT}` takes a `user_context` that `/symposium use` lists",
+                "sessions": self.listing(),
             }
         )
 
@@ -588,21 +752,32 @@ class Sessions:
     def named(self, command: str, rest: list) -> Path | None:
         """The session a NAMED command names: the server-wide one for admin-config; the
         community file's for bootstrap and import; the community's for use-community; the
-        invite's for setup. None for a file it cannot read."""
+        invite's for setup; each on the data server that file, `--data-server-url` or, for
+        use-community, the server-wide session names. None for a file it cannot read."""
         if command == "setup":
             invite = self.read(rest, "--invite-file", community_required=False)
             if invite is None or not invite["handle"]:
                 return None
             if not invite["community"]:
-                return self.server_session(invite["handle"])
-            return self.member_session(invite["community"], invite["handle"])
+                return self.server_session(invite["handle"], invite["url"])
+            return self.member_session(
+                invite["community"], invite["handle"], invite["url"]
+            )
         handle = self.option(rest, "--handle") or ""
         if not HANDLE.match(handle):
             return None
         if command == "admin-config":
-            return self.server_session(handle)
+            url = self.option(rest, "--data-server-url") or ""
+            return self.server_session(handle, url)
         community = self.community_named(command, rest)
-        return None if community is None else self.admin_session(community, handle)
+        if community is None:
+            return None
+        if command == "use-community":
+            wide = self.server_wide(handle)
+            url = wide.data_server_url if wide else ""
+        else:
+            url = self.read(rest, "--community-file")["url"]
+        return self.admin_session(community, handle, url)
 
     def community_named(self, command: str, rest: list) -> str | None:
         """The community `use-community` names, or the community file of `bootstrap` and
@@ -661,7 +836,7 @@ class Sessions:
     def read(
         self, rest: list, option: str, community_required: bool = True
     ) -> dict | None:
-        """The names in the JSON file an option names (a community file or an invite), or None
+        """The names and the data server's URL in the JSON file an option names (a community file or an invite), or None
         when the option or the file is missing, or its `community` is invalid (or missing,
         where one is required; an invite's is null for a server-level user)."""
         path = None
@@ -686,4 +861,5 @@ class Sessions:
         return {
             "community": community,
             "handle": handle if HANDLE.match(handle) else "",
+            "url": str(spec.get("data-server-url") or ""),
         }

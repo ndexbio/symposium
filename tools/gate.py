@@ -40,10 +40,10 @@ is sent twice.
                               stop the gate that is watching the community on this machine,
                               then watch: for a gate that has hung.
 
-ONE GATE DECIDES FOR A COMMUNITY AT A TIME, ON ONE MACHINE. Every pass that decides (a watching
-gate's, or a single one) and `--rebuild` hold the community's pass lock for their length, kept
-for the machine under `~/.symposium/gate/`, so a gate run in any session that holds `gate` for
-the community waits its turn. A `--watch` started while another gate watches the community
+ONE GATE DECIDES FOR A COMMUNITY OF A DATA SERVER AT A TIME, ON ONE MACHINE. Every pass that
+decides (a watching gate's, or a single one) and `--rebuild` hold the community's pass lock for
+their length, kept for the machine under `~/.symposium/gate/` by the server's id and the
+community, so a gate run in any session that holds `gate` for the community waits its turn. A `--watch` started while another gate watches the community
 stands by: it says which gate is watching, decides nothing, and watches from the moment that one
 ends. `--dry-run` and `--verify` write nothing and take no lock.
 
@@ -466,9 +466,9 @@ class Gate:
         print(f"    reply sent to {sub['owner']}")
         return True
 
-    # ── one gate decides for a community at a time, on one machine ────────────────────────
+    # ── one gate decides for a data server's community at a time, on one machine ──────────
     def who(self) -> str:
-        """This gate's user context, as `/symposium use` lists it."""
+        """This gate's community and handle."""
         if self.context is None:
             self.context = self.data.context()
         return f"{self.context.get('community')}/{self.context.get('handle')}"
@@ -476,10 +476,12 @@ class Gate:
     def locks(self, kind: str) -> Path:
         """A lock of this community's gate on this machine: `lock`, held for one pass by
         whichever gate runs it (a watcher's, or a single pass), and `watch.lock`, held by the
-        gate that is watching. Every session on the machine that holds `gate` for the
-        community shares them."""
+        gate that is watching. They are named by the data server's id and the community, so
+        every session on the machine that holds `gate` for that community of that server
+        shares them."""
         community = self.who().partition("/")[0].lower()
-        return GATE_LOCKS / f"{community}.{kind}"
+        server = self.context["server_id"].replace(":", "_").replace("/", "_")
+        return GATE_LOCKS / f"{server}.{community}.{kind}"
 
     def alone(self):
         """Hold the community's pass lock: this gate decides, and any other waits its turn."""

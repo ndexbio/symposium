@@ -68,6 +68,8 @@ Role charters live in `tools/roles/<name>.md`, standing rules in
   and stays in its keystore; invite files and credentials files move only as
   files. A transcript is written down and kept; a secret pasted into one has
   been disclosed.
+- **Never open, print or copy a file under `~/.symposium/keys/`.** Each holds a
+  private key in plain text, readable only by its owner. Commands use it for you.
 - **Never edit or delete an accepted Artifact.** The record is append-only.
   Publish a superseding Artifact instead. Only a whole community is ever deleted,
   by a server admin.

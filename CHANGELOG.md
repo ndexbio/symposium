@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
-## [Symposium Skill 0.4.4] - 2026-12-20
+## [Symposium Skill 0.4.4] - 2026-12-21
 
-Works with Data Server 0.2.4. Skills built for 0.4.3 keep working: every addition is new.
+Works with Data Server 0.2.4. Skills built for 0.4.3 keep working.
+
+**Update every install of the skill on a machine together.** Converting a key is one-way: Skill
+0.4.3 and earlier cannot open a plain key file.
 
 ### Added
 
@@ -24,6 +27,41 @@ Works with Data Server 0.2.4. Skills built for 0.4.3 keep working: every additio
   versions. The user chooses the source goal and the destination community with the goal
   chooser, and the clone reads both choices from the run's folder. `reference/CLONE.md` is
   the guide, reached from a request to copy, clone or promote a goal.
+
+### Changed
+
+- **Private keys are plain files.** Each key under `~/.symposium/keys/` is an unencrypted PKCS#8
+  file that only its owner can read, the same on macOS, Windows and Linux, and no longer depends
+  on the computer's keychain. A key an earlier version encrypted is rewritten as a plain file the
+  first time a command uses it; the computer may ask to allow access to the keychain then. New
+  keys never touch the keychain.
+- **A key that cannot be opened says what to do.** The command reports a `key_error` and exits 4,
+  changing nothing: `retry_unlock` (unlock the keychain and run it again), `no_valid_passphrase`
+  or `invalid_key_file` (ask an admin for a rebind). `publish`, `validate`, `sync` and `gate` no
+  longer call it an unreachable server or a missing grant, the watches stop, and publishing runs
+  and clones stop at that step and resume (`clone` exits 2, its code for a stop that resumes). A
+  command stops at the first prompt that is cancelled or denied, the goal chooser included,
+  whatever the number of keys and data servers. Past a key that can never be opened, the goal
+  chooser offers the other communities and names it in `problems`.
+- **A session always runs the CLI of the skill in use.** One last used with another copy of the
+  skill on the machine moves to the copy running the command, so an older copy's CLI is never
+  given a key it cannot open.
+- **A rebound user joins over a key that cannot be opened.** `setup` with the new invite file
+  replaces it once the server accepts the new key.
+
+### Fixed
+
+- **A data server that drops the connection is reported as not answering**, as one that cannot be
+  reached is.
+
+### Removed
+
+- The `SYMPOSIUM_KEY_PASSPHRASE` environment variable.
+
+### Deprecated
+
+- The `keyring` requirement and `Keystore.convert_encrypted_key` serve only the conversion. Both go
+  once keys made by Skill 0.4.3 and earlier are no longer supported.
 
 ## [Data Server 0.2.4] - 2026-12-20
 

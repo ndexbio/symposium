@@ -98,6 +98,22 @@ def test_a_reinstalled_skill_is_prepared_again_in_the_same_session(skill, tmp_pa
     assert Path(command[0]).exists()
 
 
+def test_a_session_recorded_by_another_copy_of_the_skill_runs_this_ones_cli(
+    skill, tmp_path
+):
+    """Both copies stay installed; each command runs the CLI of the skill it was given to."""
+    lyra = session(tmp_path, "lyra")
+    other = tmp_path / "other-copy"
+    shutil.copytree(skill, other)
+    theirs = runtime(other, lyra).command()
+    mine = runtime(skill, lyra).command()
+    assert mine != theirs and all(Path(p).exists() for p in theirs)
+    assert all(str(skill) in part for part in mine)
+    record = lyra / ".symposium" / "runtime.json"
+    assert json.loads(record.read_text()) == {"cli": mine}
+    assert runtime(skill, lyra).command() == mine
+
+
 def test_an_environment_that_cannot_be_built_says_what_is_needed(skill, tmp_path):
     lyra = session(tmp_path, "lyra")
     with pytest.raises(RuntimeUnavailable) as failed:

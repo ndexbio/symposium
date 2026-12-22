@@ -101,7 +101,7 @@ def main(argv=None) -> int:
         result = Setup(SymposiumData()).run(args.invite_file)
     except DataError as e:
         print(json.dumps(e.report))
-        return 1
+        return e.exit_code
     print(json.dumps(result))
     return 0
 

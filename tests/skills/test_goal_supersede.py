@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPO / "tools"))
 
 from agent_process import AgentProcess, Process  # noqa: E402
 from goal_supersede import command  # noqa: E402
+from runs import RunError  # noqa: E402
 from sessions import Sessions  # noqa: E402
 from symposium_rules.validate import passed, validate  # noqa: E402
 
@@ -472,3 +473,20 @@ def test_skill_md_routes_revising_and_withdrawing_a_goal():
     assert "Revise or supersede a research goal" in SKILL_DOC
     assert "Withdraw, retire, stop, delete or remove a research goal" in SKILL_DOC
     assert "goal-supersede" in SKILL_DOC
+
+
+@pytest.mark.parametrize("reason", ["retry_unlock", "no_valid_passphrase"])
+def test_a_key_that_cannot_be_opened_stops_it_at_that_call(home, sessions, reason):
+    base_record(home)
+    report = {"error": "The key is shut.", "key_error": reason}
+    calls = []
+
+    def shut(argv):
+        calls.append(argv)
+        raise RunError(report)
+
+    code, answer = run(
+        sessions, shut, "--goal", G1, "--reason", "r", "--publisher-handle",
+        "qa_member", "--withdraw",
+    )  # fmt: skip
+    assert code == 4 and answer == report and len(calls) == 1

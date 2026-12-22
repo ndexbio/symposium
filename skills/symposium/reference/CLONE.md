@@ -104,5 +104,6 @@ start it again; the clone waits up to `--wait-seconds` for the artifact in hand.
 ## 4. Report
 
 Show the `STATUS` block. Exit 0: report the destination goal's name. Exit 1: show the error and
-what it names to fix. Exit 2: show the error; once it is fixed, run step 3 again, and the clone
-resumes. Exit 3: show each difference.
+what it names to fix. Exit 2: show the error, which may be a key that cannot be opened
+([SKILL.md](../SKILL.md#a-key-that-cannot-be-opened)); once it is fixed, run step 3 again, and the
+clone resumes. Exit 3: show each difference.

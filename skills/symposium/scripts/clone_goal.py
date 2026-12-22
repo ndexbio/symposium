@@ -30,6 +30,8 @@ MAIN = SKILL / "scripts" / "main.py"
 # repository itself.
 TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
 sys.path.insert(0, str(TOOLCHAIN / "tools"))
+from goal_chooser import key_report  # noqa: E402
+from runs import KEY_UNUSABLE  # noqa: E402
 from symposium_rules import links as rules_links  # noqa: E402
 from symposium_rules.validate import parse_address, passed, validate  # noqa: E402
 
@@ -103,8 +105,8 @@ exit codes:
      the same community as both source and destination, a missing source session, a handle the destination's gate
      does not resolve, or a publisher it does not decide for or without a session here, a
      reference without a CSV row, a rewrite that does not resolve, or a conflict
-  2  stopped while publishing: a rejection, a moved head, or no gate decision in time; a
-     rerun resumes
+  2  stopped while publishing: a rejection, a moved head, or no gate decision in time; or, at
+     any step, a session whose key cannot be opened. A rerun resumes
   3  published, and verification found a difference
 """
 
@@ -126,6 +128,13 @@ def run(
     if ctx:
         cmd.append(f"--user-context={ctx}")
     p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode == KEY_UNUSABLE:
+        # even unchecked: nothing more can be done as this session
+        try:
+            answer = json.loads(p.stdout)
+        except ValueError:
+            answer = p.stdout
+        raise Stop(f"{ctx or 'no session'}: {key_report(answer)['error']}", 2)
     if check and p.returncode != 0:
         raise Stop(
             f"`/symposium {' '.join(map(str, args))}` ({ctx or 'no session'}) failed "

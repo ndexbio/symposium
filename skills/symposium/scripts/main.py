@@ -386,9 +386,17 @@ def main(argv=None) -> int:
     environment = {**os.environ, "SYMPOSIUM_DATA_CLI": json.dumps(cli)}
     if session is not None and sessions.refusal(command, session) is not None:
         # the cached access may predate a change: read it afresh before refusing
-        subprocess.run(
-            [*cli, "access"], env=environment, cwd=directory, capture_output=True
+        read = subprocess.run(
+            [*cli, "access"],
+            env=environment,
+            cwd=directory,
+            capture_output=True,
+            text=True,
         )
+        if read.returncode == runs.KEY_UNUSABLE:
+            # the key is what failed, not the grant
+            print(named(read.stdout, session), end="")
+            return read.returncode
         session = sessions.at(directory)
         refused = sessions.refusal(command, session)
         if refused is not None:

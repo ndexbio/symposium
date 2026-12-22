@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
 from harness import IMAGE, MAX_WAIT, TEST_ENV, Server, docker
 
 REPO = Path(__file__).resolve().parents[1]
@@ -26,6 +27,9 @@ CLI_DIR = REPO / "tools" / "symposium-data"
 # the CLI's Python entry, run with the suite's interpreter, which has the CLI's packages
 CLI = CLI_DIR / "cli.py"
 SKILL = REPO / "skills" / "symposium" / "scripts" / "main.py"
+STAND_IN = Path(__file__).resolve().parent / "stand_in"
+#: the exit code of a command whose session's key cannot be opened
+KEY_UNUSABLE = 4
 ROOT = "demo-admin"  # root, bound from the key file
 
 
@@ -59,6 +63,52 @@ class Cli:
         return out
 
 
+class Keychain:
+    """What the stand-in keychain (stand_in/keyring) answers, and the log of what it was asked,
+    in every process given `env`."""
+
+    PASSPHRASE = "the-keychains-passphrase"
+    CANCELLED = {"*": {"error": "User canceled the operation."}}
+    MISSING: dict = {"*": None}
+    OPENS = {"*": PASSPHRASE}
+    #: what the keychain does -> the `key_error` a command reports
+    REFUSALS = {"retry_unlock": CANCELLED, "no_valid_passphrase": MISSING}
+
+    def __init__(self, folder: Path, answers: dict | None = None):
+        self.folder = folder
+        folder.mkdir(parents=True, exist_ok=True)
+        self.env = {"SYMPOSIUM_TEST_KEYCHAIN": str(folder)}
+        self.answer(self.MISSING if answers is None else answers)
+
+    def answer(self, answers: dict):
+        """Answer so from now on, with an empty log."""
+        (self.folder / "answers.json").write_text(json.dumps(answers))
+        (self.folder / "log").write_text("")
+
+    def log(self) -> list:
+        return (self.folder / "log").read_text().splitlines()
+
+    def lookups(self) -> list:
+        """The accounts looked up, in order."""
+        return [line.split()[-1] for line in self.log() if line.startswith("get ")]
+
+
+def key_files(home: Path, pattern: str = "*") -> list:
+    return sorted((home / ".symposium" / "keys").glob(f"*/*/{pattern}.ed25519.pem"))
+
+
+def encrypt_key(path: Path, passphrase: str = Keychain.PASSPHRASE) -> bytes:
+    """Encrypt a plain key file, as Skill 0.4.3 and earlier wrote it. -> its bytes."""
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+    data = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.BestAvailableEncryption(passphrase.encode()),
+    )
+    path.write_bytes(data)
+    return data
+
+
 class Suite:
     """Everything one suite run owns, created by `set_up` and removed by `tear_down`."""
 
@@ -73,8 +123,10 @@ class Suite:
             # the CLI command the skill hands its tools: the tools the suite runs directly use
             # the repository's CLI with the suite's interpreter
             "SYMPOSIUM_DATA_CLI": json.dumps([sys.executable, str(CLI)]),
-            # no OS keychain in a test run: the keys' passphrase comes from the environment
-            "SYMPOSIUM_KEY_PASSPHRASE": "suite-passphrase",
+            # no process of a test run reaches the machine's keychain
+            "PYTHONPATH": os.pathsep.join(
+                filter(None, [str(STAND_IN), os.environ.get("PYTHONPATH")])
+            ),
         }
         self.cli = Cli(CLI, self.env)
         self.skill = Cli(SKILL, self.env)

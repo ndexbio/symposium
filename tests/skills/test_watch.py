@@ -19,7 +19,7 @@ import httpx
 import pytest
 from harness import HTTP, MAX_WAIT, Output
 from skills.test_workflow import TOOLS, note, tool
-from suite import enroll
+from suite import KEY_UNUSABLE, Cli, Keychain, encrypt_key, enroll, key_files
 
 WINDOWS = os.name == "nt"
 STOPS = [signal.SIGINT] + ([] if WINDOWS else [signal.SIGTERM])
@@ -254,3 +254,38 @@ def test_a_single_pass_waits_its_turn_behind_a_watching_gates_pass(suite, sessio
         assert watch.process.poll() is None and watch.holds_the_lock()
     finally:
         watch.kill()
+
+
+@pytest.mark.parametrize("reason", Keychain.REFUSALS)
+@pytest.mark.parametrize("command", ["gate", "sync"])
+def test_a_watch_stops_when_its_key_cannot_be_opened(
+    suite, server, cli, root_dir, tmp_path, command, reason
+):
+    """After one pass, which asked the keychain once: another would only ask it again."""
+    chain = Keychain(tmp_path / "keychain")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {**chain.env, "HOME": str(home)}
+    mine = Cli(cli.program, {**cli.env, **env})
+    invite = root_dir / "keeper.invite"
+    cli.ok(
+        root_dir, "invite", "--handle", "keeper", "--access", "gate-keeper",
+        "--out", invite,
+    )  # fmt: skip
+    keeper = tmp_path / "keeper"
+    keeper.mkdir()
+    mine.ok(keeper, "context", "set", "--invite-file", invite)
+    mine.ok(keeper, "owner", "register")
+    [path] = key_files(home)
+    encrypt_key(path)
+    chain.answer(Keychain.REFUSALS[reason])
+    watch = Watch(suite, keeper, command, env=env)
+    try:
+        assert watch.process.wait(MAX_WAIT) == KEY_UNUSABLE
+        said = watch.ended()
+    finally:
+        watch.kill()
+    assert "The key for keeper in demo" in said and f"key_error: {reason}" in said
+    assert "stopped: once the key opens" in said
+    assert "unassigned" not in said and "REACH THE SERVER" not in said
+    assert len(chain.lookups()) == 1

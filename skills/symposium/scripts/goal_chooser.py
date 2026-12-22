@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,7 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from runs import RunError, Runs, option
+from runs import KEY_UNUSABLE, RunError, Runs, option
 
 SKILL = Path(__file__).resolve().parents[1]
 TOOLCHAIN = SKILL / "toolchain" if (SKILL / "toolchain").is_dir() else SKILL.parents[1]
@@ -155,16 +156,34 @@ def load_schema(directory: Path, name: str) -> dict:
 # ── the commands ─────────────────────────────────────────────────────────────────────────
 def run_symposium(argv: list):
     """Run a /symposium command through the skill's entry point -> (exit code, its output,
-    parsed when it is one JSON object)."""
+    parsed when it is one JSON object). Raises RunError when the session's key cannot be
+    opened: whatever the caller does next as that session would fail too, and ask the user's
+    keychain again."""
     result = subprocess.run(
         [sys.executable, str(SKILL / "scripts" / "main.py"), *argv],
         stdout=subprocess.PIPE,
         text=True,
     )
     try:
-        return result.returncode, json.loads(result.stdout)
+        answer = json.loads(result.stdout)
     except ValueError:
-        return result.returncode, result.stdout
+        answer = result.stdout
+    if result.returncode == KEY_UNUSABLE:
+        raise RunError(key_report(answer))
+    return result.returncode, answer
+
+
+def key_report(answer) -> dict:
+    """{error, key_error} of a command that exited KEY_UNUSABLE: from its JSON object, or from
+    a free-text report's `! <error>` and `key_error: <reason>` lines."""
+    if isinstance(answer, dict):
+        return {k: answer[k] for k in ("error", "key_error") if k in answer}
+    message = re.search(r"^! (.+)$", answer, re.M)
+    reason = re.search(r"^\s*key_error: (\w+)$", answer, re.M)
+    return {
+        "error": message.group(1) if message else answer.strip(),
+        "key_error": reason.group(1) if reason else "unknown",
+    }
 
 
 def carrying(request: dict) -> str:
@@ -393,11 +412,26 @@ class GoalChooser:
         return data, found
 
     # capture ------------------------------------------------------------------------------
+    def encrypted(self, session) -> bool:
+        """The session's key file is one Skill 0.4.3 or earlier encrypted: using it may prompt.
+        Only the file's first line is read. Transitional, as the keystore's
+        `convert_encrypted_key` is (tools/symposium-data/keystore.py, which lays the files out)."""
+        server = session.server_id.replace(":", "_").replace("/", "_")
+        folder = self.sessions.root / "keys" / server / (session.home or "admin")
+        try:
+            with open(folder / f"{session.handle}.ed25519.pem", "rb") as fh:
+                return b"ENCRYPTED" in fh.readline()
+        except OSError:
+            return False
+
     def reachable(self, request: dict) -> tuple:
         """Every data server this machine holds community sessions on, each read once with
         `data eligible` and all of them at once -> (the communities they answer, each tagged with
         its server's `host`; the problems to report). A server that does not answer, or answers
-        as another server, is left out silently; one that refuses the call is a problem."""
+        as another server, is left out silently; one that refuses the call is a problem, and so
+        is a session whose key can never be opened. A key the keychain refuses to unlock ends
+        the capture (RunError). While a key to be used is still encrypted the servers are read
+        one after another, so that one refusal is the only prompt the user sees."""
         groups: dict = {}
         for session in self.sessions.all():
             if session.community and session.data_server_url and session.server_id:
@@ -430,13 +464,20 @@ class GoalChooser:
                     argv += ["--where", clause]
                 return self.symposium(argv)
 
-        with ThreadPoolExecutor(max_workers=min(len(groups), MAX_PARALLEL)) as pool:
-            answers = list(pool.map(read, groups.items()))
+        if any(self.encrypted(s) for held in groups.values() for s in held):
+            answers = [read(group) for group in groups.items()]
+        else:
+            with ThreadPoolExecutor(min(len(groups), MAX_PARALLEL)) as pool:
+                answers = list(pool.map(read, groups.items()))
         model, problems = [], []
         for (url, _), (code, answer) in zip(groups, answers):
             if code == 0 and isinstance(answer, dict):
                 host = urlsplit(url).netloc
                 model += [{"host": host, **c} for c in answer.get("communities", [])]
+                # one key can serve many sessions: each thing to do is said once
+                for unusable in answer.get("unusable_keys", []):
+                    if unusable["error"] not in problems:
+                        problems.append(unusable["error"])
                 continue
             report = answer if isinstance(answer, dict) else {}
             if report.get("kind") in ("unreachable", "server_id_mismatch"):
@@ -785,5 +826,5 @@ def command(
         else:
             return 1, {"error": f"unknown goal-chooser command '{sub}'", "usage": USAGE}
     except RunError as e:
-        return 1, e.report
+        return e.exit_code, e.report
     return 0, answer

@@ -1,6 +1,6 @@
 """What the CLI reports when the server is not the one it speaks to, runs another
 release, or is not operational, against a small local server that answers like one; and
-the CLI's own pieces: keys, citations, secret files, `--access` and the generated reference."""
+the CLI's own pieces: what it says of a key that cannot be opened, citations, secret files, `--access` and the generated reference."""
 
 import json
 import stat
@@ -11,8 +11,7 @@ from pathlib import Path
 import keystore
 import main
 import pytest
-from suite import CLI_DIR
-from symposium_data.auth import PublicKeys
+from suite import CLI_DIR, KEY_UNUSABLE, Keychain, encrypt_key
 
 
 class FakeServer:
@@ -140,26 +139,160 @@ def test_usage_errors_are_json_too(cli, tmp_path):
     assert code == 1 and "--cite" in out["error"] and out["usage"].startswith("usage:")
 
 
-def test_keys_are_encrypted_and_their_fingerprint_matches_the_servers(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "unit-passphrase")
-    store = keystore.Keystore("server:1", root=tmp_path)
-    jwk = store.create("admin", "lyra")
-    assert store.create("admin", "lyra") == jwk  # kept unless replaced
-    private, public = store.paths("admin", "lyra")
-    assert b"ENCRYPTED PRIVATE KEY" in private.read_bytes()
-    assert stat.S_IMODE(private.stat().st_mode) == 0o600
-    assert store.handles("admin") == ["lyra"] and store.handles("demo") == []
-    assert keystore.thumbprint(jwk) == PublicKeys().thumbprint(jwk)
-    signature = store.sign("admin", "lyra", b"nonce")
-    assert PublicKeys().verify(jwk, b"nonce", signature)
+URL = "https://data.example.org"
+REASONS = [
+    keystore.RETRY_UNLOCK,
+    keystore.NO_VALID_PASSPHRASE,
+    keystore.INVALID_KEY_FILE,
+]
 
-    monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "wrong")
-    with pytest.raises(keystore.KeystoreError, match="does not open it"):
-        store.sign("admin", "lyra", b"nonce")
-    monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "unit-passphrase")
-    assert store.create("admin", "lyra", replace=True) != jwk
+
+@pytest.mark.parametrize("scope", ["demo", "admin"])
+@pytest.mark.parametrize("reason", REASONS)
+def test_a_key_problem_says_what_to_do_by_its_reason(reason, scope):
+    error = keystore.KeystoreError("m", reason, "s", scope, "lyra", "User canceled")
+    problem = main.key_problem(error, URL)
+    said = str(problem)
+    assert problem.report() == {"error": said, "key_error": reason}
+    assert "lyra" in said and URL in said and "\n" not in said
+    assert "`/symposium setup --invite-file <file>`" in said
+    if scope == "admin":
+        assert "(server-level)" in said and "in admin" not in said
+        assert "rebind-key --handle lyra --server --out <file>" in said
+        assert f"admin-config --handle lyra --data-server-url {URL} --new-key" in said
+    else:
+        assert f"in demo on {URL}" in said
+        assert "rebind-key --handle lyra --community demo --out <file>" in said
+    if reason == keystore.RETRY_UNLOCK:
+        assert "Run the command again, and unlock the keychain" in said
+        assert "(User canceled)" in said and "Retrying will not help" not in said
+    else:
+        assert "Retrying will not help" in said and "Run the command again" not in said
+        damaged = reason == keystore.INVALID_KEY_FILE
+        assert ("the key file is damaged" in said) == damaged
+        assert ("its passphrase is missing" in said) != damaged
+
+
+def test_an_error_with_no_reason_keeps_its_own_message():
+    problem = main.key_problem(keystore.KeystoreError("no key here"), URL)
+    assert problem.report() == {"error": "no key here"}
+
+
+class ChallengeServer:
+    """Answers `/v1/status` as an operational server and gives challenges; a registration
+    drops the connection, or answers `refusal`."""
+
+    def __init__(self, refusal: tuple | None = None):
+        status = {"api": main.API_VERSION, "mode": "operational", "server_id": "fake"}
+        registrations = self.registrations = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self, code, body):
+                payload = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def do_GET(self):
+                self.answer(200, status)
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                if self.path == "/v1/registrations":
+                    registrations.append(self.path)
+                    if refusal is None:
+                        self.close_connection = True
+                        return
+                    self.answer(*refusal)
+                else:
+                    self.answer(200, {"nonce": "n"})
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def close(self):
+        self.server.shutdown()
+
+
+@pytest.fixture
+def locked(tmp_path, monkeypatch):
+    """lyra's session in demo, in the working directory, with an encrypted key.
+    -> (its key file, the keychain, a function that points the session at a server)"""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    chain = Keychain(tmp_path / "keychain")
+    monkeypatch.setenv("SYMPOSIUM_TEST_KEYCHAIN", str(chain.folder))
+    store = keystore.Keystore("fake")
+    store.create("demo", "lyra")
+    path = store.paths("demo", "lyra")[0]
+    encrypt_key(path)
+    invite = tmp_path / "lyra.invite"
+    invite.write_text(json.dumps({"invite": "secret"}))
+
+    def at(url: str):
+        folder = tmp_path / ".symposium"
+        folder.mkdir(exist_ok=True)
+        (folder / "context.json").write_text(
+            json.dumps(
+                {
+                    "community": "demo",
+                    "data-server-url": url,
+                    "handle": "lyra",
+                    "home": "demo",
+                    "server_id": "fake",
+                    "invite_file": str(invite),
+                }
+            )
+        )
+
+    return path, chain, at
+
+
+@pytest.mark.parametrize("reason", Keychain.REFUSALS)
+def test_a_signed_in_command_reports_its_key_and_exits_4(locked, capsys, reason):
+    path, chain, at = locked
+    chain.answer(Keychain.REFUSALS[reason])
+    before = path.read_bytes()
+    server = ChallengeServer()
+    try:
+        at(server.url)
+        code = main.main(["owner", "whoami"])
+    finally:
+        server.close()
+    out = json.loads(capsys.readouterr().out)
+    assert code == KEY_UNUSABLE and out["key_error"] == reason
+    assert "lyra in demo" in out["error"] and server.url in out["error"]
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("reason", Keychain.REFUSALS)
+def test_joining_over_an_unusable_key_reports_a_server_that_drops_out(
+    locked, capsys, reason
+):
+    path, chain, at = locked
+    chain.answer(Keychain.REFUSALS[reason])
+    before = path.read_bytes()
+    server = ChallengeServer()
+    try:
+        at(server.url)
+        code = main.main(["owner", "register"])
+    finally:
+        server.close()
+    out = json.loads(capsys.readouterr().out)
+    assert server.registrations  # it went on to join
+    assert code == 1 and "key_error" not in out and "status" not in out
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "lyra.ed25519.pem",
+        "lyra.pub.jwk",
+    ]
 
 
 def test_citations_and_file_ids_name_a_version():

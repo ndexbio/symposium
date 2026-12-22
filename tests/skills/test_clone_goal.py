@@ -1746,3 +1746,18 @@ def test_the_guide_chooses_both_sides_with_the_goal_chooser():
     clone_step = FLAT.split("## 3. Clone")[1].split("## 4.")[0]
     assert "gate --watch" not in before and "gate --watch" in clone_step
     assert "only into another community" in FLAT
+
+
+@pytest.mark.parametrize("check", [True, False])
+@pytest.mark.parametrize(
+    "said", ['{"error": "The key is shut."}', "session: s\n! The key is shut."]
+)
+def test_a_key_that_cannot_be_opened_stops_the_clone(
+    tmp_path, monkeypatch, check, said
+):
+    script = tmp_path / "main.py"
+    script.write_text(f"import sys\nprint({said!r})\nsys.exit(4)\n")
+    monkeypatch.setattr(cg, "MAIN", script)
+    with pytest.raises(cg.Stop) as e:
+        cg.run(["sync"], "lab/lyra", check=check)
+    assert e.value.code == 2 and str(e.value) == "lab/lyra: The key is shut."

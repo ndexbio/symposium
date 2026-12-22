@@ -23,7 +23,8 @@ Run every command as `/symposium <command>`, that is
 `python3 <this skill>/scripts/main.py <command> [options]`. `<this skill>` is the full path of
 this skill's folder, the base directory given when the skill loads: use it in full for every
 command and every file of the skill, never as a path relative to the working folder. `publish`, `validate`, `sync`,
-`gate` and `serve` print a free-text report, and their exit code is the result (0 = done);
+`gate` and `serve` print a free-text report, and their exit code is the result (0 = done; 4 = the
+session's key cannot be opened, see [A key that cannot be opened](#a-key-that-cannot-be-opened));
 every other command prints one JSON object. Never run a workflow tool or the CLI by hand: `/symposium` runs them. Never ask for or accept a password, key or invite in
 the chat: they move only as files.
 
@@ -76,10 +77,26 @@ Symposium keeps its state on this machine itself; a command reaches it, and nobo
 | A session's folder: its context, `record/` (its copy of the record), its invite files and event log | the `directory` `/symposium use` lists for its user context | the machine: one per user context, shared by every agent session that works as it |
 | An agent session's current context | kept by Symposium | one agent session |
 | A community's gate locks | kept by Symposium | the machine: one gate decides for a community at a time |
-| Keys | the keystore, kept by Symposium | the machine |
+| Private keys | the keystore, kept by Symposium: a file for each user, readable only by its owner. Never open, print or copy one | the machine |
 | The local data server's state: its database, its files and root's public key file | `~/.symposium/data-server-local/` | the machine: the one container `symposium-data-local` ([Running a local data server](#running-a-local-data-server)) |
 
 Commands work from any directory. Two callers using one user context are one member working from one folder.
+
+### A key that cannot be opened
+
+A key that Skill 0.4.3 or earlier made is encrypted, with its passphrase in the computer's
+keychain. The first command that uses it rewrites it as a plain file, and the computer may ask to
+allow access to the keychain. When a key cannot be opened, the command changes nothing and
+reports a `key_error` beside its message. Show the user the message, then act by the reason:
+
+| `key_error` | Meaning | What to do |
+|---|---|---|
+| `retry_unlock` | the keychain is locked, or access was cancelled or is not possible here | ask the user whether to try again; when they are ready to unlock the keychain or choose Allow, run the same command again |
+| `no_valid_passphrase` | the keychain holds no passphrase that opens the key | do not retry; the user asks for a rebind from whoever the message names, then runs `setup` with the new invite file |
+| `invalid_key_file` | the key file is damaged | as for `no_valid_passphrase` |
+
+The goal chooser stops at a `retry_unlock`. Past the other two it goes on with the sessions whose
+keys open, and names the rest in `problems`.
 
 ### Across machines
 

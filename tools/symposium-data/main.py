@@ -29,7 +29,14 @@ from pathlib import Path
 
 import port_ndex  # the port-ndex command: all of the CLI's NDEx code is in port_ndex.py
 import rbac
-from keystore import ADMIN_SCOPE, Keystore, KeystoreError, thumbprint
+from keystore import (
+    ADMIN_SCOPE,
+    INVALID_KEY_FILE,
+    RETRY_UNLOCK,
+    Keystore,
+    KeystoreError,
+    thumbprint,
+)
 
 API_VERSION = "1"
 # the data server release that answers `POST /v1/memberships`
@@ -65,6 +72,53 @@ class CommandError(Exception):
             out["status"] = self.status
         out.update(self.extra)
         return out
+
+
+#: the exit code of a command whose session's key is here and cannot be opened; every other
+#: error exits 1. The tools and the skill read it (tools/data_io.py, scripts/runs.py).
+KEY_UNUSABLE = 4
+
+
+def key_problem(error: KeystoreError, url: str) -> CommandError:
+    """What the user does about a key that cannot be opened, by the keystore's reason: unlock
+    the keychain and run the command again, or have the key replaced. An error with no reason
+    (no key, a file that cannot be read) says it itself."""
+    if error.reason is None:
+        return CommandError(str(error))
+    handle, server_level = error.handle, error.scope == ADMIN_SCOPE
+    where = f"(server-level) on {url}" if server_level else f"in {error.scope} on {url}"
+    if server_level:
+        rebind = (
+            f"a server admin asks root to run `/symposium rebind-key --handle {handle} "
+            "--server --out <file>`, then runs `/symposium setup --invite-file <file>` with "
+            f"the file root sends; root runs `/symposium admin-config --handle {handle} "
+            f"--data-server-url {url} --new-key` and places the new public key"
+        )
+    else:
+        rebind = (
+            f"ask a community admin of {error.scope} on {url} to run `/symposium rebind-key "
+            f"--handle {handle} --community {error.scope} --out <file>`, then run "
+            "`/symposium setup --invite-file <file>` with the file they send"
+        )
+    if error.reason == RETRY_UNLOCK:
+        message = (
+            f"The key for {handle} {where} is locked by this computer's keychain, and access "
+            f"was cancelled or not available ({error.detail}). Run the command again, and "
+            "unlock the keychain or choose Allow when asked, from a desktop login on this "
+            "machine. If the keychain cannot be unlocked, have the key replaced: "
+            f"{rebind}."
+        )
+    else:
+        why = (
+            "the key file is damaged"
+            if error.reason == INVALID_KEY_FILE
+            else "its passphrase is missing from this computer's keychain or does not match"
+        )
+        message = (
+            f"The key for {handle} {where} cannot be opened: {why}. Retrying will not "
+            f"help. Have the key replaced: {rebind}."
+        )
+    return CommandError(message, key_error=error.reason)
 
 
 class JsonArgumentParser(argparse.ArgumentParser):
@@ -201,9 +255,10 @@ class DataServer:
             response = urllib.request.urlopen(request, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             raise self.refusal(e) from None
-        except urllib.error.URLError as e:
+        except OSError as e:  # refused, timed out, or dropped before it answered
             raise CommandError(
-                f"the data server at {self.base_url} does not answer: {e.reason}"
+                f"the data server at {self.base_url} does not answer: "
+                f"{getattr(e, 'reason', e)}"
             ) from None
         if stream:
             return response
@@ -639,6 +694,8 @@ class Commands:
         keystore = self.keystore(context["server_id"])
         try:
             server.sign_in(keystore, context["handle"], context.get("home"))
+        except KeystoreError as e:
+            raise key_problem(e, context["data-server-url"]) from None
         except CommandError as e:
             if e.status == 401 and "removed" in str(e):
                 where = context.get("home") or "this server"
@@ -881,7 +938,10 @@ class Commands:
     def eligible(self, args) -> dict:
         """One `POST /v1/memberships` for every session in --sessions on one data server: the
         communities they reach with --access, and at goal depth each one's current research
-        goals. Each entry is `<community>|<handle>` signed with that session's key."""
+        goals. Each entry is `<community>|<handle>` signed with that session's key. The
+        command stops at the first key the keychain refuses to unlock, so the user is not
+        prompted again for the next one. A session whose key can never be opened is listed in
+        `unusable_keys`, with why; one with no key here is left out."""
         url, server_id = args.data_server_url.rstrip("/"), args.server_id
         where = {}
         for clause in args.where or []:
@@ -897,6 +957,7 @@ class Commands:
             ) from None
         keystore = self.keystore(server_id)
         entries: list = []
+        unusable: list = []
         home_of: dict = {}
         order_of: dict = {}
         for s in sessions:
@@ -907,7 +968,18 @@ class Commands:
                     handle,
                     f"{community}|{handle}".encode(),
                 )
-            except KeystoreError:
+            except KeystoreError as e:
+                if e.reason == RETRY_UNLOCK:
+                    # the first refusal ends the command: no other key is asked for
+                    raise key_problem(e, url) from None
+                if e.reason is not None:
+                    unusable.append(
+                        {
+                            "community": community,
+                            "handle": handle,
+                            **key_problem(e, url).report(),
+                        }
+                    )
                 continue  # a session whose key this machine cannot use is not reachable
             entries.append(
                 {"community": community, "handle": handle, "signature": signature}
@@ -917,8 +989,9 @@ class Commands:
             if (community, handle) not in order_of:
                 home_of[(community, handle)] = s.get("home")
                 order_of[(community, handle)] = len(entries) - 1
+        reported = {"unusable_keys": unusable} if unusable else {}
         if not entries:
-            return {"server_id": server_id, "communities": []}
+            return {"server_id": server_id, "communities": [], **reported}
         server = DataServer(url)
         server.checked, server.timeout = True, ELIGIBLE_TIMEOUT_SECONDS
         query = {"access": args.access, "depth": args.depth}
@@ -964,7 +1037,7 @@ class Commands:
         communities = [
             item for _, _, item in sorted(chosen.values(), key=lambda c: c[1].lower())
         ]
-        return {"server_id": server_id, "communities": communities}
+        return {"server_id": server_id, "communities": communities, **reported}
 
     @staticmethod
     def eligible_rank(item, home_of: dict, order_of: dict) -> tuple:
@@ -1232,7 +1305,9 @@ class Commands:
     def owner_register(self, _args) -> dict:
         """Join with the context's invite and a key made on this machine: the
         server creates the user with the invite's roles. Idempotent: a user already joined
-        with this machine's key is reported, not joined again."""
+        with this machine's key is reported, not joined again. A key here that cannot be
+        opened is replaced by joining anew, which the server allows only with an unused invite,
+        as `rebind-key` writes; the old file stays until it has."""
         context = self.context.load()
         if not context.get("invite_file"):
             raise CommandError(
@@ -1243,6 +1318,7 @@ class Commands:
         keystore = self.keystore(context["server_id"])
         server = self.server_for(context["data-server-url"], context.get("community"))
         out = {"community": context.get("home"), "handle": handle}
+        problem = None
         if keystore.exists(scope, handle):
             try:
                 server.sign_in(keystore, handle, context.get("home"))
@@ -1251,15 +1327,25 @@ class Commands:
             except CommandError as e:
                 if e.status != 401 or "removed" in str(e):
                     raise  # 401: this key is unregistered; join anew
+            except KeystoreError as e:
+                problem = key_problem(e, context["data-server-url"])
+                if e.reason is None:
+                    raise problem from None
         invite = read_json_file(context["invite_file"], "invite file").get("invite")
         jwk = keystore.stage(scope, handle)
         try:
             nonce = server.challenge(handle, context.get("home"))
             signature = keystore.sign_staged(scope, handle, nonce.encode())
             joined = server.register(handle, jwk, nonce, signature, invite)
-        except CommandError:
+        except CommandError as e:
             keystore.discard(scope, handle)
-            raise
+            if problem is None or e.status is None:
+                raise
+            raise CommandError(
+                f"{problem} This invite did not register a new key either: {e}",
+                e.status,
+                **problem.extra,
+            ) from None
         keystore.commit(scope, handle)
         return {
             **out,
@@ -1953,7 +2039,7 @@ def main(argv=None) -> int:
             result = args.func(args)
     except CommandError as e:
         print(json.dumps(e.report()))
-        return 1
+        return KEY_UNUSABLE if e.extra.get("key_error") else 1
     except KeystoreError as e:
         print(json.dumps({"error": str(e)}))
         return 1

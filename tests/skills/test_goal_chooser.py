@@ -18,6 +18,7 @@ from suite import REPO
 sys.path.insert(0, str(REPO / "skills" / "symposium" / "scripts"))
 sys.path.insert(0, str(REPO / "tools"))
 
+import goal_chooser  # noqa: E402
 from agent_process import AgentProcess, Process  # noqa: E402
 from goal_chooser import (  # noqa: E402
     REFERENCE,
@@ -26,7 +27,7 @@ from goal_chooser import (  # noqa: E402
     load_schema,
     page,
 )
-from runs import Runs  # noqa: E402
+from runs import RunError, Runs  # noqa: E402
 from sessions import Sessions  # noqa: E402
 from symposium_rules.goals import current_goals  # noqa: E402
 
@@ -2172,3 +2173,87 @@ def test_a_zero_or_more_response_takes_goals_chosen_and_a_community_with_none(
         sessions,
     )
     assert code == 0 and read == written
+
+
+# ── keys that cannot be opened ───────────────────────────────────────────────────────────
+KEY_REASONS = ["retry_unlock", "no_valid_passphrase"]
+
+
+def test_capture_names_each_unusable_key_once_and_offers_the_rest(
+    home, table, sessions, run_dir
+):
+    class Locked(Symposium):
+        def __call__(self, argv):
+            code, answer = super().__call__(argv)
+            told = {
+                "handle": "h",
+                "key_error": "no_valid_passphrase",
+                "error": "The key for h is shut.",
+            }
+            keys = [{"community": c, **told} for c in ("one", "two")]
+            return code, {**answer, "unusable_keys": keys}
+
+    save(run_dir, "review.sources", "request", SOURCES)
+    argv = ["capture", "--skill", SKILL, "--call-site", "review.sources"]
+    _, usual = chooser(argv, home, table, sessions)
+    code, answer = chooser(argv, home, table, sessions, Locked())
+    assert code == 0 and answer["page"] == usual["page"] and usual["page"]["items"]
+    assert answer["problems"] == [*usual["problems"], "The key for h is shut."]
+
+
+@pytest.mark.parametrize("reason", KEY_REASONS)
+@pytest.mark.parametrize("text", [False, True])
+def test_run_symposium_stops_the_caller_on_an_unusable_key(
+    tmp_path, monkeypatch, reason, text
+):
+    (tmp_path / "scripts").mkdir()
+    said = (
+        f"session: lab/h\n! The key is shut.\n  key_error: {reason}\n"
+        if text
+        else json.dumps(
+            {"error": "The key is shut.", "key_error": reason, "session": "s"}
+        )
+    )
+    (tmp_path / "scripts" / "main.py").write_text(
+        f"import sys\nprint({said!r})\nsys.exit(int(sys.argv[1]))\n"
+    )
+    monkeypatch.setattr(goal_chooser, "SKILL", tmp_path)
+    assert (
+        goal_chooser.run_symposium(["1"])[0] == 1
+    )  # any other failure is the caller's
+    with pytest.raises(RunError) as raised:
+        goal_chooser.run_symposium(["4"])
+    assert raised.value.report == {"error": "The key is shut.", "key_error": reason}
+    assert raised.value.exit_code == 4
+
+
+def key_file(home, url, community, handle, first_line):
+    server = f"srv-{url}".replace(":", "_").replace("/", "_")
+    folder = home / ".symposium" / "keys" / server / community
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{handle}.ed25519.pem").write_text(first_line + "\n")
+
+
+def test_the_first_locked_key_ends_the_capture_before_another_server_is_read(
+    home, table, sessions, run_dir
+):
+    """Two servers and an encrypted key: one call, one message, and no capture."""
+    two_servers(home)
+    key_file(
+        home, URL_A, "field_lab", "qa_member", "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+    )
+    calls = []
+
+    def shut(argv):
+        calls.append(argv)
+        time.sleep(
+            0.2
+        )  # long enough for a server read at the same time to be called too
+        raise RunError({"error": "The key is shut.", "key_error": "retry_unlock"})
+
+    save(run_dir, "review.sources", "request", SOURCES)
+    argv = ["capture", "--skill", SKILL, "--call-site", "review.sources"]
+    code, answer = chooser(argv, home, table, sessions, shut)
+    assert code == 4 and len(calls) == 1
+    assert answer == {"error": "The key is shut.", "key_error": "retry_unlock"}
+    assert not (run_dir / "goal_chooser.review.sources.capture.json").exists()

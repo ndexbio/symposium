@@ -68,6 +68,7 @@ def home(tmp_path, monkeypatch):
     """A HOME of its own, whose keystore holds lyra's key in demo, vega's in other, and the
     server-level root's."""
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what Windows reads
     store = main.Keystore(SERVER_ID)
     store.create("demo", "lyra")
     store.create("other", "vega")

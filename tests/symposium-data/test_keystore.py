@@ -32,7 +32,7 @@ def store(tmp_path, chain):
 
 
 @pytest.fixture
-def legacy(store):
+def encrypted(store):
     """lyra's key in demo, encrypted. -> (its file, its bytes, its public JWK)"""
     jwk = store.create("demo", "lyra")
     path = store.paths("demo", "lyra")[0]
@@ -66,9 +66,9 @@ def test_new_keys_are_plain_and_never_load_keyring(store, monkeypatch):
 
 
 def test_an_encrypted_key_is_converted_the_first_time_it_is_opened(
-    store, legacy, chain
+    store, encrypted, chain
 ):
-    path, _, jwk = legacy
+    path, _, jwk = encrypted
     chain.answer({ACCOUNT: Keychain.PASSPHRASE})
     assert PublicKeys().verify(jwk, b"n", store.sign("demo", "lyra", b"n"))
     assert path.read_bytes().startswith(PLAIN) and owner_only(path)
@@ -122,10 +122,10 @@ FAILURES = {
 
 @pytest.mark.parametrize("case", FAILURES)
 def test_a_failed_conversion_gives_its_reason_and_leaves_the_file(
-    store, legacy, chain, monkeypatch, case
+    store, encrypted, chain, monkeypatch, case
 ):
     answers, content, reason = FAILURES[case]
-    path, data, _ = legacy
+    path, data, _ = encrypted
     if content is not None:
         data = content()
         path.write_bytes(data)
@@ -144,8 +144,10 @@ def test_a_failed_conversion_gives_its_reason_and_leaves_the_file(
         assert secret not in f"{e} {e.detail}"
 
 
-def test_a_key_that_cannot_be_rewritten_still_opens(store, legacy, chain, monkeypatch):
-    path, data, jwk = legacy
+def test_a_key_that_cannot_be_rewritten_still_opens(
+    store, encrypted, chain, monkeypatch
+):
+    path, data, jwk = encrypted
     chain.answer(Keychain.OPENS)
 
     def full(*_args, **_kwargs):
@@ -163,8 +165,8 @@ def test_a_key_that_cannot_be_rewritten_still_opens(store, legacy, chain, monkey
     assert path.read_bytes().startswith(PLAIN)
 
 
-def test_a_file_another_process_changed_is_kept(store, legacy, chain):
-    path, data, jwk = legacy
+def test_a_file_another_process_changed_is_kept(store, encrypted, chain):
+    path, data, jwk = encrypted
     chain.answer(Keychain.OPENS)
     theirs = keystore.plain_pem(keystore.Ed25519PrivateKey.generate())
     path.write_bytes(theirs)  # rotated since `data` was read
@@ -197,8 +199,8 @@ def test_what_is_wrong_with_a_file_that_is_not_encrypted(store, chain, monkeypat
     assert chain.log() == []
 
 
-def test_one_cancel_is_enough(store, legacy, chain):
-    _, data, _ = legacy
+def test_one_cancel_is_enough(store, encrypted, chain):
+    _, data, _ = encrypted
     plain = store.create("demo", "vega")
     handles = ["lyra", *(f"m{n}" for n in range(299))]
     for handle in handles:
@@ -214,7 +216,7 @@ def test_one_cancel_is_enough(store, legacy, chain):
     assert PublicKeys().verify(plain, b"n", store.sign("demo", "vega", b"n"))
 
 
-def test_a_lost_passphrase_does_not_stop_the_next_key(store, legacy, chain):
+def test_a_lost_passphrase_does_not_stop_the_next_key(store, encrypted, chain):
     vega = store.create("demo", "vega")
     encrypt_key(store.paths("demo", "vega")[0])
     chain.answer({ACCOUNT: None, "*": Keychain.PASSPHRASE})

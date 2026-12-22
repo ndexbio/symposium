@@ -80,6 +80,7 @@ with psycopg.connect(settings.database_url) as conn:
     conn.execute("DELETE FROM user_keys WHERE user_id <> %s", (root,))
     conn.execute("DELETE FROM users WHERE id <> %s", (root,))
     conn.execute("DELETE FROM communities")
+    conn.execute("DELETE FROM retired_communities")
 for page in store.s3.get_paginator("list_objects_v2").paginate(Bucket=store.bucket):
     for item in page.get("Contents", []):
         store.s3.delete_object(Bucket=store.bucket, Key=item["Key"])

@@ -28,3 +28,6 @@ data-server/.tools/
 
 # the Symposium skill's rehearsal runs; local to the machine that made them
 skills/symposium/rehearsal/runs/
+
+# coverage data from make clone-coverage
+.coverage

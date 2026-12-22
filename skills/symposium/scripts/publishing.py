@@ -11,7 +11,8 @@
 The run is the one this agent process holds (runs.py); its publishing state is
 `<run>/publishing.json`, written only here and checked against reference/publishing_schema.json.
 Every Symposium command run here names its user context, `<community>/<handle>`. Each command
-prints one JSON object; the exit code is 0 when it did what it says, 1 on a refusal.
+prints one JSON object; the exit code is 0 when it did what it says, 1 on a refusal, 4 when
+the session's key cannot be opened.
 
 Standard library only, Python 3.9+.
 """
@@ -766,5 +767,5 @@ def command(
         else:
             answer = publishing.finish(option(args, "--publisher-handle"))
     except RunError as e:
-        return 1, e.report
+        return e.exit_code, e.report
     return 0, answer

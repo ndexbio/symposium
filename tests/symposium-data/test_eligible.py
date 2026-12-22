@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from suite import load_cli
+from suite import KEY_UNUSABLE, Keychain, encrypt_key, load_cli
 from symposium_data.auth import PublicKeys
 
 main = load_cli()
@@ -68,7 +68,7 @@ def home(tmp_path, monkeypatch):
     """A HOME of its own, whose keystore holds lyra's key in demo, vega's in other, and the
     server-level root's."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("SYMPOSIUM_KEY_PASSPHRASE", "test-passphrase")
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # what Windows reads
     store = main.Keystore(SERVER_ID)
     store.create("demo", "lyra")
     store.create("other", "vega")
@@ -396,3 +396,49 @@ def test_a_refusal_in_a_later_batch_prints_no_partial_answer(home, capsys):
         fake.close()
     assert code == 1
     assert out == {"error": "refused 500", "status": 500, "kind": "refused"}
+
+
+def test_a_session_whose_key_can_never_be_opened_is_listed_with_why(
+    home, capsys, monkeypatch
+):
+    """lyra's key opens, vega's keychain entry is gone, root's file is damaged, ghost has no
+    key."""
+    store = main.Keystore(SERVER_ID)
+    vega, root = (store.paths(*k)[0] for k in (("other", "vega"), ("admin", "root")))
+    encrypt_key(vega)
+    root.write_bytes(b"not a key")
+    files = {p: p.read_bytes() for p in (vega, root)}
+    chain = Keychain(home / "keychain", Keychain.MISSING)
+    monkeypatch.setenv("SYMPOSIUM_TEST_KEYCHAIN", str(chain.folder))
+    fake = Memberships(body=ANSWER)
+    ghost = {"community": "demo", "handle": "ghost", "home": "demo"}
+    try:
+        code, out = run(home, fake.url, capsys, [*SESSIONS, ghost])
+    finally:
+        fake.close()
+    unusable = out.pop("unusable_keys")
+    assert code == 0 and out == ANSWER
+    assert [e["handle"] for e in fake.requests[0][2]["entries"]] == ["lyra"]
+    assert sorted((u["handle"], u["key_error"]) for u in unusable) == [
+        ("root", "invalid_key_file"),
+        ("vega", "no_valid_passphrase"),
+    ]
+    assert all(fake.url in u["error"] for u in unusable)
+    assert {p: p.read_bytes() for p in files} == files
+
+
+def test_the_first_refusal_of_the_keychain_stops_the_command(home, capsys, monkeypatch):
+    """Even with a key that opens before it: nothing is sent, and no other key is asked for."""
+    store = main.Keystore(SERVER_ID)
+    for scope, handle in (("other", "vega"), ("admin", "root")):
+        encrypt_key(store.paths(scope, handle)[0])
+    chain = Keychain(home / "keychain", Keychain.CANCELLED)
+    monkeypatch.setenv("SYMPOSIUM_TEST_KEYCHAIN", str(chain.folder))
+    fake = Memberships(body=ANSWER)
+    try:
+        code, out = run(home, fake.url, capsys)
+    finally:
+        fake.close()
+    assert code == KEY_UNUSABLE and out["key_error"] == "retry_unlock"
+    assert set(out) == {"error", "key_error"} and fake.requests == []
+    assert len(chain.lookups()) == 1

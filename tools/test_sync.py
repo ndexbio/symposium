@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import pathlib
 import shutil
 import sys
@@ -31,7 +32,14 @@ import unicodedata
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from data_io import IN_REPLY_TO, RECORD_MARK, REPLY_MARK, Mirror  # noqa: E402
+import sync as sync_module  # noqa: E402
+from data_io import (  # noqa: E402
+    IN_REPLY_TO,
+    RECORD_MARK,
+    REPLY_MARK,
+    DataError,
+    Mirror,
+)
 from sync import Sync, list_messages, list_replies, message_line  # noqa: E402
 
 V = "1.0"
@@ -428,7 +436,47 @@ def case_i_replies_lists_all_newest_first(tmp):
     return not bad, "--replies lists all, newest first, new ones marked once", bad
 
 
+def case_j_a_key_error_is_not_an_unreachable_server(tmp):
+    """A pass that fails on this session's key says so, by either reason, and exits 4; one
+    that fails for any other reason still says the server could not be reached."""
+    bad = []
+
+    class Failing(FakeData):
+        def __init__(self, report):
+            super().__init__("ana")
+            self.report = report
+
+        def changes(self, collection, since=0):
+            raise DataError(self.report)
+
+    def ran(report, *argv):
+        out, here = io.StringIO(), os.getcwd()
+        given, sync_module.SymposiumData = sync_module.SymposiumData, lambda: Failing(report)
+        os.chdir(tmp)
+        try:
+            with contextlib.redirect_stdout(out):
+                code = sync_module.main(["sync.py", *argv])
+        finally:
+            os.chdir(here)
+            sync_module.SymposiumData = given
+        return code, out.getvalue()
+
+    for flags in ([], ["--messages"], ["--replies"]):
+        for reason in ("retry_unlock", "no_valid_passphrase"):
+            code, text = ran({"error": "The key is shut.", "key_error": reason}, *flags)
+            if code != 4 or text != f"! The key is shut.\n  key_error: {reason}\n":
+                bad.append(f"{flags} {reason}: exit {code}, {text!r}")
+        code, text = ran({"error": "it does not answer"}, *flags)
+        if code != 1 or "COULD NOT REACH THE SERVER" not in text:
+            bad.append(f"{flags} unreachable: exit {code}, {text!r}")
+    return not bad, "a key error is reported as one, with exit code 4", bad
+
+
 CASES = [
+    (
+        "a key that cannot be opened is not an unreachable server",
+        case_j_a_key_error_is_not_an_unreachable_server,
+    ),
     (
         "a Message to you is listed once, and only to you",
         case_a_listed_once_and_only_to_its_recipient,

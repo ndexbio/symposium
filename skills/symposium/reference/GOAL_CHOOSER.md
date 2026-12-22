@@ -37,7 +37,11 @@ for goals, `--where skill=<skill>` where the request names one and `--where <k>=
 
 Only live communities are listed. A data server that does not answer, or answers as a different
 server than the one its sessions were made on, is left out. One older than Data Server 0.2.2, or
-one that refuses the call, is left out and named in `problems` as `<url>: <reason>`.
+one that refuses the call, is left out and named in `problems` as `<url>: <reason>`. A session
+whose key can never be opened is left out too, and `problems` gives the message that says what to
+do. A key the keychain refuses to unlock ends the capture: it exits 4 with `key_error`
+`retry_unlock` and saves nothing, and the same command runs again once the user is ready to allow
+access ([SKILL.md](../SKILL.md#a-key-that-cannot-be-opened)).
 
 ### Pages
 

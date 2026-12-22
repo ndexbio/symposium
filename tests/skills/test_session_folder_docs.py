@@ -65,3 +65,22 @@ def test_sessions_py_documents_the_layout():
         assert path in doc, path
     for field in ("`invite_files`", "`public_key_file`", "`key_file`"):
         assert field in doc, field
+
+
+def test_the_skill_says_what_to_do_for_each_key_error():
+    skill = (REPO / "skills" / "symposium" / "SKILL.md").read_text()
+    section = skill.split("### A key that cannot be opened\n")[1].split("\n### ")[0]
+    rows = {
+        line.split("|")[1].strip(): line
+        for line in section.splitlines()
+        if line.startswith("| `") and "Meaning" not in line
+    }
+    assert set(rows) == {
+        "`retry_unlock`",
+        "`no_valid_passphrase`",
+        "`invalid_key_file`",
+    }
+    assert "run the same command again" in rows["`retry_unlock`"]
+    assert "do not retry" in rows["`no_valid_passphrase`"]
+    assert "rebind" in rows["`no_valid_passphrase`"]
+    assert "4 = the\nsession's key cannot be opened" in skill

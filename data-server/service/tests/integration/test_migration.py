@@ -83,6 +83,19 @@ def test_a_previous_release_upgrades_in_place_on_first_start(previous):
     server.restarted()
     assert len(server.exec("ls", "/apps/data/backups").stdout.split()) == 1
 
+    # a community deleted after the upgrade has its name retired
+    assert psql(server, "SELECT to_regclass('retired_communities')") == (
+        "retired_communities"
+    )
+    deleted = HTTP.delete(f"{server.url}/v1/communities/demo", headers=root.headers())
+    assert deleted.status_code == 204, deleted.text
+    again = HTTP.post(
+        f"{server.url}/v1/communities",
+        json={"name": "demo", "admin": "steward"},
+        headers=root.headers(),
+    )
+    assert again.status_code == 409 and "retired" in again.json()["detail"]
+
 
 def test_an_upgrade_takes_ownership_of_a_cluster_written_under_other_ids(previous):
     """A cluster whose files belong to an id this image does not use still opens.

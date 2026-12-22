@@ -182,13 +182,14 @@ description of its `active_step`, as the Publishing Step Definitions give it.
 
 ## Errors
 
-Every refusal exits 1, changes nothing, and prints `{"error": "<what was refused, and why>",
+Every refusal but a key's exits 1, changes nothing, and prints `{"error": "<what was refused, and why>",
 "active_step": "<active_step, where publishing.json exists>", "active_step_description":
 "<step>"}`, with what the refusal names beside them (the goals carrying a taken short name, the
 one-goal faults, Symposium's `publish` output, the `check-goal` report).
 
 | Situation | Refused by | What the agent does |
 |---|---|---|
+| the session's key cannot be opened: exit 4, with `key_error` | any | acts by `key_error` ([SKILL.md](../SKILL.md#a-key-that-cannot-be-opened)); once the key opens, runs the same command again, which goes on from where it stopped |
 | no session is established for the community on this machine | `start` | tells the user; once they have joined the community, runs `start` again |
 | neither or both gate flags | `start` | settles the gate with the user; runs `start` with exactly one |
 | a bad `--gate-handle` | `start` | settles the gate again; runs `start` again |

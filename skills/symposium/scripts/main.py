@@ -27,6 +27,10 @@ the `symposium-data` CLI. What a person may run follows from their access roles
     publishing <start|publish|status|finish> --skill <skill> …
                                            a skill run's publishing: its community, its goal,
                                            the gate, each submission (reference/PUBLISHING_RUNS.md)
+    clone [--check-links|--plan] (--run <run folder> | --from <server>:<community>:<goal> --destination <server>:<community>)
+                                           copy a goal, its graph and its files to another
+                                           community, on this server or another; again, to
+                                           bring the copy up to date (reference/CLONE.md)
     access                                 your access roles and grants, and the six roles
     publish [--role <role>] <artifact.json>
                                            community-member: submit an artifact to the gate
@@ -137,7 +141,7 @@ WORKFLOW = {
 GOAL_COMMANDS = ("goals", "graph", "provenance", "check-goal")
 USAGE = (
     "/symposium <setup|admin-config|bootstrap|use-community|use|agent-session|run|goal-chooser|"
-    "publishing|access|publish|"
+    "publishing|clone|access|publish|"
     "validate|sync|gate|serve|goals|graph|provenance|check-goal|goal-supersede|invite|assign|unassign|users|"
     "rebind-key|suspect-after|purge|"
     "export|import|port|gen-api-key|list-api-keys|revoke-api-key|data> [options] "
@@ -340,6 +344,12 @@ def main(argv=None) -> int:
         return answer[0]
     if argv[0] == "data" and (code := server_eligible(argv[1:])) is not None:
         return code
+    if argv[0] == "clone":
+        # machine-local: it works as several sessions at once, each named in every command it
+        # runs, and prints its own report (reference/CLONE.md)
+        return subprocess.run(
+            [sys.executable, str(SKILL / "scripts" / "clone_goal.py"), *argv[1:]]
+        ).returncode
     command, sessions = argv[0], Sessions()
     sessions.settle()
     if command in ("run", "goal-chooser", "goal-supersede", "publishing"):
@@ -376,9 +386,17 @@ def main(argv=None) -> int:
     environment = {**os.environ, "SYMPOSIUM_DATA_CLI": json.dumps(cli)}
     if session is not None and sessions.refusal(command, session) is not None:
         # the cached access may predate a change: read it afresh before refusing
-        subprocess.run(
-            [*cli, "access"], env=environment, cwd=directory, capture_output=True
+        read = subprocess.run(
+            [*cli, "access"],
+            env=environment,
+            cwd=directory,
+            capture_output=True,
+            text=True,
         )
+        if read.returncode == runs.KEY_UNUSABLE:
+            # the key is what failed, not the grant
+            print(named(read.stdout, session), end="")
+            return read.returncode
         session = sessions.at(directory)
         refused = sessions.refusal(command, session)
         if refused is not None:

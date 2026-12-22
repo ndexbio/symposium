@@ -6,29 +6,61 @@
 
 Keys are keyed by the server's id, not its URL: a server reached through a new address is the
 same identity domain. `admin` is a privileged name no community takes, so a server-level
-user's key and a community user's key never share a directory. Private keys are encrypted PKCS#8, mode 0600. The passphrase comes
-from SYMPOSIUM_KEY_PASSPHRASE when it is set, otherwise from the OS keychain through the
-optional `keyring` package. Nothing here prints a private key or a passphrase.
+user's key and a community user's key never share a directory. A private key is a plain PKCS#8
+file, mode 0600, in directories of mode 0700: the same on every operating system.
+
+Skill 0.4.3 and earlier encrypted each key with a passphrase of its own, held in the OS
+keychain. `Keystore.convert_encrypted_key` rewrites such a file as a plain one the first time it
+is opened, and is the only code that reads a passphrase or loads the `keyring` package. It and
+the package are transitional: they go together, once support for those keys ends.
+
+A key that cannot be opened raises a KeystoreError whose `reason` says why; the caller words what
+the user should do. Nothing here prints a private key or a passphrase.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
-import secrets
+import tempfile
 from pathlib import Path
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 KEYRING_SERVICE = "symposium-data"
 ADMIN_SCOPE = "admin"
+ENCRYPTED = b"-----BEGIN ENCRYPTED PRIVATE KEY-----"
+
+# why a key that is here cannot be opened (KeystoreError.reason)
+RETRY_UNLOCK = "retry_unlock"  # the keychain did not answer: unlock it and try again
+NO_VALID_PASSPHRASE = (
+    "no_valid_passphrase"  # it answered, and nothing it holds opens it
+)
+INVALID_KEY_FILE = "invalid_key_file"  # a plain key file that holds no key
 
 
 class KeystoreError(Exception):
-    pass
+    """A key that cannot be used. `reason` is one of the three above for a key file that is here
+    and cannot be opened, else None (no key, or a file that cannot be read); `detail` is the
+    underlying error's text."""
+
+    def __init__(
+        self,
+        message: str,
+        reason: str | None = None,
+        server_id: str | None = None,
+        scope: str | None = None,
+        handle: str | None = None,
+        detail: str = "",
+    ):
+        super().__init__(message)
+        self.reason, self.detail = reason, detail
+        self.server_id, self.scope, self.handle = server_id, scope, handle
 
 
 def b64u(data: bytes) -> str:
@@ -45,48 +77,22 @@ def thumbprint(jwk: dict) -> str:
     return b64u(hashlib.sha256(canonical.encode()).digest())
 
 
-class Passphrase:
-    """The passphrase protecting one key: SYMPOSIUM_KEY_PASSPHRASE, else the OS keychain."""
+def plain_pem(key: Ed25519PrivateKey) -> bytes:
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
 
-    def __init__(self, account: str):
-        self.account = account
 
-    def keyring(self):
-        try:
-            import keyring  # optional
-        except ImportError:
-            return None
-        return keyring
-
-    def get(self) -> bytes | None:
-        value = os.environ.get("SYMPOSIUM_KEY_PASSPHRASE")
-        if value:
-            return value.encode()
-        keyring = self.keyring()
-        if keyring is None:
-            return None
-        try:
-            stored = keyring.get_password(KEYRING_SERVICE, self.account)
-        except Exception:  # no usable keychain backend
-            return None
-        return stored.encode() if stored else None
-
-    def create(self) -> bytes:
-        existing = self.get()
-        if existing:
-            return existing
-        keyring = self.keyring()
-        if keyring is not None:
-            value = secrets.token_urlsafe(32)
-            try:
-                keyring.set_password(KEYRING_SERVICE, self.account, value)
-                return value.encode()
-            except Exception:
-                pass
-        raise KeystoreError(
-            "no OS keychain is available: set SYMPOSIUM_KEY_PASSPHRASE in your own shell "
-            "(never in a chat) and run the command again"
-        )
+def opened(data: bytes, passphrase: bytes | None) -> Ed25519PrivateKey | None:
+    """The Ed25519 key a PEM file's bytes hold, or None when they hold none that `passphrase`
+    opens."""
+    try:
+        key = serialization.load_pem_private_key(data, password=passphrase)
+    except (ValueError, TypeError, UnsupportedAlgorithm):
+        return None
+    return key if isinstance(key, Ed25519PrivateKey) else None
 
 
 class Keystore:
@@ -94,6 +100,9 @@ class Keystore:
         safe = server_id.replace(":", "_").replace("/", "_")
         self.server_id = server_id
         self.root = (root or Path.home() / ".symposium" / "keys") / safe
+        # the keychain's first refusal: it is asked nothing more after one, so a user who
+        # cancels its prompt is not prompted again for the next key
+        self.refused: str | None = None
 
     def paths(self, scope: str, handle: str) -> tuple[Path, Path]:
         directory = self.root / scope
@@ -133,13 +142,8 @@ class Keystore:
         private_path.parent.mkdir(parents=True, exist_ok=True)
         for directory in (private_path.parent, self.root, self.root.parent):
             os.chmod(directory, 0o700)
-        passphrase = Passphrase(self.account(scope, handle)).create()
         key = Ed25519PrivateKey.generate()
-        pem = key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.BestAvailableEncryption(passphrase),
-        )
+        pem = plain_pem(key)
         fd = os.open(private_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as fh:
             fh.write(pem)
@@ -180,20 +184,90 @@ class Keystore:
     def load(self, private_path: Path, scope: str, handle: str) -> Ed25519PrivateKey:
         if not private_path.exists():
             raise KeystoreError(f"no key for '{handle}' ({scope}) on this machine")
-        passphrase = Passphrase(self.account(scope, handle)).get()
-        if passphrase is None:
-            raise KeystoreError(
-                "the key's passphrase is unavailable: set SYMPOSIUM_KEY_PASSPHRASE in your "
-                "own shell, or unlock the OS keychain"
-            )
         try:
-            return serialization.load_pem_private_key(
-                private_path.read_bytes(), password=passphrase
-            )
-        except ValueError:
+            data = private_path.read_bytes()
+        except OSError as e:
             raise KeystoreError(
-                "the key's passphrase does not open it: check SYMPOSIUM_KEY_PASSPHRASE"
+                f"the key file {private_path} cannot be read: {e.strerror or e}",
+                None,
+                self.server_id,
+                scope,
+                handle,
+                str(e),
             ) from None
+        if data.lstrip().startswith(ENCRYPTED):
+            return self.convert_encrypted_key(private_path, data, scope, handle)
+        key = opened(data, None)
+        if key is None:
+            raise self.unusable(INVALID_KEY_FILE, scope, handle)
+        return key
+
+    def convert_encrypted_key(
+        self, private_path: Path, data: bytes, scope: str, handle: str
+    ) -> Ed25519PrivateKey:
+        """The key in `data`, an encrypted key file's bytes, opened with its passphrase from the
+        OS keychain; the file is rewritten as a plain one. On an error the file is untouched.
+
+        NO_VALID_PASSPHRASE takes the keychain's own answer, because its remedy retires the key:
+        whenever the keychain did not answer, whatever the platform raised, it is RETRY_UNLOCK."""
+        if self.refused is not None:
+            raise self.unusable(RETRY_UNLOCK, scope, handle, self.refused)
+        try:
+            import keyring
+
+            passphrase = keyring.get_password(
+                KEYRING_SERVICE, self.account(scope, handle)
+            )
+        except Exception as e:  # each platform's keychain raises its own errors
+            # on one line: a report prints it inside a sentence
+            self.refused = " ".join(str(e).split()) or type(e).__name__
+            raise self.unusable(RETRY_UNLOCK, scope, handle, self.refused) from None
+        if not passphrase:
+            raise self.unusable(
+                NO_VALID_PASSPHRASE, scope, handle, "the keychain holds no passphrase"
+            )
+        key = opened(data, passphrase.encode())
+        if key is None:
+            raise self.unusable(
+                NO_VALID_PASSPHRASE, scope, handle, "the passphrase does not open it"
+            )
+        self.rewrite(private_path, data, plain_pem(key))
+        return key
+
+    @staticmethod
+    def rewrite(private_path: Path, before: bytes, pem: bytes):
+        """Replace the key file, whole or not at all, while it still holds `before`: another
+        process may have converted or replaced it. A file that cannot be written stays as it
+        is, and its next use converts it."""
+        staged = None
+        try:
+            # mkstemp makes the file 0600, under a name no other process uses
+            fd, name = tempfile.mkstemp(
+                prefix=f".{private_path.name}.", dir=private_path.parent
+            )
+            staged = Path(name)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(pem)
+            if private_path.read_bytes() == before:
+                os.replace(staged, private_path)
+        except OSError:
+            pass
+        finally:
+            if staged is not None:
+                with contextlib.suppress(OSError):
+                    staged.unlink(missing_ok=True)
+
+    def unusable(
+        self, reason: str, scope: str, handle: str, detail: str = ""
+    ) -> KeystoreError:
+        return KeystoreError(
+            f"the key of '{handle}' ({scope}) cannot be opened: {detail or reason}",
+            reason,
+            self.server_id,
+            scope,
+            handle,
+            detail,
+        )
 
     def account(self, scope: str, handle: str) -> str:
         return f"{self.server_id}/{scope}/{handle}"

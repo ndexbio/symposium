@@ -78,13 +78,16 @@ class Runtime:
         return command
 
     def recorded(self) -> list | None:
-        """The recorded command, while the interpreter and the CLI it names are still there
-        (they are gone when the skill is reinstalled)."""
+        """The recorded command, while it is this skill's own and the interpreter and the CLI it
+        names are still there (they are gone when the skill is reinstalled). A session another
+        copy of the skill recorded is recorded again: that copy's CLI may be older than the
+        session's key file."""
         try:
             command = json.loads(self.record.read_text())["cli"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
-        if all(Path(part).exists() for part in command):
+        own = [str(self.interpreter(self.venv)), str(self.cli)]
+        if command == own and all(Path(part).exists() for part in command):
             return command
         return None
 

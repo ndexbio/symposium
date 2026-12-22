@@ -50,7 +50,8 @@ ends. `--dry-run` and `--verify` write nothing and take no lock.
 Everything goes through the `symposium-data` CLI. Exit 0 = the pass ran; 1 = no context
 in this directory (the message names `/symposium setup` and `bootstrap`), the data server could
 not be reached, or the copy differs from the record (`--verify`); 2 = `--watch` given with
-`--verify` or `--rebuild`.
+`--verify` or `--rebuild`; 4 = this session's key cannot be opened, and the message says what
+to do about it: a `--watch` ends with it too.
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ import telemetry
 from data_io import (
     GATE_LOCKS,
     IN_REPLY_TO,
+    KEY_UNUSABLE,
     RECORD_MARK,
     REPLY_MARK,
     SUBMISSION_CITATION,
@@ -74,6 +76,7 @@ from data_io import (
     DataError,
     Mirror,
     SymposiumData,
+    failed,
     file_lock,
     pause,
     rbac,
@@ -215,21 +218,19 @@ class Gate:
         try:
             self.data.require(rbac.GATE, "the gate")
         except DataError as e:
-            print(f"! {e}")
-            self.refused = True
-            return 1
+            self.refused = not e.key_error
+            return failed(e)
         sync = Sync(self.data, self.mirror, quiet=True)
-        if sync.once() is None:
-            print("! the data server could not be reached — nothing was decided")
-            return 1
         try:
+            if sync.once() is None:
+                print("! the data server could not be reached — nothing was decided")
+                return 1
             gate = self.data.context()["handle"]
             submitters = self.data.submitters()
             state = self.load_state()
             items, inbox_since = self.refresh(state)
         except DataError as e:
-            print(f"! {e}")
-            return 1
+            return failed(e)
         record = self.mirror.load()
         names = {r["artifact"]["name"] for r in record}
         members = sync.members | {
@@ -505,6 +506,11 @@ class Gate:
                 report = io.StringIO()
                 with contextlib.redirect_stdout(report):
                     code = self.once()
+                if code == KEY_UNUSABLE:
+                    # another pass would only ask the user's keychain again
+                    print(report.getvalue().rstrip(), flush=True)
+                    print("stopped: once the key opens, start this again", flush=True)
+                    return code
                 if self.refused:
                     # the grant is gone: watching on would decide nothing
                     print(report.getvalue().rstrip(), flush=True)
@@ -542,6 +548,8 @@ class Gate:
         try:
             feed = self.data.changes("record", 0)
         except DataError as e:
+            if e.key_error:
+                return failed(e)
             print(f"! the data server could not be reached: {e}")
             return 1
         server = {
@@ -571,20 +579,23 @@ class Gate:
         """Discard the copy's cursor and the gate's state, and rebuild both from the server.
         Decides nothing: the next pass reads `inbox` from the start, skipping every
         submission the server already holds a decision for."""
+        try:
+            self.data.access()  # signed in first: a key that does not open discards nothing
+        except DataError as e:
+            return failed(e)
         with self.alone():
             for name in (SYNC_STATE, STATE):
                 (self.mirror.root / name).unlink(missing_ok=True)
             sync = Sync(self.data, self.mirror, quiet=True)
-            synced = sync.once()
-            if synced is None:
-                print("! the data server could not be reached — nothing was rebuilt")
-                return 1
-            state = self.load_state()
             try:
+                synced = sync.once()
+                if synced is None:
+                    print("! the data server could not be reached — nothing was rebuilt")
+                    return 1
+                state = self.load_state()
                 self.refresh(state)
             except DataError as e:
-                print(f"! {e}")
-                return 1
+                return failed(e)
             self.mirror.write_state(STATE, state)
         print(
             f"rebuilt {self.mirror.root}/ from the server: {synced['artifacts']} artifact(s), "

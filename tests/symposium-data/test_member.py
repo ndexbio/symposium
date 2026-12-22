@@ -8,7 +8,8 @@ import json
 import stat
 from pathlib import Path
 
-from suite import enroll
+import pytest
+from suite import KEY_UNUSABLE, Cli, Keychain, encrypt_key, enroll, key_files
 
 
 def write(directory: Path, name: str, content: bytes) -> Path:
@@ -602,3 +603,63 @@ def test_artifacts_take_read_on_the_record(root_dir, cli):
     assert code == 1 and out["status"] == 403
     code, out = cli(vega, "artifact", "lyra_principal_one_goal_v1")
     assert code == 1 and out["status"] == 403
+
+
+@pytest.fixture
+def lyra_alone(root_dir, cli, tmp_path):
+    """lyra, joined to demo on a machine of its own, whose key is then encrypted.
+    -> (its CLI, its directory, its keychain, its key file, the file's bytes)"""
+    chain = Keychain(tmp_path / "keychain")
+    home = tmp_path / "home"
+    home.mkdir()
+    mine = Cli(cli.program, {**cli.env, **chain.env, "HOME": str(home)})
+    invite = root_dir / "lyra.invite"
+    cli.ok(
+        root_dir, "invite", "--handle", "lyra", "--access", "community-member:*",
+        "--out", invite,
+    )  # fmt: skip
+    directory = tmp_path / "lyra"
+    directory.mkdir()
+    mine.ok(directory, "context", "set", "--invite-file", invite)
+    assert mine.ok(directory, "owner", "register")["registered"] is True
+    [path] = key_files(home)
+    return mine, directory, chain, path, encrypt_key(path)
+
+
+@pytest.mark.parametrize("reason", Keychain.REFUSALS)
+def test_a_rebound_member_joins_again_over_a_key_that_cannot_be_opened(
+    root_dir, cli, lyra_alone, reason
+):
+    mine, lyra, chain, path, before = lyra_alone
+    chain.answer(Keychain.REFUSALS[reason])
+    code, out = mine(lyra, "owner", "whoami")
+    assert code == KEY_UNUSABLE and out["key_error"] == reason
+    assert "rebind-key --handle lyra --community demo" in out["error"]
+    old = mine.ok(lyra, "owner", "pubkey")["fingerprint"]
+
+    fresh = root_dir / "lyra-fresh.invite"
+    cli.ok(root_dir, "rebind-key", "--handle", "lyra", "--out", fresh)
+    mine.ok(lyra, "context", "set", "--invite-file", fresh)
+    joined = mine.ok(lyra, "owner", "register")
+    assert joined["registered"] is True and joined["fingerprint"] != old
+    assert path.read_bytes().startswith(b"-----BEGIN PRIVATE KEY-----")
+    chain.answer(Keychain.CANCELLED)
+    assert mine.ok(lyra, "owner", "whoami")["kid"] == joined["fingerprint"]
+    assert chain.log() == []
+
+
+@pytest.mark.parametrize("reason", Keychain.REFUSALS)
+def test_a_used_invite_replaces_no_key_and_both_causes_are_given(lyra_alone, reason):
+    mine, lyra, chain, path, before = lyra_alone
+    chain.answer(Keychain.REFUSALS[reason])
+    code, out = mine(lyra, "owner", "register")
+    assert code == KEY_UNUSABLE and out["key_error"] == reason and out["status"] == 403
+    assert "The key for lyra in demo" in out["error"]
+    assert "a valid, unused invite for this handle is required" in out["error"]
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "lyra.ed25519.pem",
+        "lyra.pub.jwk",
+    ]
+    chain.answer(Keychain.OPENS)  # the key still registered opens again
+    assert mine.ok(lyra, "owner", "register")["registered"] is False

@@ -219,6 +219,10 @@ def test_a_server_admin_deletes_a_community_whole(server, root):
 
     assert delete(server, root, "gone").status_code == 204
     assert (
+        psql(server, "SELECT count(*) FROM retired_communities WHERE name = 'gone'")
+        == "1"
+    )
+    assert (
         HTTP.get(
             f"{server.url}/v1/communities/gone", headers=root.headers()
         ).status_code
@@ -245,24 +249,28 @@ def test_a_server_admin_deletes_a_community_whole(server, root):
     assert delete(server, root, "gone").status_code == 404
 
 
-def test_a_deleted_name_names_a_new_community_when_created_again(server, root):
+def test_a_deleted_name_is_retired(server, root):
     _, owners = community_with(server, ("lyra",), community="again")
     stored(owners["lyra"], "again", "a.txt", b"the first community's")
     assert delete(server, root, "again").status_code == 204
 
-    made = create(server, root, "again")
-    assert made.status_code == 201 and made.json()["created"] is True
-    files = HTTP.get(
+    for name in ("again", "AGAIN"):
+        refused = create(server, root, name)
+        assert refused.status_code == 409, refused.text
+        assert "retired" in refused.json()["detail"]
+    assert left_in(server, "again")["communities"] == 0
+    assert (
+        psql(server, "SELECT count(*) FROM retired_communities WHERE name = 'again'")
+        == "1"
+    )
+    # a link into the retired community answers 404
+    gone = HTTP.get(
         f"{server.url}/v1/communities/again/collections/files/changes",
         headers=root.headers(),
     )
-    assert files.status_code == 200 and files.json()["items"] == []
-    # a handle of the deleted community is free again
-    lyra = Owner(server, "lyra", community="again")
-    assert enroll(root.at("again"), lyra, "again").status_code == 201
-    assert stored(lyra, "again", "a.txt", b"the second community's")[
-        "citation"
-    ].endswith("@v1")
+    assert gone.status_code == 404
+    # another name is free as before
+    assert create(server, root, "again2").status_code == 201
 
 
 def test_deleting_takes_communities_and_waits_for_a_port_of_it(server, root):

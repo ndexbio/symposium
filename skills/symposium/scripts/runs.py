@@ -69,12 +69,21 @@ USAGE = (
 )
 
 
+#: the exit code of a command whose session's key is on this machine and cannot be opened, as
+#: the CLI's (tools/symposium-data/main.py)
+KEY_UNUSABLE = 4
+
+
 class RunError(Exception):
     """A run command that cannot do what it says: `report` says why."""
 
     def __init__(self, report: dict):
         super().__init__(report["error"])
         self.report = report
+
+    @property
+    def exit_code(self) -> int:
+        return KEY_UNUSABLE if self.report.get("key_error") else 1
 
 
 def utcnow() -> datetime.datetime:

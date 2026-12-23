@@ -38,13 +38,18 @@ OUTPUT_V2 = "lyra_analyst_panel_output_v2"
 
 
 @pytest.fixture
-def people(suite, server, tmp_path):
-    """Actors on demand, each on a machine of its own; root on the suite's, where its key is."""
+def people(suite, server):
+    """Actors on demand, each on a machine of its own in the state's folder; root on the
+    suite's, where its key is."""
+    return people_in(suite, suite.root / "states" / "lab")
+
+
+def people_in(suite, folder: Path):
     made = {}
 
     def actor(handle: str) -> Actor:
         if handle not in made:
-            home = suite.home if handle == ROOT else tmp_path / handle
+            home = suite.home if handle == ROOT else folder / handle
             made[handle] = Actor(suite, home, handle)
         return made[handle]
 
@@ -240,8 +245,10 @@ def output_doc(server, text: str, name=OUTPUT, **header) -> dict:
     )
 
 
-@pytest.fixture
-def lab(server, root, people):
+def build_lab(server, people):
+    """The source, as this file's head describes it."""
+    root = people(ROOT)
+    root.ok("admin-config", "--handle", ROOT, "--data-server-url", server.url)
     ana = server_admin(root, people, "ana")
     steward = community(server, ana, people, "lab", "s_lab")
     operator = people("operator")
@@ -276,15 +283,27 @@ def lab(server, root, people):
         serves_goals=[f"@{G}"],
     )
     published(operator, steward, analysis, lyra)
-    other_url = f"{server.url}/v1/communities/lab/artifacts/{OTHER}"
-    broken = f"{server.url}/v1/communities/lab/artifacts/lyra_critic_panel_output_v1"
+    other_url, broken = source_urls(server)
     published(
         operator,
         steward,
         output_doc(server, f"Compare {other_url}; see {broken}."),
         lyra,
     )
-    return server, ana, operator, steward, other_url, broken
+
+
+def source_urls(server) -> tuple[str, str]:
+    """The two URLs the output's prose holds: another goal's artifact, and a broken one."""
+    artifacts = f"{server.url}/v1/communities/lab/artifacts"
+    return f"{artifacts}/{OTHER}", f"{artifacts}/lyra_critic_panel_output_v1"
+
+
+@pytest.fixture
+def lab(suite, server, people):
+    """The source, a saved state (`Suite.state`), and the actors on its machines."""
+    suite.state("lab", lambda at: build_lab(server, people_in(suite, at)))
+    ana, operator, steward = (people(h) for h in ("ana", "operator", "s_lab"))
+    return server, ana, operator, steward, *source_urls(server)
 
 
 def destination(lab, people, name: str):

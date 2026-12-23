@@ -7,29 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
-## [Symposium Skill 0.4.4] - 2026-12-21
+## [Symposium Skill 0.4.5] - 2026-12-22
 
-Works with Data Server 0.2.4. Skills built for 0.4.3 keep working.
-
-**Update every install of the skill on a machine together.** Converting a key is one-way: Skill
-0.4.3 and earlier cannot open a plain key file. Restart every running gate after updating.
+Works with Data Server 0.2.4. Skills built for 0.4.4 keep working. Restart every running gate
+after updating.
 
 ### Added
 
-- **Cloning a goal to another community.** `/symposium clone` copies a research goal, every
-  artifact in its graph and every data file they cite to another community, on the same data
-  server or another, through the destination's gate. Each copy keeps its source's name and is
-  published by its source's publisher. The clone first checks every member the graph names
-  against the destination, as a community user or a server-level user, and says what each one
-  missing needs: the access to invite with, or that the goal cannot be cloned there. Each
-  publisher has a session on this machine. It rewrites exact references only, copies all other
-  text as written, lists the references it cannot rewrite by itself, for the user to confirm,
-  and plans every action before it publishes. The two communities may carry the same name on two
-  data servers. Cloning again brings the destination up to date by
-  standard supersession: unchanged copies are skipped, and changed ones are published as next
-  versions. The user chooses the source goal and the destination community with the goal
-  chooser, and the clone reads both choices from the run's folder. `reference/CLONE.md` is
-  the guide, reached from a request to copy, clone or promote a goal.
 - **`goal-supersede --community`** names the community to supersede a goal in, where several of
   the publisher's communities hold it, as they do a cloned goal.
 
@@ -39,8 +23,50 @@ Works with Data Server 0.2.4. Skills built for 0.4.3 keep working.
   handle on several servers side by side. `/symposium use` then lists each `user_context` with its
   server's host first, `<host>/<community>/<handle>` or `<host>/admin/<handle>`, which `use` and
   `--user-context` take; `publishing start --community` takes `<host>/<community>`. Every other
-  `user_context` is `<community>/<handle>`, or `<handle>` server-wide. Gate locks are kept by data
-  server and community, so gates for one community name on two servers run side by side.
+  `user_context` is `<community>/<handle>`, or `<handle>` server-wide.
+- **The test suite takes about 16 minutes, from 25.** The data server is emptied only before the
+  tests that use it, and a starting state several tests share is built once and put back before
+  each of them.
+
+### Fixed
+
+- **A clone says what each missing member needs.** It checks every member the graph names as a
+  community user or a server-level user, and gives the access to invite with, or says that the
+  goal cannot be cloned there: a publisher who is a server-level user on the destination's server
+  cannot publish in its communities. A handle that is one kind in the source and the other in the
+  destination is named, for the user to confirm.
+- **A clone rewrites exact references only:** URLs, file citations and `@name` addresses. All
+  other text is copied as written, the source community's name included.
+- **A clone finds every member mentioned,** a handle with a hyphen, a dot or a leading digit
+  included.
+- **A goal can be cloned between communities of the same name on two data servers.**
+- **`setup` for a community on a second data server keeps the first server's session** where the
+  community and handle are the same.
+- **Gates for one community name on two data servers run side by side,** each with its own locks.
+
+## [Symposium Skill 0.4.4] - 2026-12-21
+
+Works with Data Server 0.2.4. Skills built for 0.4.3 keep working.
+
+**Update every install of the skill on a machine together.** Converting a key is one-way: Skill
+0.4.3 and earlier cannot open a plain key file.
+
+### Added
+
+- **Cloning a goal to another community.** `/symposium clone` copies a research goal, every
+  artifact in its graph and every data file they cite to another community, on the same data
+  server or another, through the destination's gate. Each copy keeps its source's name and is
+  published by its source's publisher; the clone first checks that every member the graph
+  names is one the destination's gate resolves, and that each publisher has a session on this
+  machine. It lists the references it cannot rewrite by itself, for the user to confirm, and
+  plans every action before it publishes. Cloning again brings the destination up to date by
+  standard supersession: unchanged copies are skipped, and changed ones are published as next
+  versions. The user chooses the source goal and the destination community with the goal
+  chooser, and the clone reads both choices from the run's folder. `reference/CLONE.md` is
+  the guide, reached from a request to copy, clone or promote a goal.
+
+### Changed
+
 - **Private keys are plain files.** Each key under `~/.symposium/keys/` is an unencrypted PKCS#8
   file that only its owner can read, the same on macOS, Windows and Linux, and no longer depends
   on the computer's keychain. A key an earlier version encrypted is rewritten as a plain file the

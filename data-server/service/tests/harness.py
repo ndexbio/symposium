@@ -3,8 +3,10 @@ by the data server's integration suites and the top-level CLI and skill suites.
 
 `make -C data-server test` builds the image once and sets SYMPOSIUM_DATA_TEST_IMAGE (and
 SYMPOSIUM_DATA_TEST_VERSION). A session starts one container (named sdtest-*, removed with its
-volume at the end), resets the data before each test, and never restarts the container: a test
-that needs a new start-up restarts only the API process.
+volume at the end), resets the data before each test that uses it, and never restarts the
+container: a test that needs a new start-up restarts only the API process. A starting state
+several tests share is built once, saved in the container (save()) and put back before each of
+them (restore()).
 
 No test depends on how fast the machine is. The server keeps its production timings, so its
 background jobs never act on their own during a test: a test that needs the janitor or the
@@ -92,6 +94,83 @@ for hook in (store.FAULT_FILE, Settings.QUOTA_FILE):
     if os.path.exists(hook):
         os.remove(hook)
 """
+
+# Run inside the container, each with a saved state's name: what the server holds, as one state.
+# The database is every table but the migrations' own, read from the database itself; the files
+# are the bucket's objects, which the store keeps as plain bytes under a key.
+STATE = """
+import hashlib, json, shutil, subprocess, sys
+from pathlib import Path
+import psycopg
+from psycopg import sql
+from symposium_data.runtime import PayloadStore, Settings
+settings = Settings()
+store = PayloadStore(settings)
+folder = Path("/fixtures", sys.argv[1])
+MIGRATIONS = "alembic_version"
+
+def tables(conn):
+    return [t for (t,) in conn.execute(
+        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> %s "
+        "ORDER BY tablename", (MIGRATIONS,))]
+
+def keys():
+    pages = store.s3.get_paginator("list_objects_v2").paginate(Bucket=store.bucket)
+    return [item["Key"] for page in pages for item in page.get("Contents", [])]
+"""
+SAVE = (
+    STATE
+    + """
+shutil.rmtree(folder, ignore_errors=True)
+(folder / "files").mkdir(parents=True)
+subprocess.run(
+    ["pg_dump", "--data-only", "--no-owner", "--exclude-table", MIGRATIONS,
+     "--file", str(folder / "rows.sql"), "--dbname", settings.database_url], check=True)
+held = keys()
+for n, key in enumerate(held):
+    (folder / "files" / str(n)).write_bytes(store.open_read(key)["Body"].read())
+# last, so a state is there only once it is whole
+(folder / "files.json").write_text(json.dumps(held))
+"""
+)
+# The rows are emptied and loaded in one transaction: nothing ever reads part of a state.
+RESTORE = (
+    STATE
+    + """
+held = json.loads((folder / "files.json").read_text())
+for key in keys():
+    store.s3.delete_object(Bucket=store.bucket, Key=key)
+uploads = store.s3.list_multipart_uploads(Bucket=store.bucket).get("Uploads", [])
+for upload in uploads:
+    store.s3.abort_multipart_upload(
+        Bucket=store.bucket, Key=upload["Key"], UploadId=upload["UploadId"])
+for hook in (store.FAULT_FILE, Settings.QUOTA_FILE):
+    hook = Path(hook)
+    hook.unlink(missing_ok=True)
+for n, key in enumerate(held):
+    store.put_bytes(key, (folder / "files" / str(n)).read_bytes())
+with psycopg.connect(settings.database_url) as conn:
+    names = sql.SQL(", ").join(map(sql.Identifier, tables(conn)))
+    empty = sql.SQL("TRUNCATE {}").format(names).as_string(conn)
+subprocess.run(
+    ["psql", "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--single-transaction",
+     "--command", empty, "--file", str(folder / "rows.sql"),
+     "--dbname", settings.database_url], check=True, stdout=subprocess.DEVNULL)
+"""
+)
+CONTENTS = (
+    STATE
+    + """
+with psycopg.connect(settings.database_url) as conn:
+    rows = {
+        t: [row for (row,) in conn.execute(
+            sql.SQL("SELECT t::text FROM {} t ORDER BY 1").format(sql.Identifier(t)))]
+        for t in tables(conn)
+    }
+files = {key: hashlib.sha256(store.open_read(key)["Body"].read()).hexdigest() for key in keys()}
+print(json.dumps({"rows": rows, "files": files}))
+"""
+)
 
 # Run inside the container: one pass of a background job (sweep_pending or scrub), with the
 # server's own code and settings, exactly as the API process runs it; it prints the job's result.
@@ -312,6 +391,23 @@ class Server:
         """Empty every community, file and payload; root's binding stays."""
         result = self.exec("/opt/venv/bin/python", "-c", RESET)
         assert result.returncode == 0, result.stderr[-2000:]
+
+    def _state(self, code: str, name: str) -> str:
+        result = self.exec("/opt/venv/bin/python", "-c", code, name)
+        assert result.returncode == 0, f"state {name!r}: {result.stderr[-2000:]}"
+        return result.stdout
+
+    def save(self, name: str):
+        """Keep every row and file the server holds now, in the container, as `name`."""
+        self._state(SAVE, name)
+
+    def restore(self, name: str):
+        """Put back exactly what save() kept as `name`, in place of all the server holds."""
+        self._state(RESTORE, name)
+
+    def contents(self) -> dict:
+        """Every row of every table, and the sha256 of every file, as the server holds them."""
+        return json.loads(self._state(CONTENTS, ""))
 
     def job(self, name: str) -> int:
         """One pass of a background job, run to its end. -> its result."""

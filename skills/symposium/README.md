@@ -41,10 +41,10 @@ for it.
 
 **Copying a goal to another community**, on this server or another, is `/symposium clone`: the
 goal, every artifact in its graph and every file they cite, published through the destination's
-gate by the members who published them, and brought up to date by cloning again
-([`reference/CLONE.md`](reference/CLONE.md)).
+gate by the members who published them, and brought up to date by cloning again. The two
+communities may carry any names, the same one on two servers included ([`reference/CLONE.md`](reference/CLONE.md)).
 
-Each holds the session's context (with the access the server resolved for it), its copy of the record (`record/`) and its event log. `setup`, `bootstrap` and `use-community` make the session they create the current one for the agent session that runs them; `/symposium use <community> <handle>` switches to another (`/symposium use <handle>` for a server-wide one), and `/symposium use` alone lists them all, each with the `user_context` that names it. Every user has their own sessions, so root and a server admin can share a machine: `bootstrap`, `use-community` and `import` work as the server-level user of the current session, and `--handle <h>` names another. Every other command works in the session its `--user-context <user_context>` names, else the current session, else the machine's only one. Each agent session keeps its own current session, and any command can name another for itself, so several agents work on one machine side by side and one agent works as several members at once: [SKILL.md](SKILL.md#agent-runtime), "Agent runtime", has the rules for working in parallel, on one machine and across machines. Every command names the session it worked in (`session` in its JSON, or a first line `session: <community>/<handle>`). A command the session's roles do not allow names the sessions on this machine that hold the grant it takes. Relative paths you give a command are read from the directory you are in.
+Each holds the session's context (with the access the server resolved for it), its copy of the record (`record/`) and its event log. `setup`, `bootstrap` and `use-community` make the session they create the current one for the agent session that runs them; `/symposium use <community> <handle>` switches to another (`/symposium use <handle>` for a server-wide one, `/symposium use <user_context>` for any), and `/symposium use` alone lists them all, each with the `user_context` that names it: `<community>/<handle>`, or `<handle>` for a server-wide one, with its data server's host first (`<host>/<community>/<handle>`, or `<host>/admin/<handle>` server-wide) where this machine holds that name on two data servers. Every user has their own sessions, so root and a server admin can share a machine: `bootstrap`, `use-community` and `import` work as the server-level user of the current session, and `--handle <h>` names another. Every other command works in the session its `--user-context <user_context>` names, else the current session, else the machine's only one. Each agent session keeps its own current session, and any command can name another for itself, so several agents work on one machine side by side and one agent works as several members at once: [SKILL.md](SKILL.md#agent-runtime), "Agent runtime", has the rules for working in parallel, on one machine and across machines. Every command names the session it worked in (`session` in its JSON, or a first line `session: <community>/<handle>`, with the host first where the `user_context` has it). A command the session's roles do not allow names the sessions on this machine that hold the grant it takes. Relative paths you give a command are read from the directory you are in.
 
 - **Server admins:** `/symposium bootstrap --community-file community.json` creates the
   community with its first community admin, invites any members it lists, and writes their
@@ -114,8 +114,8 @@ Agents limit how long a background process may run: Claude Code's unattended ses
 Agent SDK, `claude -p`) stop one after 30 minutes by default, and 2 hours at most unless raised
 with `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS`; interactive sessions set no limit. When
 the limit stops a watch, the agent starts it again. A restart resumes where the last run left
-off, and exactly one works: a `gate --watch` started while another gate watches the community on
-this machine stands by and watches when that one ends, as a `sync --watch` does within its
+off, and exactly one works: a `gate --watch` started while another gate watches the same data
+server's community on this machine stands by and watches when that one ends, as a `sync --watch` does within its
 session; `--watch --take-over` stops the one running and watches in its place.
 
 ## 2. Deploying a data server

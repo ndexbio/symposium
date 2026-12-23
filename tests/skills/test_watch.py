@@ -243,7 +243,7 @@ def test_take_over_stops_the_watch_that_is_running_and_exactly_one_runs(
 
 
 def test_a_single_pass_waits_its_turn_behind_a_watching_gates_pass(suite, session):
-    """One gate decides for a community at a time: a pass run beside a watching gate takes
+    """One gate decides for a data server's community at a time: a pass run beside a watching gate takes
     the community's pass lock, and both leave the gate's state whole."""
     watch = Watch(suite, session, "gate")
     try:

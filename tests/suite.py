@@ -7,6 +7,10 @@ data-server container, onboarded the way an operator does it; the tests run
 (`tests/symposium-data/`, then `tests/skills/`); tearDown removes the container and its volume
 and deletes the directory, failures included. The data server's own suites run on their own
 container (`make -C data-server test`); this suite imports their shared harness and port stub.
+
+A test reaches the data server only through the `server`, `cli` or `skill` fixture, directly or
+through another fixture, and starts from an empty server (`clean`). A starting state several
+tests share is built once and put back before each of them (`state`).
 """
 
 from __future__ import annotations
@@ -31,6 +35,8 @@ STAND_IN = Path(__file__).resolve().parent / "stand_in"
 #: the exit code of a command whose session's key cannot be opened
 KEY_UNUSABLE = 4
 ROOT = "demo-admin"  # root, bound from the key file
+#: the fixtures that reach the data server: a test that uses one starts from an empty server
+SERVER_FIXTURES = {"server", "cli", "skill"}
 
 
 class Cli:
@@ -109,6 +115,12 @@ def encrypt_key(path: Path, passphrase: str = Keychain.PASSPHRASE) -> bytes:
     return data
 
 
+def uses_server(test) -> bool:
+    """Whether a test (its pytest item) reaches the data server, directly or through another
+    fixture."""
+    return not SERVER_FIXTURES.isdisjoint(test.fixturenames)
+
+
 class Suite:
     """Everything one suite run owns, created by `set_up` and removed by `tear_down`."""
 
@@ -117,6 +129,7 @@ class Suite:
         self.home = root / "home"
         self.operator = root / "operator"
         self.server: Server | None = None
+        self.saved: set = set()
         self.env = {
             **os.environ,
             "HOME": str(self.home),
@@ -153,6 +166,38 @@ class Suite:
             self.server, Path(config["public_key_file"]), config["fingerprint"]
         )
 
+    def clean(self, test):
+        """Before a test: an empty, operational server where the test uses one, and no skill
+        sessions on the suite's machine; root's binding and the keystore stay."""
+        if self.server is not None and uses_server(test):
+            self.server.reset()
+        for sessions in ("admin", "member", "current"):
+            shutil.rmtree(self.home / ".symposium" / sessions, ignore_errors=True)
+
+    def state(self, name: str, build) -> Path:
+        """The starting state `name`: what the server holds, the suite's home, and a folder of
+        the state's own, which this returns. `build(folder)` makes it the first time, on the
+        server the test found empty; it is saved once whole. Every test, the first included,
+        starts from the saved state put back. The folder has the same path every time, so the
+        paths a session records in it hold."""
+        folder = self.root / "states" / name
+        copies = self.root / "saved" / name
+        homes = ((self.home, copies / "home"), (folder, copies / "folder"))
+        if name not in self.saved:
+            for left in (folder, copies):  # by a build that failed
+                shutil.rmtree(left, ignore_errors=True)
+            folder.mkdir(parents=True)
+            build(folder)
+            self.server.save(name)
+            for live, copy in homes:
+                shutil.copytree(live, copy, symlinks=True)
+            self.saved.add(name)
+        self.server.restore(name)
+        for live, copy in homes:
+            shutil.rmtree(live)
+            shutil.copytree(copy, live, symlinks=True)
+        return folder
+
     def tear_down(self):
         if self.server is not None:
             self.server.remove()
@@ -187,6 +232,17 @@ def community_file(
         )
     )
     return path
+
+
+def found_demo(cli: Cli, server: Server, directory: Path) -> Path:
+    """Make `directory` root's session for a new `demo` community and invite its first
+    community admin, `steward`. -> the directory."""
+    spec = community_file(directory, server)
+    cli.ok(directory, "context", "set", "--community-file", spec)
+    invite = directory / "steward.invite"
+    create = ("communities", "create", "--name", "demo", "--admin", "steward")
+    cli.ok(directory, *create, "--out", invite)
+    return directory
 
 
 def enroll(

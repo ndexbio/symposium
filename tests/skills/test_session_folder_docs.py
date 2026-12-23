@@ -57,6 +57,7 @@ def test_sessions_py_documents_the_layout():
         "~/.symposium/admin/admin/<handle>/",
         "~/.symposium/admin/<community>/<handle>/",
         "~/.symposium/member/<community>/<handle>/",
+        "`<handle>@<host>/`",
         "~/.symposium/current/<pid>.json",
         "~/.symposium/keys/",
         "~/.symposium/gate/",

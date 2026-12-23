@@ -49,7 +49,7 @@ works in a community's session, prints one JSON object, and writes nothing. Sync
 | `graph --goal <name> [--goal <name> …] [--type <type>] [--versions]` | the graph of one goal, or of several together, from any version of each: the goal by its latest version, with its `versions`; each owned artifact once, by its latest version that serves the goal, the earlier serving versions in its `versions`; each cited artifact at the version cited. Each with its type, title, `created`, its `relation` (`goal`, `owned` or `cited`), the goals it belongs to, `current` and `superseded_by`; `--type` keeps only artifacts of that type. With `--versions`, every version of every owned artifact that serves the goal. Beside them, `external_links` (artifacts in another community the owned artifacts link to, as community and name) and `unresolved` (addresses in the owned artifacts' citing properties that name nothing in this copy) |
 | `provenance --artifact <name>` | how one artifact was made: its `produced_by`, `inputs` and `used_models`, followed back as far as they go, each step with its depth |
 | `check-goal --goal <name>` | whether the goal's owned artifacts keep the one-goal rule for runs ([`PUBLISHING_RUNS.md`](PUBLISHING_RUNS.md), "One community, one goal"): each serves versions of this goal alone, and each `supersedes` names only an artifact the goal owns |
-| `goal-supersede --goal <g> --reason <text> --publisher-handle <h> (--goal-file <new.json> \| --withdraw)` | publishes the goal's next version, as "Superseding a goal" sets out: `{"goal", "superseding", "withdrawn", "decision": "submitted", "publish_output"}` |
+| `goal-supersede --goal <g> --reason <text> --publisher-handle <h> [--community <c>] (--goal-file <new.json> \| --withdraw)` | publishes the goal's next version, as "Superseding a goal" sets out: `{"goal", "superseding", "withdrawn", "decision": "submitted", "publish_output"}` |
 
 Where an owned artifact's newer version does not serve the goal, the version that serves it is
 listed, its `superseded_by` naming the newer one. `current`, `superseded_by` and `versions` are
@@ -92,6 +92,10 @@ submission takes, the `publish` grant, as publishing role `principal`.
   name every skill built on Symposium gives its goals. A goal named any other way is refused,
   naming the form it needs; its next version is published by hand with `publish`, as
   publishing role `principal`, carrying the same `skill`, and the gate decides it as any other.
+- **A goal that several of the publisher's communities hold**, as a cloned goal is, is superseded
+  in the one `--community` names: `<community>`, or `<host>/<community>` where two data servers
+  hold the name. Without it the command refuses, with `communities`, the values it takes, and the
+  `user_contexts` that hold the goal: ask the user which. The other copies stay as they are.
 - `goal-supersede` refuses: no such goal, or not a `ResearchGoal`; both modes or neither; a goal
   already withdrawn; a goal with several latest versions, naming them; a goal whose latest version
   is not named as above; a goal file unreadable,

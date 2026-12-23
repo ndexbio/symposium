@@ -31,7 +31,7 @@ import pytest
 import yaml
 from harness import HTTP, MAX_WAIT, TEST_ENV, Server
 from openapi_schema_validator import OAS30Validator
-from suite import CLI_DIR, REPO, enroll
+from suite import CLI_DIR, REPO, enroll, found_demo
 
 API_DIR = REPO / "api"
 SPEC = yaml.safe_load((API_DIR / "openapi.yaml").read_text(encoding="utf-8"))
@@ -293,39 +293,35 @@ def share_record(cli, root_dir: Path, key_id: str, shared: bool = True):
     cli.ok(root_dir, how, "--api-key", key_id, "--access", "community-observer:record")
 
 
-@pytest.fixture
-def world(suite, server, cli, root_dir):
-    """The `demo` community: members lyra and vega, each with a member key it made for itself
-    in its own session, carrying `community-member` on every collection; two non-member keys
-    root made for apps, one reading `record` and one reading only `files`; and the six
-    artifacts of RECORD published through the API and accepted by the gate."""
-    sessions = {handle: enroll(cli, root_dir, handle) for handle in ("lyra", "vega")}
+WORLD_MEMBERS = ("lyra", "vega")
+
+
+def build_world(suite, server, cli, folder: Path):
+    """What `world` holds, made in `folder`, root's session for `demo`; the keys' values are
+    kept beside it."""
+    found_demo(cli, server, folder)
     keys = {
         handle: key_value(
-            cli.ok(directory, "gen-api-key", "laptop", "--access", "community-member:*")
+            cli.ok(
+                enroll(cli, folder, handle),
+                "gen-api-key",
+                "laptop",
+                "--access",
+                "community-member:*",
+            )
         )
-        for handle, directory in sessions.items()
+        for handle in WORLD_MEMBERS
     }
-    viewer = cli.ok(
-        root_dir,
-        "gen-api-key",
-        "viewer app",
-        "--non-member",
-        "--access",
-        "community-observer:record",
+    apps = (
+        ("non-member", "viewer app", "record"),
+        ("ungranted", "ungranted app", "files"),
     )
-    assert viewer["member_key"] is False
-    keys["non-member"] = key_value(viewer)
-    keys["ungranted"] = key_value(
-        cli.ok(
-            root_dir,
-            "gen-api-key",
-            "ungranted app",
-            "--non-member",
-            "--access",
-            "community-observer:files",
-        )
-    )
+    for name, label, collection in apps:
+        access = f"community-observer:{collection}"
+        made = cli.ok(folder, "gen-api-key", label, "--non-member", "--access", access)
+        assert made["member_key"] is False
+        keys[name] = key_value(made)
+    (folder / "keys.json").write_text(json.dumps(keys))
     api = Api(server)
     assert [doc for batch in BATCHES for doc in batch] == RECORD
     for batch in BATCHES:
@@ -335,13 +331,23 @@ def world(suite, server, cli, root_dir):
                 "POST", "/communities/demo/submissions", keys[publisher], doc
             )
             assert response.status_code == 201, response.text
-        gate(suite, root_dir)
+        gate(suite, folder)
+
+
+@pytest.fixture
+def world(suite, server, cli):
+    """The `demo` community: members lyra and vega, each with a member key it made for itself
+    in its own session, carrying `community-member` on every collection; two non-member keys
+    root made for apps, one reading `record` and one reading only `files`; and the six
+    artifacts of RECORD published through the API and accepted by the gate. It is a saved
+    state (`Suite.state`); root signs in anew for each test."""
+    folder = suite.state("world", lambda at: build_world(suite, server, cli, at))
     return {
-        "api": api,
-        "keys": keys,
-        "root_session": root_session(suite, root_dir),
-        "admin_dir": root_dir,
-        "sessions": sessions,
+        "api": Api(server),
+        "keys": json.loads((folder / "keys.json").read_text()),
+        "root_session": root_session(suite, folder),
+        "admin_dir": folder,
+        "sessions": {handle: folder / handle for handle in WORLD_MEMBERS},
     }
 
 

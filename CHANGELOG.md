@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The Symposium Data server, its Helm chart (Symposium Helm) and the Symposium Skill are
 versioned and released separately, each under its own heading.
 
+## [Symposium Skill 0.4.5] - 2026-12-22
+
+Works with Data Server 0.2.4. Skills built for 0.4.4 keep working. Restart every running gate
+after updating.
+
+### Added
+
+- **`goal-supersede --community`** names the community to supersede a goal in, where several of
+  the publisher's communities hold it, as they do a cloned goal.
+
+### Changed
+
+- **A session belongs to one data server.** A machine holds sessions for the same community and
+  handle on several servers side by side. `/symposium use` then lists each `user_context` with its
+  server's host first, `<host>/<community>/<handle>` or `<host>/admin/<handle>`, which `use` and
+  `--user-context` take; `publishing start --community` takes `<host>/<community>`. Every other
+  `user_context` is `<community>/<handle>`, or `<handle>` server-wide.
+- **The test suite takes about 16 minutes, from 25.** The data server is emptied only before the
+  tests that use it, and a starting state several tests share is built once and put back before
+  each of them.
+
+### Fixed
+
+- **A clone says what each missing member needs.** It checks every member the graph names as a
+  community user or a server-level user, and gives the access to invite with, or says that the
+  goal cannot be cloned there: a publisher who is a server-level user on the destination's server
+  cannot publish in its communities. A handle that is one kind in the source and the other in the
+  destination is named, for the user to confirm.
+- **A clone rewrites exact references only:** URLs, file citations and `@name` addresses. All
+  other text is copied as written, the source community's name included.
+- **A clone finds every member mentioned,** a handle with a hyphen, a dot or a leading digit
+  included.
+- **A goal can be cloned between communities of the same name on two data servers.**
+- **`setup` for a community on a second data server keeps the first server's session** where the
+  community and handle are the same.
+- **Gates for one community name on two data servers run side by side,** each with its own locks.
+
 ## [Symposium Skill 0.4.4] - 2026-12-21
 
 Works with Data Server 0.2.4. Skills built for 0.4.3 keep working.

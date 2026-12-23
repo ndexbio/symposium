@@ -60,17 +60,19 @@ MEMBER = {"publish": None, "read": ["*"], "write": ["*"], "manage": []}
 ROOT_GRANTS = {"gate": None, "members": None, "export": None, "communities": None}
 
 
-def session(root: Path, *parts, handle: str, grants=None) -> Path:
+def session(root: Path, *parts, handle: str, grants=None, url="", server_id="") -> Path:
     """A session as setup, bootstrap or admin-config leaves it: its directory and its context,
     with the access `access` cached. A session under `admin/` is a server-level user's."""
     directory = root.joinpath(*parts)
-    (directory / ".symposium").mkdir(parents=True)
+    (directory / ".symposium").mkdir(parents=True, exist_ok=True)
     server_level = parts[0] == "admin"
     community = parts[1] if len(parts) > 1 and parts[1] != "admin" else None
     context = {
         "community": community,
         "handle": handle,
         "home": None if server_level else community,
+        "data-server-url": url,
+        "server_id": server_id,
     }
     if grants is not None:
         context["access"] = {"roles": [], "context": {"grants": grants}}
@@ -300,7 +302,9 @@ def test_user_context_takes_a_server_wide_session_by_its_handle(root, caller, ta
         ("demo/nobody", "no session for nobody in demo on this machine"),
         ("nobody", "no session for nobody in the server-wide sessions"),
         ("", "takes <community>/<handle>"),
-        ("a/b/c", "takes <community>/<handle>"),
+        ("elsewhere/demo/lyra", "no session for lyra in demo on elsewhere"),
+        ("a/b/c/d", "takes <community>/<handle>"),
+        ("a b/demo/lyra", "takes <community>/<handle>"),
         ("demo/", "takes <community>/<handle>"),
         ("not a slug/lyra", "takes <community>/<handle>"),
     ],
@@ -337,6 +341,208 @@ def test_two_sessions_for_one_user_context_are_refused_and_named(root, caller, t
     assert sorted(s["directory"] for s in refused.value.report["sessions"]) == sorted(
         [str(as_admin), str(as_member)]
     )
+
+
+# ── one name on two data servers ─────────────────────────────────────────────────────────
+URL_A, URL_B = "http://127.0.0.1:8790", "https://b.example.org"
+HOST_A, HOST_B = "127.0.0.1:8790", "b.example.org"
+IDS = {URL_A: "https://a/id", URL_B: "https://b/id"}
+
+
+def answers(ids: dict):
+    """`/v1/status` of each data server in `ids`; any other does not answer."""
+
+    def status(url):
+        if url not in ids:
+            raise SessionError({"error": f"the data server at {url} does not answer"})
+        return {"server_id": ids[url]}
+
+    return status
+
+
+def machine(root, caller, table, ids=IDS) -> Sessions:
+    sessions = agent_session(root, caller, table, 300)
+    sessions.status = answers(ids)
+    return sessions
+
+
+def files(caller, url):
+    """An invite for lyra to lab, one for the server admin ana, and lab's community file."""
+    spec = {"community": "lab", "data-server-url": url}
+    (caller / "lyra.invite").write_text(json.dumps({**spec, "handle": "lyra"}))
+    (caller / "ana.invite").write_text(
+        json.dumps({"community": None, "handle": "ana", "data-server-url": url})
+    )
+    (caller / "lab.json").write_text(json.dumps(spec))
+
+
+@pytest.mark.parametrize(
+    "command, rest, parts, handle",
+    [
+        ("setup", ["--invite-file", "lyra.invite"], ("member", "lab"), "lyra"),
+        ("setup", ["--invite-file", "ana.invite"], ("admin", "admin"), "ana"),
+        ("bootstrap", ["--community-file", "lab.json"], ("admin", "lab"), "root"),
+        ("import", ["--community-file", "lab.json"], ("admin", "lab"), "root"),
+        ("use-community", ["lab"], ("admin", "lab"), "root"),
+        (
+            "admin-config",
+            ["--handle", "root", "--data-server-url", URL_B],
+            ("admin", "admin"),
+            "root",
+        ),
+    ],
+)
+def test_one_name_on_two_servers_is_two_sessions(
+    root, caller, table, command, rest, parts, handle
+):
+    """Each command that makes a session makes one per data server: the first server's stays
+    as it is, and running the command again finds the one it made."""
+    first = session(
+        root, *parts, handle, handle=handle, url=URL_A, server_id=IDS[URL_A]
+    )
+    (first / "record").mkdir()
+    (first / "record" / "a_v1.json").write_text("{}")
+    if command == "use-community":  # the server-wide session it works as
+        wide = {"handle": "root", "url": URL_B, "server_id": IDS[URL_B]}
+        session(root, "admin", "admin", "root", **wide)
+    before = {p: p.read_bytes() for p in first.rglob("*") if p.is_file()}
+    files(caller, URL_B)
+    if command in ("bootstrap", "import"):
+        rest = [*rest, "--handle", "root"]
+    sessions = machine(root, caller, table)
+    made, held, _ = sessions.place(command, rest)
+    assert made == root.joinpath(*parts, f"{handle}@{HOST_B}") and held is None
+    session(
+        root, *parts, made.name, handle=handle, url=URL_B, server_id=IDS[URL_B]
+    )  # what the command writes there
+    again, held, _ = sessions.place(command, rest)
+    assert again == made and held.data_server_url == URL_B
+    assert {p: p.read_bytes() for p in first.rglob("*") if p.is_file()} == before
+
+
+def test_a_port_is_written_with_an_underscore(root, caller, table):
+    session(
+        root, "member", "lab", "lyra", handle="lyra", url=URL_B, server_id=IDS[URL_B]
+    )
+    files(caller, URL_A)
+    made = machine(root, caller, table).place(
+        "setup", ["--invite-file", "lyra.invite"]
+    )[0]
+    assert made == root / "member" / "lab" / "lyra@127.0.0.1_8790"
+
+
+def test_a_moved_or_rebuilt_server_keeps_its_session(root, caller, table):
+    lyra = session(
+        root, "member", "lab", "lyra", handle="lyra", url=URL_A, server_id=IDS[URL_A]
+    )
+    setup = ("setup", ["--invite-file", "lyra.invite"])
+    # moved: a new URL, and the id the session holds
+    files(caller, URL_B)
+    moved = machine(root, caller, table, {URL_B: IDS[URL_A]})
+    assert moved.place(*setup)[0] == lyra
+    # rebuilt: the URL the session holds, and a new id, which is not asked for
+    files(caller, URL_A)
+    assert machine(root, caller, table, {}).place(*setup)[0] == lyra
+    # a server that does not answer cannot be told from the one held: nothing is made
+    files(caller, URL_B)
+    with pytest.raises(SessionError) as refused:
+        machine(root, caller, table, {}).place(*setup)
+    assert "does not answer" in refused.value.report["error"]
+    assert [p.name for p in (root / "member" / "lab").iterdir()] == ["lyra"]
+
+
+def test_a_host_that_holds_another_servers_session_is_refused(root, caller, table):
+    """Two servers behind one host, by path: the folder is another server's, and stays so."""
+    lab = ("member", "lab")
+    session(root, *lab, "lyra", handle="lyra", url=URL_A, server_id=IDS[URL_A])
+    session(
+        root, *lab, f"lyra@{HOST_B}", handle="lyra", url=f"{URL_B}/one", server_id="1"
+    )
+    files(caller, f"{URL_B}/two")
+    sessions = machine(root, caller, table, {f"{URL_B}/two": "2"})
+    with pytest.raises(SessionError) as refused:
+        sessions.place("setup", ["--invite-file", "lyra.invite"])
+    assert f"another data server at {HOST_B}" in refused.value.report["error"]
+
+
+@pytest.fixture
+def two_servers(root):
+    """lyra in lab, and root server-wide, on both data servers; vega in lab on one."""
+    held = {}
+    for url, suffix in ((URL_A, ""), (URL_B, f"@{HOST_B}")):
+        on = {"url": url, "server_id": IDS[url]}
+        held["lyra", url] = session(
+            root, "member", "lab", f"lyra{suffix}", handle="lyra", grants=MEMBER, **on
+        )
+        held["root", url] = session(
+            root, "admin", "admin", f"root{suffix}", handle="root", grants={}, **on
+        )
+    session(
+        root, "member", "lab", "vega", handle="vega", url=URL_A, server_id=IDS[URL_A]
+    )
+    return held
+
+
+def test_a_name_on_two_servers_is_qualified(root, caller, table, two_servers):
+    sessions = machine(root, caller, table)
+    listed = {s["user_context"]: s for s in sessions.use([])["sessions"]}
+    assert sorted(listed) == [
+        f"{HOST_A}/admin/root",
+        f"{HOST_A}/lab/lyra",
+        f"{HOST_B}/admin/root",
+        f"{HOST_B}/lab/lyra",
+        "lab/vega",  # held on one server
+    ]
+    assert listed["lab/vega"]["use"] == "/symposium use lab vega"
+    # each value listed names its own session, for a command and for `use`
+    for handle, scope in (("lyra", "lab"), ("root", "admin")):
+        for url, host in ((URL_A, HOST_A), (URL_B, HOST_B)):
+            value = f"{host}/{scope}/{handle}"
+            assert listed[value]["use"] == f"/symposium use {value}"
+            directory, chosen, _ = sessions.place("access", ["--user-context", value])
+            assert directory == two_servers[handle, url]
+            assert chosen.user_context() == chosen.label() == value
+            assert sessions.use([value])["directory"] == str(directory)
+    assert sessions.use([f"{HOST_A}/lab", "lyra"])["user_context"].startswith(HOST_A)
+    # the full form of a name held once
+    assert sessions.use([f"{HOST_A}/lab/vega"])["user_context"] == "lab/vega"
+    # the short form fits both, and is refused with both listed
+    for refuse in (
+        lambda: sessions.place("sync", ["--user-context", "lab/lyra"]),
+        lambda: sessions.use(["lab", "lyra"]),
+    ):
+        with pytest.raises(SessionError) as refused:
+            refuse()
+        report = refused.value.report
+        assert "holds 2 sessions for lyra in lab" in report["error"]
+        assert [s["user_context"] for s in report["sessions"]] == [
+            f"{HOST_A}/lab/lyra",
+            f"{HOST_B}/lab/lyra",
+        ]
+
+
+def test_the_current_session_is_the_one_chosen_among_two_servers(
+    root, caller, table, two_servers
+):
+    sessions = machine(root, caller, table)
+    for url, host in ((URL_B, HOST_B), (URL_A, HOST_A)):
+        sessions.use([f"{host}/lab/lyra"])
+        assert sessions.place("sync", [])[0] == two_servers["lyra", url]
+        current = [s for s in sessions.use([])["sessions"] if s["current"]]
+        assert [s["user_context"] for s in current] == [f"{host}/lab/lyra"]
+
+
+def test_use_community_works_on_the_current_sessions_server(
+    root, caller, table, two_servers
+):
+    sessions = machine(root, caller, table)
+    with pytest.raises(SessionError) as refused:
+        sessions.place("use-community", ["pub", "--handle", "root"])
+    assert "server-wide on several data servers" in refused.value.report["error"]
+    for url, host in ((URL_A, HOST_A), (URL_B, HOST_B)):
+        sessions.use([f"{host}/admin/root"])
+        assert sessions.server_wide("root").data_server_url == url
+    assert sessions.server_wide("nobody") is None
 
 
 @pytest.mark.parametrize(

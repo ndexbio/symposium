@@ -70,14 +70,28 @@ then rewrite to its copies.
 Run `/symposium clone --check-links --run <path>` and write stdout to
 `<path>/clone-links.csv`.
 
-- **Members missing (exit 1):** show the table of handles and what each needs, and stop. Run
-  this step again once the user has put each in place. A retired publisher cannot be put in
-  place: tell the user the goal cannot be cloned into that community.
+- **Members missing (exit 1):** show the table word for word: each handle, whether it is a
+  community user or a server-level user in the source, where it is named, and what it needs. Then
+  stop. A handle is one or the other on a data server, for good, and each row says which case it is:
+  - **An invite settles it:** a publisher joins with `community-member:*`, set up on this machine;
+    an author, a recipient or a member mentioned joins with `community-observer:`, set up by that
+    person. Run this step again once each is in place.
+  - **An invite that is for good:** the row of a server-level user of the source says that joining
+    makes the handle a community user there for good. Ask the user whether this person will
+    administer the destination's server; if so, root invites them as `server-admin` instead.
+  - **Nothing settles it:** a publisher who is retired there, or a server-level user there. Tell
+    the user the goal cannot be cloned into that community (retired) or to that server
+    (server-level).
+- **A `members:` line (stderr):** the handle is a community user on one side and a server-level
+  user on the other. Show it, and go on once the user confirms it is the same person.
 - **Header only:** tell the user in one line, with the number of automatic rewrites from stderr,
   and go on without `--rewrite-url`.
 - **Rows:** show them in your reply as a table (original, proposed rewrite, note) and ask the
   user to confirm each or give a correction. Write the confirmed rows to
   `<path>/clone-links.csv`, and pass it as `--rewrite-url` from here on.
+
+The clone rewrites exact references only: URLs, file citations and `@name` addresses. All other
+text is copied as written, so a report that names the source community still names it.
 
 ## 2. Plan
 

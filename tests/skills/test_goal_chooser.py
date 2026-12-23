@@ -1026,6 +1026,26 @@ def test_a_community_held_only_at_server_level_is_read_as_that_session(
     assert contexts == {"field_lab/root"}
 
 
+def test_each_servers_community_names_its_own_session(home, table, sessions, run_dir):
+    """The same community and handle on two data servers: each server's community carries the
+    `user_context` of this machine's session there, and it names that session."""
+    folder = home / ".symposium" / "member" / "field_lab"
+    held(home, "field_lab", "aside", url=URL_B)
+    (folder / "aside").rename(folder / "qa_member@hostb_8790")
+    context = folder / "qa_member@hostb_8790" / ".symposium" / "context.json"
+    context.write_text(context.read_text().replace('"aside"', '"qa_member"'))
+    offer(home, table, sessions, run_dir, NO_GOALS, Symposium())
+    contexts = {
+        i["host"]: i["user_context"]
+        for i in record_items(run_dir)
+        if i["community"] == "field_lab"
+    }
+    assert contexts == {h: f"{h}/field_lab/qa_member" for h in (HOST_A, HOST_B)}
+    for host, url in ((HOST_A, URL_A), (HOST_B, URL_B)):
+        session, _ = sessions.selected(["--user-context", contexts[host]])
+        assert session.data_server_url == url
+
+
 def test_a_request_asking_no_goals_gives_live_communities_by_name_and_fetches_no_goal(
     home, table, sessions, run_dir
 ):

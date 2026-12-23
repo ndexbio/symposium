@@ -63,18 +63,26 @@ steps, in this order (reference/CLONE.md):
 
 members:
   A copy keeps its source's name and `published_by`, and is submitted by that same member on
-  the destination. Every member the graph names (`published_by`, `authors`, `recipients`, and
-  `@<handle>` anywhere) must be one the destination's gate resolves: a user of the
-  destination community (removed ones included; an invite becomes a user when it is set up)
-  or a server-level user. Each publisher must also be a user there who is not removed and holds
-  `community-member`, with a session for the destination community on this machine. Every
-  mode checks this first and stops with one row per handle that falls short.
+  the destination. A handle is a community user or a server-level user, on each data server,
+  for good. Every member of the source the graph names (`published_by`, `authors`,
+  `recipients`, and `@<handle>` anywhere) must be one the destination's gate resolves: a user
+  of the destination community (removed ones included; an invite becomes a user when it is
+  set up) or a server-level user. Each publisher must be a community user there who is not
+  removed and holds `community-member`, with a session for the destination community on this
+  machine. Every mode checks this first and stops with one row per handle that falls short:
+  what it is in the source, where it is named, and what it needs. An invite gives an absent
+  publisher `community-member:*` and any other absent member `community-observer:`. A
+  publisher who is retired, or a server-level user, on the destination cannot be put in
+  place: the goal cannot be cloned there.
+  A `members:` line on stderr names each handle that is a community user on one side and a
+  server-level user on the other: confirm that it is the same person.
 
 references:
   Every `@name` address names an artifact within its own community, so the addresses inside
   the graph resolve on the destination as they do in the source. The clone rewrites what ties
   an artifact to its server: a download's file citation, an artifact URL naming the source
-  server, and a reference into a community it is not copying. --check-links prints, as CSV
+  server, and an address outside the graph. Everything else is copied as written, a
+  community named in text included. --check-links prints, as CSV
   with the header `original_url,proposed_url`, the references it cannot rewrite by itself,
   with a note for each on stderr; stderr also lists each automatic rewrite. Confirm or
   correct the rows and pass the file with --rewrite-url. A header-only CSV needs no
@@ -452,19 +460,46 @@ def record_docs(s: dict) -> dict:
 
 # ── members ───────────────────────────────────────────────────────────────────────────────
 
-#: `@<handle>` in any text: not after a word character or `@` (an email address, SMILES)
-MENTION = re.compile(r"(?<![\w@])@([A-Za-z][A-Za-z0-9_]*)(?![\w])")
+COMMUNITY_USER, SERVER_USER = "community user", "server-level user"
+
+
+class Roster:
+    """A community's members as the data server states them, each with its home."""
+
+    def __init__(self, answer: dict):
+        self.users = {u["handle"]: u for u in answer.get("users", [])}
+        self.server = set(answer.get("server_users", []))
+        self.handles = set(self.users) | self.server
+
+    def kind(self, handle: str) -> str | None:
+        if handle in self.users:
+            return COMMUNITY_USER
+        return SERVER_USER if handle in self.server else None
+
+
+def roster(s: dict) -> Roster:
+    return Roster(run_json(["users", "list"], s["user_context"]))
+
+
+def mentions(handles: set) -> re.Pattern:
+    """`@<handle>` in any text, for exactly these handles: not after a word character or `@`
+    (an email address, SMILES), and not the start of a longer name."""
+    if not handles:
+        return re.compile(r"(?!)")
+    known = "|".join(re.escape(h) for h in sorted(handles, key=len, reverse=True))
+    return re.compile(rf"(?<![\w@])@({known})(?!\w|-\w)")
+
+
 #: the properties whose whole values name members
 MEMBER_PROPERTIES = ("published_by", "authors", "recipients")
 
 
-def collect_member_refs(docs: dict, source_users: dict) -> dict:
+def collect_member_refs(docs: dict, source: Roster) -> dict:
     """Every member reference the graph holds: each value of `published_by`, `authors` or
     `recipients` that is a source member's handle, and each `@<handle>` anywhere. A source
     member is a user of the source community, removed ones included, or a server-level user.
     -> {handle: {"publisher": bool, "where": [<artifact>.<property>, …]}}"""
-    handles = {u["handle"] for u in source_users.get("users", [])}
-    handles |= set(source_users.get("server_users", []))
+    mention = mentions(source.handles)
     refs: dict = {}
 
     def note(handle: str, where: str, publisher: bool = False):
@@ -475,11 +510,10 @@ def collect_member_refs(docs: dict, source_users: dict) -> dict:
 
     def walk(value, where: str, member_valued: bool):
         if isinstance(value, str):
-            if member_valued and value.lstrip("@") in handles:
+            if member_valued and value.lstrip("@") in source.handles:
                 note(value.lstrip("@"), where)
-            for m in MENTION.finditer(value):
-                if m.group(1) in handles:
-                    note(m.group(1), where)
+            for m in mention.finditer(value):
+                note(m.group(1), where)
         elif isinstance(value, list):
             for v in value:
                 walk(v, where, member_valued)
@@ -503,21 +537,31 @@ def collect_member_refs(docs: dict, source_users: dict) -> dict:
     return refs
 
 
-def member_needs(refs: dict, dest_users: dict, dest_sessions: dict) -> list:
+def member_needs(refs: dict, source: Roster, dest: Roster, dest_sessions: dict) -> list:
     """What the destination lacks for each handle: the rows of the stop table, sorted by
-    handle. -> [(handle, where, need)]"""
-    users = {u["handle"]: u for u in dest_users.get("users", [])}
-    resolvable = set(users) | set(dest_users.get("server_users", []))
+    handle. -> [(handle, what it is in the source, where, need)]"""
+    # what joining the destination community settles for a server-level user of the source
+    for_good = (
+        "; this makes the handle a community user there for good. Where this person will "
+        "administer that server, root invites them as `server-admin` instead"
+    )
     rows = []
     for handle in sorted(refs):
         entry = refs[handle]
         where = ", ".join(entry["where"][:3]) + (
             f" (+{len(entry['where']) - 3} more)" if len(entry["where"]) > 3 else ""
         )
+        kind = source.kind(handle)
         need = None
         if entry["publisher"]:
-            u = users.get(handle)
-            if u is None:
+            u = dest.users.get(handle)
+            if dest.kind(handle) == SERVER_USER:
+                need = (
+                    "a server-level user there: a handle is either server-level or in "
+                    "communities, and only community users publish, so this goal cannot be "
+                    "cloned to this server"
+                )
+            elif u is None:
                 need = (
                     "no account: an invite from the destination's community admin "
                     "(community-member:*), then `/symposium setup` with it on this machine "
@@ -545,43 +589,54 @@ def member_needs(refs: dict, dest_users: dict, dest_sessions: dict) -> list:
                     "no session on this machine: the clone runs on a machine holding a "
                     "session for every publisher"
                 )
-        elif handle not in resolvable:
-            need = "no account: an invite from the destination's community admin"
+        elif dest.kind(handle) is None:
+            need = (
+                "no account: an invite from the destination's community admin "
+                "(`community-observer:`), then `/symposium setup` with it by that person "
+                "(an invite not yet set up counts as none)"
+            ) + (for_good if kind == SERVER_USER else "")
         if need:
-            rows.append((handle, where, need))
+            rows.append((handle, kind or "not on the roster", where, need))
     return rows
 
 
-def check_members(a, all_s, src, docs) -> tuple[dict, dict]:
+def check_members(a, all_s, src, docs) -> tuple[dict, dict, Roster, Roster]:
     """Stop before anything is written unless every member the graph names is one the
     destination's gate resolves, and every publisher one it decides for, with a session
     here. -> ({publisher handle: its destination session}, the session that reads the
-    destination)"""
-    source_users = run_json(["users", "list"], src["user_context"])
-    refs = collect_member_refs(docs, source_users)
+    destination, the source's roster, the destination's)"""
+    source = roster(src)
+    refs = collect_member_refs(docs, source)
     reader = find_reader(a, all_s)
-    dest_users = run_json(["users", "list"], reader["user_context"])
+    dest = roster(reader)
     publishers = {}
     for handle, entry in refs.items():
         if entry["publisher"]:
             s = find_destination(a, all_s, handle)
             if s is not None:
                 publishers[handle] = s
-    rows = member_needs(refs, dest_users, publishers)
+    rows = member_needs(refs, source, dest, publishers)
     if rows:
-        table = ["| handle | named in | needs |", "|---|---|---|"]
-        table += [f"| {h} | {w} | {n} |" for h, w, n in rows]
+        table = ["| handle | in the source | named in | needs |", "|---|---|---|---|"]
+        table += [f"| {' | '.join(row)} |" for row in rows]
         raise Stop(
             f"{len(rows)} member(s) the destination {a.dst_community} on {a.dst_server} "
             "lacks; nothing was written:\n" + "\n".join(table),
             1,
         )
+    for handle in sorted(refs):
+        here, there = source.kind(handle), dest.kind(handle)
+        if here and here != there:
+            warn(
+                f"members: @{handle} is a {here} in the source and a {there} in the "
+                "destination: confirm they are the same person"
+            )
     # the reader: the session chosen; otherwise a publisher's, so it reads as a member does
     if a.dst_ctx is None:
         for s in publishers.values():
             reader = s
             break
-    return publishers, reader
+    return publishers, reader, source, dest
 
 
 # ── server-specific rewrites ──────────────────────────────────────────────────────────────
@@ -597,8 +652,10 @@ LOCAL_URL = re.compile(
 FILE_CITATION = re.compile(r"symposium-data:[0-9a-f-]{36}(?:@v\d+)?")
 # a bare `@name` in prose: not after a word character, `@`, `<`, `(`, `[` or `/` (an email
 # address, SMILES chirality such as [C@@H], an address already read as a citation) and not
-# before `]`
-BARE_MENTION = re.compile(r"(?<![\w@<(\[/])@([A-Za-z][A-Za-z0-9_]*)(?![\]\w])")
+# before `]`. A name takes inner hyphens, as a handle does
+BARE_MENTION = re.compile(
+    r"(?<![\w@<(\[/])@([A-Za-z][A-Za-z0-9_]*(?:-+[A-Za-z0-9_]+)*)(?![\]\w]|-+\w)"
+)
 
 
 def server_url_re(server: str) -> re.Pattern:
@@ -633,21 +690,15 @@ def role_twin(name: str, handles: set, candidates: set) -> str | None:
 
 
 class Rewriter:
-    """The server-specific rewrites of a document's text: URLs on the source server, other
-    exact references (a data-file citation, a local URL), addresses outside the graph, and
-    the names of the source communities those links leave."""
+    """The server-specific rewrites of a document's text, exact references only: URLs on the
+    source server, other references held whole (a data-file citation, a local URL), and
+    addresses outside the graph."""
 
     def __init__(self, src_server: str):
         self.urls = {}  # a URL on the source server -> its rewrite
         self.literal = {}  # another exact reference -> its rewrite
         self.addrs = {}  # an address root outside the graph -> its rewrite
-        self.communities = {}  # a source community named in prose -> the destination
         self.url_re = server_url_re(src_server)
-
-    def relink(self, communities: list, dst_community: str) -> None:
-        """Also rewrite the community names that links to other communities mention."""
-        for c in communities:
-            self.communities[c] = dst_community
 
     def url(self, m: re.Match) -> str:
         url, tail = split_url(m.group(0))
@@ -661,17 +712,6 @@ class Rewriter:
                 s = s.replace(old, self.literal[old])
         for old, new in self.addrs.items():
             s = re.sub(rf"@{re.escape(old)}(?![A-Za-z0-9_])", f"@{new}", s)
-        if self.communities:
-            # community names in prose; a URL stays as its rewrite left it
-            parts = re.split(r"(https?://[^\s\"'()<>\[\]`]+)", s)
-            for i in range(0, len(parts), 2):
-                for old, new in self.communities.items():
-                    parts[i] = re.sub(
-                        rf"(?<![A-Za-z0-9_]){re.escape(old)}(?![A-Za-z0-9_])",
-                        new,
-                        parts[i],
-                    )
-            s = "".join(parts)
         return s
 
     def doc(self, value):
@@ -835,7 +875,7 @@ class Refs:
                     continue
                 self.count(where)
                 root = p["root"]
-                if root in self.names or root in self.members:
+                if root in self.names or {root, addr.lstrip("@")} & self.members:
                     continue  # in the copy, or a member the member check covers
                 if root in src_names:
                     ok = self.lands(root)
@@ -1003,7 +1043,9 @@ def read_rewrites(path: str) -> dict:
     return out
 
 
-def plan_rewrites(refs: Refs, csv_rows: dict, rw: Rewriter, dst: dict, a) -> None:
+def plan_rewrites(
+    refs: Refs, csv_rows: dict, rw: Rewriter, dst: dict, dest: Roster, a
+) -> None:
     """The rewrites: each automatic one, and each manual one from its CSV row, which every
     manual reference must have (a row overrides an automatic rewrite too). Each must resolve
     in the destination: an artifact there or in this copy, a member there, a file there."""
@@ -1016,16 +1058,12 @@ def plan_rewrites(refs: Refs, csv_rows: dict, rw: Rewriter, dst: dict, a) -> Non
         )
     rewrites = {o: csv_rows.get(o, row["proposed"]) for o, row in refs.rows.items()}
     have = record_names(dst)
-    users = run_json(["users", "list"], dst["user_context"])
-    dst_members = {u["handle"] for u in users.get("users", [])} | set(
-        users.get("server_users", [])
-    )
-    bad, communities = [], set()
+    bad = []
     for orig, row in refs.rows.items():
         new = rewrites[orig]
         if row["kind"] == "address":
             root = (parse_address(new) or {}).get("root")
-            if root not in have and root not in refs.names and root not in dst_members:
+            if root not in have and root not in refs.names and root not in dest.handles:
                 bad.append(
                     f"{orig} -> {new}: no artifact or member {root} in {a.dst_community}"
                 )
@@ -1051,9 +1089,6 @@ def plan_rewrites(refs: Refs, csv_rows: dict, rw: Rewriter, dst: dict, a) -> Non
                 bad.append(f"{orig} -> {new}: no such file in {a.dst_community}")
         if row["kind"] in ("URL", "artifact URL"):
             rw.urls[orig] = new
-            om = ARTIFACT_URL.fullmatch(orig)
-            if om:
-                communities.add(om.group(2))
         else:
             rw.literal[orig] = new
     if bad:
@@ -1062,7 +1097,6 @@ def plan_rewrites(refs: Refs, csv_rows: dict, rw: Rewriter, dst: dict, a) -> Non
             "the same destination, or correct the CSV):\n  " + "\n  ".join(bad),
             1,
         )
-    rw.relink(sorted(communities | {a.src_community}), a.dst_community)
     from_csv = sum(1 for o in refs.rows if o in csv_rows)
     say(
         f"references: {len(refs.rows)} rewritten, {len(refs.rows) - from_csv} automatically"
@@ -1426,7 +1460,7 @@ def validate_plan(p: dict, ctx: dict) -> list:
     """Each planned artifact against the destination record together with those planned
     before it, as the gate will validate it. -> the failures"""
     record = list(ctx["dst_docs"].values())
-    members = set(ctx["dst_members"]) | {
+    members = ctx["dest"].handles | {
         str(d["artifact"].get("published_by", "")).lstrip("@") for d in record
     }
     stamps = [d["artifact"].get("created") or "" for d in record]
@@ -1488,15 +1522,10 @@ def prepare(a) -> dict:
     warn(f"source:      {src['user_context']} on {src['url']}")
     reachable(src, "the source")
     names, docs, created = read_graph(a, src)
-    publishers, reader = check_members(a, all_s, src, docs)
+    publishers, reader, source, dest = check_members(a, all_s, src, docs)
     warn(f"destination: {reader['user_context']} on {reader['url']}")
     reachable(reader, "the destination")
-    source_users = run_json(["users", "list"], src["user_context"])
-    members = {u["handle"] for u in source_users.get("users", [])} | set(
-        source_users.get("server_users", [])
-    )
-    refs = Refs(a, docs, members, all_s, reader).scan()
-    dest_users = run_json(["users", "list"], reader["user_context"])
+    refs = Refs(a, docs, source.handles, all_s, reader).scan()
     return {
         "a": a,
         "src": src,
@@ -1506,8 +1535,7 @@ def prepare(a) -> dict:
         "docs": docs,
         "created": created,
         "refs": refs,
-        "dst_members": {u["handle"] for u in dest_users.get("users", [])}
-        | set(dest_users.get("server_users", [])),
+        "dest": dest,
     }
 
 
@@ -1747,7 +1775,7 @@ def main(argv=None) -> int:
                 1,
             )
         csv_rows = read_rewrites(a.rewrite_url) if a.rewrite_url else {}
-        plan_rewrites(refs, csv_rows, rw, ctx["reader"], a)
+        plan_rewrites(refs, csv_rows, rw, ctx["reader"], ctx["dest"], a)
         ctx["stats"] = file_stats(ctx["src"], ctx["docs"])
         p = planned(ctx)
         check_file_names(p, ctx)

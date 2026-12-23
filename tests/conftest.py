@@ -7,12 +7,11 @@ started: the suites that need none run in full, and a test that asks for the ser
 from __future__ import annotations
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
 import pytest
-from suite import Suite, community_file
+from suite import Suite, found_demo
 
 ROOT = pytest.StashKey[Path]()
 DOCKER = os.environ.get("SYMPOSIUM_TEST_DOCKER", "true") != "false"
@@ -71,13 +70,10 @@ def skill(suite):
 
 
 @pytest.fixture(autouse=True)
-def clean_slate(suite):
-    """Every test starts from an empty, operational server and no skill sessions on the suite's
-    machine; root's binding and the keystore stay."""
-    if suite.server is not None:
-        suite.server.reset()
-    for sessions in ("admin", "member", "current"):
-        shutil.rmtree(suite.home / ".symposium" / sessions, ignore_errors=True)
+def clean_slate(request, suite):
+    """Every test starts with no skill sessions on the suite's machine, and one that uses the
+    data server from an empty, operational one (`Suite.clean`)."""
+    suite.clean(request.node)
     yield
 
 
@@ -85,18 +81,4 @@ def clean_slate(suite):
 def root_dir(tmp_path, server, cli) -> Path:
     """A working directory whose context is root's session for an existing `demo`
     community, whose first community admin, `steward`, is invited."""
-    cli.ok(
-        tmp_path, "context", "set", "--community-file", community_file(tmp_path, server)
-    )
-    cli.ok(
-        tmp_path,
-        "communities",
-        "create",
-        "--name",
-        "demo",
-        "--admin",
-        "steward",
-        "--out",
-        tmp_path / "steward.invite",
-    )
-    return tmp_path
+    return found_demo(cli, server, tmp_path)

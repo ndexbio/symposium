@@ -478,8 +478,10 @@ SOURCE_USERS = {
         {"handle": "lyra"},
         {"handle": "vega"},
         {"handle": "old", "removed": "2026-01-01"},
+        {"handle": "a.b"},
+        {"handle": "2chris"},
     ],
-    "server_users": ["root"],
+    "server_users": ["root", "ndexbio-admin"],
 }
 
 
@@ -545,6 +547,25 @@ SOURCE_USERS = {
         ),
         (
             {
+                "lyra_x_v1": art(
+                    "lyra_x_v1",
+                    "Data",
+                    "lyra",
+                    authors=["ndexbio-admin", "@2chris"],
+                    text="By @ndexbio-admin, @a.b and @2chris; thanks @vega. Not @old-x, "
+                    "@root_y_v1, x@old.org or [C@@old]",
+                )
+            },
+            {
+                "lyra": (True, ["lyra_x_v1.published_by"]),
+                "ndexbio-admin": (False, ["lyra_x_v1.authors", "lyra_x_v1.text"]),
+                "2chris": (False, ["lyra_x_v1.authors", "lyra_x_v1.text"]),
+                "a.b": (False, ["lyra_x_v1.text"]),
+                "vega": (False, ["lyra_x_v1.text"]),
+            },
+        ),
+        (
+            {
                 "lyra_x_v1": art("lyra_x_v1", "Data", "lyra"),
                 "vega_y_v1": art("vega_y_v1", "Data", "vega", authors=["lyra"]),
             },
@@ -556,8 +577,12 @@ SOURCE_USERS = {
     ],
 )
 def test_the_members_the_source_states(docs, expected):
-    refs = cg.collect_member_refs(docs, SOURCE_USERS)
+    refs = cg.collect_member_refs(docs, cg.Roster(SOURCE_USERS))
     assert {h: (e["publisher"], e["where"]) for h, e in refs.items()} == expected
+
+
+def test_a_roster_with_no_member_finds_no_mention():
+    assert cg.mentions(set()).findall("@lyra @ @x") == []
 
 
 def dest(*users, server_users=()):
@@ -572,17 +597,28 @@ def dest(*users, server_users=()):
         for change in rest:
             u.update(change)
         out.append(u)
-    return {"users": out, "server_users": list(server_users)}
+    return cg.Roster({"users": out, "server_users": list(server_users)})
 
 
 PUBLISHER = {"publisher": True, "where": ["lyra_x_v1.published_by"]}
 AUTHOR = {"publisher": False, "where": ["lyra_x_v1.authors"]}
 
 
+# the source these rows are read against: root is its one server-level user
+SOURCE = dest(("lyra",), ("vega",), server_users=["root"])
+FOR_GOOD = "this makes the handle a community user there for good"
+
+
 @pytest.mark.parametrize(
     "refs,users,sessions,need",
     [
         ({"lyra": PUBLISHER}, dest(), {}, "no account: an invite"),
+        (
+            {"lyra": PUBLISHER},
+            dest(server_users=["lyra"]),
+            {},
+            "a server-level user there: a handle is either server-level or in communities",
+        ),
         (
             {"lyra": PUBLISHER},
             dest(("lyra", {"registered": False})),
@@ -606,16 +642,27 @@ AUTHOR = {"publisher": False, "where": ["lyra_x_v1.authors"]}
             {"vega": AUTHOR},
             dest(),
             {},
-            "no account: an invite from the destination's community admin",
+            "no account: an invite from the destination's community admin "
+            "(`community-observer:`), then `/symposium setup`",
+        ),
+        (
+            {"root": AUTHOR},
+            dest(),
+            {},
+            "no account: an invite from the destination's community admin "
+            "(`community-observer:`), then `/symposium setup`",
         ),
     ],
 )
 def test_what_the_destination_lacks(refs, users, sessions, need):
-    [(handle, where, got)] = cg.member_needs(refs, users, sessions)
-    assert got.startswith(need) or need in got
+    [(handle, kind, where, got)] = cg.member_needs(refs, SOURCE, users, sessions)
+    assert got.startswith(need)
     assert where == refs[handle]["where"][0]
-    if not refs[handle]["publisher"]:
-        assert "setup" not in got  # an author needs an invite only
+    assert kind == ("server-level user" if handle == "root" else "community user")
+    # joining a community settles the kind of a handle that is server-level in the source
+    assert (FOR_GOOD in got) == (handle == "root")
+    if users.kind(handle) == "server-level user":
+        assert "invite" not in got  # the server refuses one: nothing puts this in place
 
 
 def test_handles_the_destination_gate_resolves():
@@ -627,17 +674,17 @@ def test_handles_the_destination_gate_resolves():
         ("lyra",),
         server_users=["root"],
     )
-    assert cg.member_needs(refs, users, {"lyra": 1}) == []
+    assert cg.member_needs(refs, SOURCE, users, {"lyra": 1}) == []
     # a user of another community is not one of this community's users
-    assert (
-        cg.member_needs({"vega": AUTHOR}, {"users": [], "server_users": []}, {})[0][0]
-        == "vega"
-    )
+    assert cg.member_needs({"vega": AUTHOR}, SOURCE, dest(), {})[0][0] == "vega"
     # several at once, sorted, the places abbreviated past three
     many = {"publisher": False, "where": ["a", "b", "c", "d", "e"]}
-    rows = cg.member_needs({"zed": AUTHOR, "abe": many}, dest(), {})
-    assert [r[0] for r in rows] == ["abe", "zed"]
-    assert rows[0][1] == "a, b, c (+2 more)"
+    rows = cg.member_needs({"zed": AUTHOR, "abe": many}, SOURCE, dest(), {})
+    assert [r[:2] for r in rows] == [
+        ("abe", "not on the roster"),
+        ("zed", "not on the roster"),
+    ]
+    assert rows[0][2] == "a, b, c (+2 more)"
 
 
 NO_WRITES = {"use", "sync", "users", "graph"}
@@ -660,6 +707,11 @@ NO_WRITES = {"use", "sync", "users", "graph"}
             "no session on this machine",
         ),
         (lambda d, w: d.users[1].update(removed="2026"), "retired"),
+        (
+            lambda d, w: d.server_users.append(d.users.pop(1)["handle"]),
+            "| vega | community user | vega_note_panel_v1.authors, "
+            "vega_note_panel_v1.published_by | a server-level user there",
+        ),
     ],
 )
 def test_preflight_stops_before_anything_is_written(world, capsys, mode, setup, row):
@@ -681,8 +733,32 @@ def test_an_author_without_an_account_stops_the_clone(world, capsys):
     pub(world)
     assert clone("--plan") == 1
     err = capsys.readouterr().err
-    assert (
-        "| mia |" in err and "an invite from the destination's community admin |" in err
+    assert "| handle | in the source | named in | needs |" in err
+    assert f"| mia | community user | {NOTE}.authors | no account: an invite" in err
+    assert "(`community-observer:`), then `/symposium setup`" in err
+
+
+@pytest.mark.parametrize("mode", [["--check-links"], ["--plan"], []])
+@pytest.mark.parametrize("here", ["community user", "server-level user"])
+@pytest.mark.parametrize("there", ["community user", "server-level user"])
+def test_a_handle_whose_kind_differs_is_named(world, capsys, mode, here, there):
+    src, dst = lab(world), pub(world)
+    for c, kind in ((src, here), (dst, there)):
+        c.user("chris") if kind == "community user" else c.server_users.append("chris")
+    src.record[NOTE]["artifact"]["authors"] = ["vega", "chris"]
+    assert clone(*mode) == 0
+    said = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("members:")
+    ]
+    assert said == (
+        []
+        if here == there
+        else [
+            f"members: @chris is a {here} in the source and a {there} in the destination: "
+            "confirm they are the same person"
+        ]
     )
 
 
@@ -1292,7 +1368,6 @@ def test_rewriter_and_text_helpers():
     rw.urls[f"{SRC_URL}/x"] = "https://d.org/x"
     rw.literal["symposium-data:a"] = "symposium-data:b"
     rw.addrs["lyra_a_v1"] = "lyra_b_v1"
-    rw.relink(["lab"], "pub")
     doc = {
         "t": [
             f"see {SRC_URL}/x. @lyra_a_v1 @lyra_a_v12 symposium-data:a in lab, lab_x, "
@@ -1302,7 +1377,7 @@ def test_rewriter_and_text_helpers():
     }
     assert rw.doc(doc) == {
         "t": [
-            "see https://d.org/x. @lyra_b_v1 @lyra_a_v12 symposium-data:b in pub, lab_x, "
+            "see https://d.org/x. @lyra_b_v1 @lyra_a_v12 symposium-data:b in lab, lab_x, "
             "https://kept.org/communities/lab/y",
             3,
         ]
@@ -1321,6 +1396,30 @@ def test_rewriter_and_text_helpers():
     assert cg.links(doc, {"a_v1", "b_v1", "c_v1"}) == {"b_v1"}
 
 
+@pytest.mark.parametrize("name", ["lab", "Data", "lyra"])
+def test_a_community_name_in_text_is_kept(world, name):
+    """A source community named as a common word, an artifact type or a member's handle: its
+    name in text is copied as written, and an artifact URL still names the destination."""
+    lab(world)
+    src = world.communities.pop((SRC_URL, "lab"))
+    src.name = name
+    world.communities[(SRC_URL, name)] = src
+    world.sessions.clear()
+    for handle in ("lyra", "vega"):
+        world.session(SRC_URL, name, handle)
+    dst = pub(world)
+    text = f"Processed in the {name}; {name} rows, from {name}."
+    url = "{}/v1/communities/{}/artifacts/" + DATA
+    src.record[NOTE]["artifact"]["text"] = f"{text} See {url.format(SRC_URL, name)}"
+    source = ["--from", f"{SRC_URL}:{name}:{G}", "--destination", TO]
+    assert cg.main(source) == 0
+    for copied, doc in src.record.items():
+        for key in ("type", "published_by", "authors", "title"):
+            assert dst.record[copied]["artifact"].get(key) == doc["artifact"].get(key)
+    copy = dst.record[NOTE]["artifact"]["text"]
+    assert copy == f"{text} See {url.format(DST_URL, 'pub')}"
+
+
 def test_addresses_read_every_place():
     doc = art(
         "lyra_x_v1",
@@ -1337,7 +1436,7 @@ def test_addresses_read_every_place():
         ],
         inputs=["@lyra_in_v1"],
         produced_by="@lyra_an_v1",
-        text="[it](@lyra_cited_v1) and @lyra_bare_v1",
+        text="[it](@lyra_cited_v1) and @lyra_bare_v1, by @ndexbio-admin. (see @x-y])",
     )
     got = {a for _, a in cg.addresses(doc)}
     assert {
@@ -1347,8 +1446,10 @@ def test_addresses_read_every_place():
         "@lyra_g_v1.text",
         "@lyra_cited_v1",
         "@lyra_bare_v1",
+        "@ndexbio-admin",
     } <= got
-    assert not any("@H" in a or "@b" in a for a in got)
+    assert not any("@H" in a or "@b" in a or "@x" in a for a in got)
+    assert "@ndexbio" not in got
 
 
 def test_refs_without_a_destination_session():
@@ -1541,6 +1642,18 @@ def test_the_guide_restates_the_request_and_names_every_flag():
         assert flag in FLAT, flag
     steps = re.findall(r"^## (\d)\. ", GUIDE, re.M)
     assert steps == ["1", "2", "3", "4"]
+
+
+def test_the_guide_gives_every_member_outcome():
+    for outcome in (
+        "a publisher joins with `community-member:*`",
+        "joins with `community-observer:`",
+        "root invites them as `server-admin` instead",
+        "a publisher who is retired there, or a server-level user there",
+        "**A `members:` line (stderr):**",
+        "text is copied as written",
+    ):
+        assert outcome in FLAT, outcome
 
 
 # ── the source and the destination chosen with the goal chooser ───────────────────────────
